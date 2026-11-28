@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ import sbs3dViewer.resources.exif_updated
 import sbs3dViewer.resources.image_settings_exit_fullscreen_label
 import sbs3dViewer.resources.image_settings_next_label
 import sbs3dViewer.resources.image_settings_previous_label
+import sbs3dViewer.resources.playlist_play_button
 import sbs3dViewer.resources.remote_control_position
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -85,13 +87,22 @@ fun RemoteControlContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                RemoteRoundButton(Icons.AutoMirrored.Filled.NavigateBefore, stringResource(Res.string.image_settings_previous_label)) {
-                    Analytics.logEvent("remote_control_button", mapOf("button" to "previous"))
-                    viewModel.showPreviousImage()
-                }
-                RemoteRoundButton(Icons.AutoMirrored.Filled.NavigateNext, stringResource(Res.string.image_settings_next_label)) {
-                    Analytics.logEvent("remote_control_button", mapOf("button" to "next"))
-                    viewModel.showNextImage()
+                if (viewModel.awaitingPlaylistStart) {
+                    // Automated playlist waiting on its black start screen (see PlaylistStartScreen):
+                    // the viewer shows no button in this mode, so Play lives here.
+                    RemoteRoundButton(Icons.Filled.PlayArrow, stringResource(Res.string.playlist_play_button)) {
+                        Analytics.logEvent("remote_control_button", mapOf("button" to "play"))
+                        viewModel.startPlaylist()
+                    }
+                } else {
+                    RemoteRoundButton(Icons.AutoMirrored.Filled.NavigateBefore, stringResource(Res.string.image_settings_previous_label)) {
+                        Analytics.logEvent("remote_control_button", mapOf("button" to "previous"))
+                        viewModel.showPreviousImage()
+                    }
+                    RemoteRoundButton(Icons.AutoMirrored.Filled.NavigateNext, stringResource(Res.string.image_settings_next_label)) {
+                        Analytics.logEvent("remote_control_button", mapOf("button" to "next"))
+                        viewModel.showNextImage()
+                    }
                 }
                 RemoteRoundButton(Icons.Filled.FullscreenExit, stringResource(Res.string.image_settings_exit_fullscreen_label)) {
                     Analytics.logEvent("remote_control_button", mapOf("button" to "exit"))

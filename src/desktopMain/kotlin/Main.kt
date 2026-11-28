@@ -894,7 +894,15 @@ private fun runApp(args: Array<String>) = application {
                                         )
                                     }
                                     when (viewModel.playlistSlideKind) {
-                                        PlaylistSlideKind.TITLE -> viewModel.playingPlaylist?.let {
+                                        PlaylistSlideKind.TITLE -> if (viewModel.awaitingPlaylistStart) {
+                                            // Automated playlist just opened: black + Play until the user starts it
+                                            // (the remote control window holds the Play button when it's shown).
+                                            PlaylistStartScreen(
+                                                showPlayButton = remoteControlBounds == null,
+                                                shrinkControls = viewModel.shrinkControls,
+                                                onPlay = viewModel::startPlaylist,
+                                            )
+                                        } else viewModel.playingPlaylist?.let {
                                             if (viewModel.isAutomatedPlaylist) {
                                                 LaunchedEffect(viewModel.currentImageIndex) {
                                                     delay(viewModel.slideshowIntervalMs.milliseconds)

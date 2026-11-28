@@ -182,6 +182,12 @@ class AppViewModel(
         private set
     var slideshowIntervalMs by mutableStateOf(10_000L)
         private set
+    // True from the moment an automated playlist is opened until the user presses Play (or Space/
+    // Right): ImageView then shows PlaylistStartScreen (a black screen + Play button) instead of the
+    // title slide, whose timer doesn't run yet - leaves the 3D monitor time to switch into 3D
+    // before the slideshow starts. See startPlaylist.
+    var awaitingPlaylistStart by mutableStateOf(false)
+        private set
     // True while an auto-align/correct-zoom/save task is running on a background thread - drives
     // the disabled state of AlignButtonsRow's three buttons so a task can't be re-triggered (or
     // overlap with another one) before it finishes.
@@ -366,6 +372,7 @@ class AppViewModel(
         imageFiles = files
         currentImageIndex = 0
         isAutomatedPlaylist = false
+        awaitingPlaylistStart = false
         photoTools.resetAll()
         if (anyPhotoFilterActive) snapToVisiblePhoto()
         screen = if (files.firstOrNull()?.extension?.lowercase() in VideoExtensions) {
@@ -513,6 +520,7 @@ class AppViewModel(
         imageFiles = sameTypeFiles
         currentImageIndex = sameTypeFiles.indexOf(tapped)
         isAutomatedPlaylist = false
+        awaitingPlaylistStart = false
         photoTools.resetAll()
         if (!isVideo && anyPhotoFilterActive) snapToVisiblePhoto()
         gallery.markEntered()
@@ -526,9 +534,17 @@ class AppViewModel(
         currentImageIndex = -1 // start on the title slide
         creditsSlideIndex = null
         isAutomatedPlaylist = isAutomated
+        awaitingPlaylistStart = isAutomated
         slideshowIntervalMs = intervalMs
         photoTools.resetAll()
         screen = Screen.ImageView
+    }
+
+    /** Leaves PlaylistStartScreen for the title slide, starting the automated slideshow's timer. */
+    fun startPlaylist() {
+        if (!awaitingPlaylistStart) return
+        awaitingPlaylistStart = false
+        Analytics.logEvent("playlist_started")
     }
 
     /** Discards the pending auto-align/correct-zoom preview without touching disk - same shape as
@@ -1083,6 +1099,7 @@ class AppViewModel(
      */
     fun resetAfterCrash() {
         playingPlaylist = null
+        awaitingPlaylistStart = false
         pendingNavigation = null
         alignToast = null
         saveToast = null
@@ -1097,6 +1114,7 @@ class AppViewModel(
     fun closeImageView() {
         // A slideshow started from PlaylistEdit's "Play" button returns there instead of Welcome/PlaylistList.
         playingPlaylist = null
+        awaitingPlaylistStart = false
         // Otherwise the stale toast re-flashes on next open: leaving ImageView recreates the whole
         // Window (see Main.kt's key(undecorated)), which resets StereoToast's remembered visibility
         // but not this still-non-null trigger, so its LaunchedEffect fires again on first composition.
@@ -1150,6 +1168,11 @@ class AppViewModel(
     }
 
     private fun navigateNext() {
+        // Space/Right (or the remote's Next) on PlaylistStartScreen starts the slideshow
+        if (awaitingPlaylistStart) {
+            startPlaylist()
+            return
+        }
         // Space/Right while the credits roll skips them (like a tap on CameraSync3D)
         if (isCreditsRolling) {
             onCreditsEnded()
