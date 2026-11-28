@@ -181,7 +181,7 @@ fun RemoteControlContent(
  * The 3D viewer's settings menu (ImageScreen's SettingsMenuHalf / VideoScreen's
  * VideoSettingsMenuHalf), moved into the remote window - always expanded, no gear. Previous/Next/
  * Exit and "Info panel" are left out: the round buttons above and the always-shown info panel
- * already cover them. The Settings/Share dialogs are plain 2D ones (shrinkControls = false).
+ * already cover them. "Shrink controls" is left out too: this 2D window never shrinks anything. The Settings/Share dialogs are plain 2D ones (shrinkControls = false).
  */
 @Composable
 private fun RemoteMenuPanel(
@@ -196,7 +196,7 @@ private fun RemoteMenuPanel(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var audioOutputExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(showShareDialog, showSettingsDialog) { onDialogOpenChanged(showShareDialog || showSettingsDialog) }
-    // Same rows as the 3D menus (see ViewerMenuRows), minus Previous/Next/Exit/"Info panel".
+    // Same rows as the 3D menus (see ViewerMenuRows), minus Previous/Next/Exit/"Info panel"/"Shrink controls".
     SettingsMenuPanel(shrinkControls = false, shiftPercent = 0f) {
         ViewerMenuRows(
             shrinkControls = false,
@@ -208,7 +208,9 @@ private fun RemoteMenuPanel(
             ) else null,
             halveLeftRightImages = viewModel.halveLeftRightImages,
             onHalveLeftRightImagesChosen = viewModel::onHalveLeftRightImagesChosen,
-            onShrinkControlsChosen = viewModel::onShrinkControlsChosen,
+            // Hidden: this 2D window never shrinks its controls, so the toggle here would only
+            // ever show "off" (shrinkControls = false above) and mislead the user.
+            onShrinkControlsChosen = null,
             onOpenSettings = if (isPhotoSlide) ({ showSettingsDialog = true }) else null,
             onOpenShare = if (isPhotoSlide) ({ showShareDialog = true }) else null,
             audioOutput = if (isVideo) AudioOutputMenu(
