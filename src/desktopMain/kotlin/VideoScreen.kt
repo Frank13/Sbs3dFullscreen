@@ -43,10 +43,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
-import sbs3dViewer.resources.image_settings_audio_output_label
-import sbs3dViewer.resources.image_settings_exit_fullscreen_label
-import sbs3dViewer.resources.image_settings_next_label
-import sbs3dViewer.resources.image_settings_previous_label
 import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
@@ -196,7 +192,13 @@ private fun VideoPlayerSurface(
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)? = null,
     onPreviousImage: (() -> Unit)? = null,
+    showSettingsMenu: Boolean = true,
+    onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
 ) {
+    // Reported up for the 2D remote control window's own "Audio output" picker (see
+    // RemoteControlWindow.kt), which lives outside this screen. Runs after
+    // rememberVideoPlayerState's DisposableEffect has filled state.audioDevices.
+    LaunchedEffect(state) { onAudioDevicesKnown(state.audioDevices) }
     Stereo3DCursorHost(shrinkControls = shrinkControls) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val halfWidthDp = maxWidth / 2
@@ -217,7 +219,7 @@ private fun VideoPlayerSurface(
                     state.onScrub, state.onScrubEnd, halfWidthDp, shrinkControls, isMuted,
                 )
             }
-            VideoSettingsMenuOverlay(
+            if (showSettingsMenu) VideoSettingsMenuOverlay(
                 shrinkControls, onExitFullscreen, onNextImage, onPreviousImage,
                 audioDevices = state.audioDevices,
                 audioOutputDeviceId = audioOutputDeviceId,
@@ -242,6 +244,8 @@ fun VideoScreen(
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     onExitFullscreen: () -> Unit,
+    showSettingsMenu: Boolean = true,
+    onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
 ) {
     VideoPlayerSurface(
         rememberVideoPlayerState(file, repeat = true, audioOutputDeviceId = audioOutputDeviceId),
@@ -252,6 +256,8 @@ fun VideoScreen(
         audioOutputDeviceId = audioOutputDeviceId,
         onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
         onExitFullscreen = onExitFullscreen,
+        showSettingsMenu = showSettingsMenu,
+        onAudioDevicesKnown = onAudioDevicesKnown,
     )
 }
 
@@ -281,6 +287,8 @@ fun PlaylistVideoSlide(
     onExitFullscreen: () -> Unit,
     onNextImage: () -> Unit,
     onPreviousImage: () -> Unit,
+    showSettingsMenu: Boolean = true,
+    onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
 ) {
     VideoPlayerSurface(
         rememberVideoPlayerState(file, repeat = loop, audioOutputDeviceId = audioOutputDeviceId, isMuted = isMuted, onEnded = onEnded),
@@ -293,6 +301,8 @@ fun PlaylistVideoSlide(
         onExitFullscreen = onExitFullscreen,
         onNextImage = onNextImage,
         onPreviousImage = onPreviousImage,
+        showSettingsMenu = showSettingsMenu,
+        onAudioDevicesKnown = onAudioDevicesKnown,
     )
 }
 
@@ -545,25 +555,14 @@ private fun VideoSettingsMenuHalf(
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
                 SettingsMenuPanel(shrinkControls, VideoSettingsMenuShiftPercent) {
-                    if (onNextImage != null) {
-                        SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), shrinkControls) { trackMenuItem("video_next"); onNextImage() }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    if (onPreviousImage != null) {
-                        SettingsMenuItemRow(stringResource(Res.string.image_settings_previous_label), shrinkControls) { trackMenuItem("video_previous"); onPreviousImage() }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_audio_output_label), shrinkControls) { trackMenuItem("video_audio_output"); onToggleAudioOutputExpanded() }
-                    if (audioOutputExpanded) {
-                        audioDevices.forEach { device ->
-                            SettingsMenuRadioRow(device.longName, selected = audioOutputDeviceId == device.deviceId, shrinkControls) {
-                                trackMenuItem("video_audio_output_device")
-                                onAudioOutputDeviceChosen(device.deviceId)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), shrinkControls) { trackMenuItem("video_exit_fullscreen"); onExitFullscreen() }
+                    ViewerMenuRows(
+                        shrinkControls = shrinkControls,
+                        onNextImage = onNextImage,
+                        onPreviousImage = onPreviousImage,
+                        audioOutput = AudioOutputMenu(audioDevices, audioOutputDeviceId, audioOutputExpanded, onToggleAudioOutputExpanded, onAudioOutputDeviceChosen),
+                        onExitFullscreen = onExitFullscreen,
+                        videoAnalytics = true,
+                    )
                 }
             }
         }

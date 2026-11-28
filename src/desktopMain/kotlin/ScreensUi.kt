@@ -45,10 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.close
 import sbs3dViewer.resources.screens_samsung_3d_not_alone_warning
+import sbs3dViewer.resources.screens_duplicate_mode_warning
 import sbs3dViewer.resources.screens_built_in_display
 import sbs3dViewer.resources.screens_current
 import sbs3dViewer.resources.screens_list_title
@@ -260,9 +262,20 @@ fun FullscreenDisplayDialog(
  * The caller lays it out under the screen content (not over it), so nothing gets hidden behind it.
  * "Windows+P" is drawn as two key caps - the Windows logo key and P - with a plain "+" between
  * them, so nobody reads the + as a third key or has to know which key "Windows" is.
+ * Also used for the duplicate-mode warning ([ScreenWatcher.showDuplicateModeWarning]).
  */
 @Composable
-fun Samsung3DNotAloneWarningPanel(onClose: () -> Unit) {
+fun Samsung3DNotAloneWarningPanel(onClose: () -> Unit) =
+    ScreenSetupWarningPanel(Res.string.screens_samsung_3d_not_alone_warning, onClose)
+
+/** Several screens in Duplicate mode: black bands off-center the SBS halves (see [ScreenWatcher.showDuplicateModeWarning]). */
+@Composable
+fun DuplicateModeWarningPanel(onClose: () -> Unit) =
+    ScreenSetupWarningPanel(Res.string.screens_duplicate_mode_warning, onClose)
+
+/** The red band itself; [message]'s %1$s/%2$s are drawn as the Windows and P key caps. */
+@Composable
+private fun ScreenSetupWarningPanel(message: StringResource, onClose: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -285,8 +298,8 @@ fun Samsung3DNotAloneWarningPanel(onClose: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 // The string's %1$s/%2$s are the key-cap slots: fill them with private-use markers,
                 // then swap each marker for an inline key-cap drawing.
-                val raw = stringResource(Res.string.screens_samsung_3d_not_alone_warning, WindowsKeyMarker, PKeyMarker)
-                val message = buildAnnotatedString {
+                val raw = stringResource(message, WindowsKeyMarker, PKeyMarker)
+                val annotated = buildAnnotatedString {
                     raw.forEach { c ->
                         when (c) {
                             WindowsKeyMarker[0] -> appendInlineContent(WindowsKeyId, "Windows")
@@ -297,7 +310,7 @@ fun Samsung3DNotAloneWarningPanel(onClose: () -> Unit) {
                 }
                 val keyCap = Placeholder(width = 1.7.em, height = 1.5.em, placeholderVerticalAlign = PlaceholderVerticalAlign.Center)
                 Text(
-                    message,
+                    annotated,
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                     inlineContent = mapOf(

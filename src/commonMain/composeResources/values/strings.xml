@@ -219,6 +219,7 @@
     <string name="screens_mode_duplicate_and_extend">Duplicate and extend</string>
     <string name="screens_settings_unavailable">Could not list the connected screens</string>
     <string name="screens_samsung_3d_not_alone_warning">The Samsung 3D90X screen must be the only active screen to display in 3D. Press the %1$s + %2$s keys at the same time and select “Second screen only”.</string>
+    <string name="screens_duplicate_mode_warning">Duplicating screens creates black bands on both sides that off-center the left and right images. Press %1$s + %2$s to select another mode.</string>
     <string name="close">Close</string>
     <string name="screens_built_in_display">Built-in display</string>
     <string name="screens_unknown_display">Screen</string>

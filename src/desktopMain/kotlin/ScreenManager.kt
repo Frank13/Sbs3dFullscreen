@@ -427,6 +427,44 @@ class ScreenWatcher {
         samsung3DWarningDismissedFor = screenSetKey
     }
 
+    /** Same per-screen-set dismissal as [samsung3DWarningDismissedFor], for the duplicate-mode warning. */
+    private var duplicateWarningDismissedFor by mutableStateOf<String?>(null)
+
+    /**
+     * Several screens show the same desktop (Duplicate, or Duplicate and extend): the shared
+     * resolution letterboxes the wider screen with black bands on both sides, which off-centers
+     * the left and right images of an SBS photo. Not shown while [showSamsung3DNotAloneWarning]
+     * is - that one takes priority.
+     */
+    val showDuplicateModeWarning: Boolean
+        get() = screens.size > 1 && !showSamsung3DNotAloneWarning &&
+            (mode == ScreenMode.DUPLICATE || mode == ScreenMode.DUPLICATE_AND_EXTEND) &&
+            screenSetKey != duplicateWarningDismissedFor
+
+    fun dismissDuplicateModeWarning() {
+        duplicateWarningDismissedFor = screenSetKey
+    }
+
+    /** Screen set the "duplicate_mode_warning_shown" event was last sent for (plain var: not UI state). */
+    private var duplicateWarningLoggedFor: String? = null
+
+    /**
+     * Called whenever the duplicate-mode band is on screen; sends the analytics event once per
+     * screen set, so recompositions and Main.kt's Window recreations don't resend it.
+     */
+    fun onDuplicateModeWarningShown() {
+        val key = screenSetKey
+        if (key == duplicateWarningLoggedFor) return
+        duplicateWarningLoggedFor = key
+        Analytics.logEvent(
+            "duplicate_mode_warning_shown",
+            mapOf(
+                "screen_count" to screens.size,
+                "mode" to mode?.name?.lowercase(),
+            ),
+        )
+    }
+
     /**
      * Identifies the exact set of connected screens (their sorted [ConnectedScreen.id]s), for
      * settings remembered per screen setup - the Samsung warning above, and the fullscreen

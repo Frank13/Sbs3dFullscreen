@@ -75,18 +75,8 @@ import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.align_save_button
 import sbs3dViewer.resources.cancel_button
 import sbs3dViewer.resources.discard_button
-import sbs3dViewer.resources.image_settings_exclude_stereo_issues_toggle_label
-import sbs3dViewer.resources.image_settings_exit_fullscreen_label
-import sbs3dViewer.resources.image_settings_favorites_only_toggle_label
-import sbs3dViewer.resources.image_settings_halve_left_right_toggle_label
-import sbs3dViewer.resources.image_settings_info_panel_label
-import sbs3dViewer.resources.image_settings_keep_best_of_each_toggle_label
 import sbs3dViewer.resources.image_settings_manual_align_step_label
-import sbs3dViewer.resources.image_settings_next_label
-import sbs3dViewer.resources.image_settings_previous_label
 import sbs3dViewer.resources.image_settings_settings_label
-import sbs3dViewer.resources.image_settings_share_label
-import sbs3dViewer.resources.image_settings_shrink_controls_toggle_label
 import sbs3dViewer.resources.ok_button
 import sbs3dViewer.resources.share_destination_downloads
 import sbs3dViewer.resources.share_destination_email
@@ -205,6 +195,9 @@ fun ImageScreen(
     // False in remote-control mode: the info panel lives in the 2D remote window, so the settings
     // menu's "Info panel" row would toggle nothing.
     showInfoPanelItem: Boolean = true,
+    // False in remote-control mode: the settings menu lives in the 2D remote window instead (see
+    // RemoteControlWindow.kt's RemoteMenuPanel), next to its info panel.
+    showSettingsMenu: Boolean = true,
 ) {
     // Decoded off the UI thread (large side-by-side 3D JPEGs can take a while) through
     // ImageDecodeCache - which also prefetches Next/Previous neighbors (see Main.kt) so most
@@ -565,7 +558,7 @@ fun ImageScreen(
                     )
                 }
                 RawEditedLabelOverlay(file, shrinkControls)
-                SettingsMenuOverlay(
+                if (showSettingsMenu) SettingsMenuOverlay(
                     keepBestOfEachOnly,
                     favoritesOnly,
                     excludeStereoIssues,
@@ -683,7 +676,7 @@ fun ImageScreen(
  * this dialog doesn't force re-picking both options every time.
  */
 @Composable
-private fun ShareTypeDialog(
+internal fun ShareTypeDialog(
     shrinkControls: Boolean,
     initialType: Share.ShareType,
     initialDestination: Share.Destination,
@@ -726,7 +719,7 @@ private fun ShareTypeDialog(
  * reformatted value fighting the user mid-typing).
  */
 @Composable
-private fun SettingsDialog(shrinkControls: Boolean, manualAlignStepPercent: Float, onManualAlignStepPercentChosen: (Float) -> Unit, onDismiss: () -> Unit) {
+internal fun SettingsDialog(shrinkControls: Boolean, manualAlignStepPercent: Float, onManualAlignStepPercentChosen: (Float) -> Unit, onDismiss: () -> Unit) {
     var fieldValue by remember { mutableStateOf(TextFieldValue("%.1f".format(manualAlignStepPercent))) }
     // See StereoIssueCommentDialog's matching comment.
     var caretVisible by remember { mutableStateOf(true) }
@@ -1561,38 +1554,24 @@ private fun SettingsMenuHalf(
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
                 SettingsMenuPanel(shrinkControls, SettingsMenuShiftPercent) {
-                    // Not offered while a playlist plays: its items are always all shown (see
-                    // AppViewModel.anyPhotoFilterActive).
-                    if (showPhotoFilters) {
-                        // Grouped together (tight spacing, no dividing line needed) since all three
-                        // narrow down which photos Next/Previous land on - kept visually distinct from
-                        // the unrelated toggles/actions below via the wider gap after the group.
-                        Column {
-                            SettingsMenuToggleRow(stringResource(Res.string.image_settings_keep_best_of_each_toggle_label), keepBestOfEachOnly, shrinkControls) { trackMenuItem("keep_best_of_each"); onKeepBestOfEachOnlyChosen(it) }
-                            Spacer(Modifier.height(8.dp))
-                            SettingsMenuToggleRow(stringResource(Res.string.image_settings_favorites_only_toggle_label), favoritesOnly, shrinkControls) { trackMenuItem("favorites_only"); onFavoritesOnlyChosen(it) }
-                            Spacer(Modifier.height(8.dp))
-                            SettingsMenuToggleRow(stringResource(Res.string.image_settings_exclude_stereo_issues_toggle_label), excludeStereoIssues, shrinkControls) { trackMenuItem("exclude_stereo_issues"); onExcludeStereoIssuesChosen(it) }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                    }
-                    SettingsMenuToggleRow(stringResource(Res.string.image_settings_halve_left_right_toggle_label), halveLeftRightImages, shrinkControls) { trackMenuItem("halve_left_right"); onHalveLeftRightImagesChosen(it) }
-                    Spacer(Modifier.height(8.dp))
-                    SettingsMenuToggleRow(stringResource(Res.string.image_settings_shrink_controls_toggle_label), shrinkControls, shrinkControls) { trackMenuItem("shrink_controls"); onShrinkControlsChosen(it) }
-                    Spacer(Modifier.height(8.dp))
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_settings_label), shrinkControls) { trackMenuItem("settings"); onOpenSettings() }
-                    Spacer(Modifier.height(8.dp))
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), shrinkControls) { trackMenuItem("next"); onNextImage() }
-                    Spacer(Modifier.height(8.dp))
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_previous_label), shrinkControls) { trackMenuItem("previous"); onPreviousImage() }
-                    Spacer(Modifier.height(8.dp))
-                    if (showInfoPanelItem) {
-                        SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), shrinkControls) { trackMenuItem("info_panel"); onToggleInfoPanel() }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_share_label), shrinkControls) { trackMenuItem("share"); onOpenShare() }
-                    Spacer(Modifier.height(8.dp))
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), shrinkControls) { trackMenuItem("exit_fullscreen"); onExitFullscreen() }
+                    ViewerMenuRows(
+                        shrinkControls = shrinkControls,
+                        // Not offered while a playlist plays: its items are always all shown (see
+                        // AppViewModel.anyPhotoFilterActive).
+                        photoFilters = if (showPhotoFilters) PhotoFilterMenu(
+                            keepBestOfEachOnly, favoritesOnly, excludeStereoIssues,
+                            onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen,
+                        ) else null,
+                        halveLeftRightImages = halveLeftRightImages,
+                        onHalveLeftRightImagesChosen = onHalveLeftRightImagesChosen,
+                        onShrinkControlsChosen = onShrinkControlsChosen,
+                        onOpenSettings = onOpenSettings,
+                        onNextImage = onNextImage,
+                        onPreviousImage = onPreviousImage,
+                        onToggleInfoPanel = onToggleInfoPanel.takeIf { showInfoPanelItem },
+                        onOpenShare = onOpenShare,
+                        onExitFullscreen = onExitFullscreen,
+                    )
                 }
             }
         }

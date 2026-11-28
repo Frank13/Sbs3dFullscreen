@@ -1,5 +1,6 @@
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -42,6 +43,18 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.image_settings_menu_content_description
+import sbs3dViewer.resources.image_settings_audio_output_label
+import sbs3dViewer.resources.image_settings_exclude_stereo_issues_toggle_label
+import sbs3dViewer.resources.image_settings_exit_fullscreen_label
+import sbs3dViewer.resources.image_settings_favorites_only_toggle_label
+import sbs3dViewer.resources.image_settings_halve_left_right_toggle_label
+import sbs3dViewer.resources.image_settings_info_panel_label
+import sbs3dViewer.resources.image_settings_keep_best_of_each_toggle_label
+import sbs3dViewer.resources.image_settings_next_label
+import sbs3dViewer.resources.image_settings_previous_label
+import sbs3dViewer.resources.image_settings_settings_label
+import sbs3dViewer.resources.image_settings_share_label
+import sbs3dViewer.resources.image_settings_shrink_controls_toggle_label
 
 /**
  * Building blocks shared by ImageScreen's and VideoScreen's settings ("burger") menus - both put a
@@ -223,5 +236,99 @@ fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
         RadioButton(selected = selected, onClick = onClick, modifier = Modifier.focusProperties { canFocus = false })
         Spacer(Modifier.width(4.dp))
         Text(label)
+    }
+}
+
+/** The photo-filter toggles of a [ViewerMenuRows] (they narrow down which photos Next/Previous land on). */
+class PhotoFilterMenu(
+    val keepBestOfEachOnly: Boolean,
+    val favoritesOnly: Boolean,
+    val excludeStereoIssues: Boolean,
+    val onKeepBestOfEachOnlyChosen: (Boolean) -> Unit,
+    val onFavoritesOnlyChosen: (Boolean) -> Unit,
+    val onExcludeStereoIssuesChosen: (Boolean) -> Unit,
+)
+
+/** The "Audio output" row of a [ViewerMenuRows], expanding in place into its device list. */
+class AudioOutputMenu(
+    val devices: List<AudioDevice>,
+    val selectedDeviceId: String,
+    val expanded: Boolean,
+    val onToggleExpanded: () -> Unit,
+    val onDeviceChosen: (String) -> Unit,
+)
+
+/**
+ * The single list of the viewer's settings-menu rows, shared by ImageScreen's and VideoScreen's 3D
+ * menus and by RemoteControlWindow.kt's 2D RemoteMenuPanel - add/reorder/rename a menu item HERE
+ * so every menu gets it. Each row is shown only when its callback (or [photoFilters]/
+ * [audioOutput]) is non-null, which is how each caller picks its own subset. [videoAnalytics]
+ * keeps VideoScreen's historical "video_" analytics ids for Next/Previous/Exit.
+ */
+@Composable
+fun ViewerMenuRows(
+    shrinkControls: Boolean,
+    photoFilters: PhotoFilterMenu? = null,
+    halveLeftRightImages: Boolean = false,
+    onHalveLeftRightImagesChosen: ((Boolean) -> Unit)? = null,
+    onShrinkControlsChosen: ((Boolean) -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
+    onNextImage: (() -> Unit)? = null,
+    onPreviousImage: (() -> Unit)? = null,
+    onToggleInfoPanel: (() -> Unit)? = null,
+    onOpenShare: (() -> Unit)? = null,
+    audioOutput: AudioOutputMenu? = null,
+    onExitFullscreen: (() -> Unit)? = null,
+    videoAnalytics: Boolean = false,
+) {
+    val prefix = if (videoAnalytics) "video_" else ""
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        photoFilters?.let { f ->
+            // Grouped together (and followed by a wider gap) since all three narrow down which
+            // photos Next/Previous land on - kept visually distinct from the rows below.
+            Column(modifier = Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsMenuToggleRow(stringResource(Res.string.image_settings_keep_best_of_each_toggle_label), f.keepBestOfEachOnly, shrinkControls) { trackMenuItem("keep_best_of_each"); f.onKeepBestOfEachOnlyChosen(it) }
+                SettingsMenuToggleRow(stringResource(Res.string.image_settings_favorites_only_toggle_label), f.favoritesOnly, shrinkControls) { trackMenuItem("favorites_only"); f.onFavoritesOnlyChosen(it) }
+                SettingsMenuToggleRow(stringResource(Res.string.image_settings_exclude_stereo_issues_toggle_label), f.excludeStereoIssues, shrinkControls) { trackMenuItem("exclude_stereo_issues"); f.onExcludeStereoIssuesChosen(it) }
+            }
+        }
+        onHalveLeftRightImagesChosen?.let { cb ->
+            SettingsMenuToggleRow(stringResource(Res.string.image_settings_halve_left_right_toggle_label), halveLeftRightImages, shrinkControls) { trackMenuItem("halve_left_right"); cb(it) }
+        }
+        onShrinkControlsChosen?.let { cb ->
+            SettingsMenuToggleRow(stringResource(Res.string.image_settings_shrink_controls_toggle_label), shrinkControls, shrinkControls) { trackMenuItem("shrink_controls"); cb(it) }
+        }
+        onOpenSettings?.let { cb ->
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_settings_label), shrinkControls) { trackMenuItem("settings"); cb() }
+        }
+        onNextImage?.let { cb ->
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), shrinkControls) { trackMenuItem("${prefix}next"); cb() }
+        }
+        onPreviousImage?.let { cb ->
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_previous_label), shrinkControls) { trackMenuItem("${prefix}previous"); cb() }
+        }
+        onToggleInfoPanel?.let { cb ->
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), shrinkControls) { trackMenuItem("info_panel"); cb() }
+        }
+        onOpenShare?.let { cb ->
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_share_label), shrinkControls) { trackMenuItem("share"); cb() }
+        }
+        audioOutput?.let { a ->
+            // The device radio rows sit tight under their parent row, hence their own Column.
+            Column {
+                SettingsMenuItemRow(stringResource(Res.string.image_settings_audio_output_label), shrinkControls) { trackMenuItem("video_audio_output"); a.onToggleExpanded() }
+                if (a.expanded) {
+                    a.devices.forEach { device ->
+                        SettingsMenuRadioRow(device.longName, selected = a.selectedDeviceId == device.deviceId, shrinkControls) {
+                            trackMenuItem("video_audio_output_device")
+                            a.onDeviceChosen(device.deviceId)
+                        }
+                    }
+                }
+            }
+        }
+        onExitFullscreen?.let { cb ->
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), shrinkControls) { trackMenuItem("${prefix}exit_fullscreen"); cb() }
+        }
     }
 }

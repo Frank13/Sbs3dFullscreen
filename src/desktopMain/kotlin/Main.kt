@@ -218,6 +218,10 @@ private fun runApp(args: Array<String>) = application {
     // shortcuts instead of letting them reach the dialog's own TextField/buttons.
     var imageDialogShown by remember { mutableStateOf(false) }
 
+    // The current video's audio output devices (see VideoPlayerState.audioDevices), for the 2D
+    // remote control window's "Audio output" picker - the 3D viewer's own menu is hidden there.
+    var videoAudioDevices by remember { mutableStateOf<List<AudioDevice>>(emptyList()) }
+
     // Currently-held direction keys during manual-align mode, key -> press-start timestamp (ms).
     // Plain (non-Compose-state) map: read/written from onPreviewKeyEvent and the tick loop below,
     // never needs to trigger recomposition on its own.
@@ -661,6 +665,10 @@ private fun runApp(args: Array<String>) = application {
                                 // (rather than covering it), so that content's toasts/snackbars sit above it.
                                 val showSamsung3DWarning = (viewModel.screen == Screen.Welcome || viewModel.screen == Screen.Gallery) &&
                                     viewModel.screenWatcher.showSamsung3DNotAloneWarning
+                                // Duplicate mode letterboxes the SBS halves off-center; same band,
+                                // same screens, but the Samsung warning above wins when both apply.
+                                val showDuplicateWarning = (viewModel.screen == Screen.Welcome || viewModel.screen == Screen.Gallery) &&
+                                    viewModel.screenWatcher.showDuplicateModeWarning
                                 Column(modifier = Modifier.fillMaxSize()) {
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                 when (viewModel.screen) {
@@ -877,6 +885,8 @@ private fun runApp(args: Array<String>) = application {
                                                     onExitFullscreen = exitFullscreen,
                                                     onNextImage = viewModel::showNextImage,
                                                     onPreviousImage = viewModel::showPreviousImage,
+                                                    showSettingsMenu = remoteControlBounds == null,
+                                                    onAudioDevicesKnown = { videoAudioDevices = it },
                                                 )
                                             }
                                         } else {
@@ -900,6 +910,7 @@ private fun runApp(args: Array<String>) = application {
                                                     // In remote-control mode the info panel lives in the 2D remote window instead.
                                                     showInfoPanel = showImageInfoPanel && remoteControlBounds == null,
                                                     showInfoPanelItem = remoteControlBounds == null,
+                                                    showSettingsMenu = remoteControlBounds == null,
                                                     onPhotoUnreadableChanged = { photoUnreadable = it },
                                                     hasAlignedPreview = viewModel.photoTools.alignedPreview != null,
                                                     isAligning = viewModel.isAligning,
@@ -982,6 +993,8 @@ private fun runApp(args: Array<String>) = application {
                                             audioOutputDeviceId = viewModel.audioOutputDeviceId,
                                             onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
                                             onExitFullscreen = exitFullscreen,
+                                            showSettingsMenu = remoteControlBounds == null,
+                                            onAudioDevicesKnown = { videoAudioDevices = it },
                                         )
                                     }
                                 }
@@ -1000,6 +1013,11 @@ private fun runApp(args: Array<String>) = application {
                                 }
                                 if (showSamsung3DWarning) {
                                     Samsung3DNotAloneWarningPanel(onClose = viewModel.screenWatcher::dismissSamsung3DNotAloneWarning)
+                                } else if (showDuplicateWarning) {
+                                    LaunchedEffect(viewModel.screenWatcher.screenSetKey) {
+                                        viewModel.screenWatcher.onDuplicateModeWarningShown()
+                                    }
+                                    DuplicateModeWarningPanel(onClose = viewModel.screenWatcher::dismissDuplicateModeWarning)
                                 }
                                 }
 
@@ -1109,6 +1127,10 @@ private fun runApp(args: Array<String>) = application {
                                     photoUnreadable = photoUnreadable,
                                     onExitFullscreen = exitFullscreen,
                                     onDialogOpenChanged = { imageDialogShown = it },
+                                    videoAudioDevices = videoAudioDevices,
+                                    onShareChosen = { type, destination ->
+                                        coroutineScope.launch { viewModel.performShare(type, destination) }
+                                    },
                                 )
                             }
                         }
