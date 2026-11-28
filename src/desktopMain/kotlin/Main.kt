@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,6 +26,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowExceptionHandler
@@ -193,6 +195,9 @@ private fun runApp(args: Array<String>) = application {
     // display) while the viewer runs fullscreen on ANOTHER display - null otherwise. Hoisted above
     // key(undecorated) like the fields above, so it survives the viewer Window's recreation.
     var remoteControlBounds by remember { mutableStateOf(launch.remoteControlBounds) }
+    // The screen last chosen for the viewer this session (FullscreenDisplayDialog's "just this
+    // time" answer included) - with the remembered choice, where the idle window below goes.
+    var lastViewerScreenId by remember { mutableStateOf<String?>(null) }
     // ImageScreen's photoUnreadable, mirrored for the remote's copy of the info panel.
     var photoUnreadable by remember { mutableStateOf(false) }
     // The viewer can also be left without exitFullscreen (e.g. deleting the last photo calls
@@ -276,6 +281,20 @@ private fun runApp(args: Array<String>) = application {
     // Window recreation that happens at the same time.
     var isEnteringFullscreen by remember { mutableStateOf(false) }
     var enteredFullscreenAtMs by remember { mutableStateOf(0L) }
+    // Whether the idle window (IdleScreen.kt) is currently shown, and whether the fullscreen
+    // opening in progress goes onto its display: the viewer then shows the idle screen itself
+    // (instead of FullscreenLoadingOverlay's black "Opening..." screen) until the photo is ready,
+    // so the 3D picture directly replaces the idle screen.
+    var idleWindowShown by remember { mutableStateOf(false) }
+    var enteringOverIdle by remember { mutableStateOf(false) }
+    // While true the idle window is kept always-on-top, covering the viewer window that is being
+    // created, moved, maximized and first drawn on its display (that new window's first frames are
+    // the flash a Next/Previous never shows, since it reuses the same window) - until the photo is
+    // drawn, then the viewer is brought in front of it in one step (see the viewer window's
+    // LaunchedEffect(isEnteringFullscreen, idleCoversViewer)).
+    var idleCoversViewer by remember { mutableStateOf(false) }
+    // The idle window's AWT window while it exists, for IdleWindowZOrder (not Compose state).
+    val idleAwtWindow = remember { arrayOfNulls<java.awt.Window>(1) }
 
     // Photo decode is often fast enough (well under a second for typical camera JPEGs) that
     // clearing isEnteringFullscreen the instant it's done makes the overlay flash for only a
@@ -284,7 +303,8 @@ private fun runApp(args: Array<String>) = application {
     // a deliberate "opening..." message instead of a glitch.
     val minFullscreenLoadingMs = 500L
     val finishEnteringFullscreen = {
-        val remaining = minFullscreenLoadingMs - (System.currentTimeMillis() - enteredFullscreenAtMs)
+        // No minimum over the idle screen: it's no "opening..." message, just the idle screen staying up.
+        val remaining = if (enteringOverIdle) 0L else minFullscreenLoadingMs - (System.currentTimeMillis() - enteredFullscreenAtMs)
         if (remaining > 0) {
             coroutineScope.launch {
                 delay(remaining.milliseconds)
@@ -304,6 +324,7 @@ private fun runApp(args: Array<String>) = application {
         windowState.position = previousPosition
         showImageInfoPanel = false
         isEnteringFullscreen = false
+        idleCoversViewer = false
         remoteControlBounds = null
         viewModel.closeImageView()
     }
@@ -440,12 +461,15 @@ private fun runApp(args: Array<String>) = application {
     // Windows maximizes it on that monitor - and the 2D remote control window opens where the app
     // was. If the screen's AWT bounds can't be found, it stays where it is, as before.
     fun enterFullscreen(target: ConnectedScreen? = null) {
+        if (target != null) lastViewerScreenId = target.id
         previousPlacement = windowState.placement
         previousSize = windowState.size
         previousPosition = windowState.position
         val targetBounds = target
             ?.takeIf { it.gdiDeviceName != viewModel.screenWatcher.currentGdiDeviceName }
             ?.let(ScreenManager::awtBoundsOf)
+        enteringOverIdle = targetBounds != null && idleWindowShown
+        idleCoversViewer = enteringOverIdle && idleAwtWindow[0]?.let(IdleWindowZOrder::placeOnTop) == true
         if (targetBounds != null) {
             remoteControlBounds = RemoteControlBounds(previousPosition, previousSize)
             val (position, size) = centeredIn(targetBounds, windowState.size)
@@ -546,6 +570,7 @@ private fun runApp(args: Array<String>) = application {
                     showImageInfoPanel = false
                     imageDialogShown = false
                     isEnteringFullscreen = false
+                    idleCoversViewer = false
                     remoteControlBounds = null
                     pendingFullscreenOpen = null
                     viewModel.resetAfterCrash()
@@ -575,6 +600,22 @@ private fun runApp(args: Array<String>) = application {
 
                 LaunchedEffect(viewModel.screen) {
                     Analytics.logEvent("screen_view", mapOf("screen_name" to viewModel.analyticsScreenName))
+                }
+
+                // Uncovers the viewer once the photo is ready (see idleCoversViewer): a short wait so
+                // the decoded photo is actually drawn first, then the idle window drops its
+                // always-on-top and this window comes in front of it.
+                LaunchedEffect(isEnteringFullscreen, idleCoversViewer) {
+                    if (idleCoversViewer && !isEnteringFullscreen) {
+                        delay(150.milliseconds)
+                        idleCoversViewer = false
+                        val idle = idleAwtWindow[0]
+                        if (idle == null || !IdleWindowZOrder.placeBelow(idle, window)) {
+                            // Never leave the viewer hidden: without the idle window behind it, at
+                            // worst leaving the viewer flashes black again.
+                            idle?.isVisible = false
+                        }
+                    }
                 }
 
                 // Connected-monitor polling (see ScreenWatcher's doc for why polling). Restarted with
@@ -1022,7 +1063,7 @@ private fun runApp(args: Array<String>) = application {
                                 }
 
                                 if (isEnteringFullscreen && inViewer) {
-                                    FullscreenLoadingOverlay()
+                                    if (enteringOverIdle) IdleScreen(shrinkControls = viewModel.shrinkControls) else FullscreenLoadingOverlay()
                                 }
 
                                 if (viewModel.playlistEditor.isCopying) {
@@ -1084,6 +1125,86 @@ private fun runApp(args: Array<String>) = application {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // The idle screen (IdleScreen.kt) on the viewer's display - remembered or chosen this
+        // session - while the app is on the Welcome/Gallery screens of another display (Extend mode).
+        // Kept alive (and, once shown, visible) UNDER the fullscreen viewer when the viewer runs on
+        // that display, so leaving the viewer uncovers it at once instead of flashing black while a
+        // new window is created.
+        val onIdleScreens = viewModel.screen == Screen.Welcome || viewModel.screen == Screen.Gallery
+        val inViewer = viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView
+        // Non-null while the viewer is on another display, and still during the exit's first frame
+        // when it's left without exitFullscreen (see LaunchedEffect(undecorated)).
+        val viewerOnOtherDisplay = remoteControlBounds != null
+        val idleScreen: java.awt.Rectangle? = run {
+            val watcher = viewModel.screenWatcher
+            if (!watcher.needsDisplayChoice) return@run null
+            val id = (if (viewerOnOtherDisplay) lastViewerScreenId else null)
+                ?: viewModel.fullscreenDisplay.rememberedScreenId
+                ?: lastViewerScreenId
+                ?: return@run null
+            val screen = watcher.distinctDesktopScreens.firstOrNull { it.id == id } ?: return@run null
+            val bounds = ScreenManager.awtBoundsOf(screen) ?: return@run null
+            // From the app window's own position (updated as soon as exitFullscreen moves it back),
+            // not only the 2s-polled currentGdiDeviceName, which still names the 3D screen right
+            // after leaving the viewer and would hide the idle window until the next poll.
+            val position = windowState.position
+            val size = windowState.size
+            val appWindowThere = if (position is WindowPosition.Absolute && size.isSpecified) {
+                bounds.contains((position.x + size.width / 2).value.toInt(), (position.y + size.height / 2).value.toInt())
+            } else {
+                screen.gdiDeviceName == watcher.currentGdiDeviceName
+            }
+            when {
+                viewerOnOtherDisplay && (inViewer || onIdleScreens) -> bounds
+                onIdleScreens && !appWindowThere -> bounds
+                else -> null
+            }
+        }
+        if (idleScreen != null) {
+            key(idleScreen) {
+                // Maximized on that screen, exactly like the viewer (see enterFullscreen): a window
+                // sized by hand from the AWT bounds can end up a few pixels off when the screens'
+                // DPI scaling differ, moving its midline off the screen's center - so both eye-halves
+                // no longer line up, very visibly on a half-width display that stretches each half 2x.
+                val idleWindowState = rememberWindowState(
+                    placement = WindowPlacement.Maximized,
+                    position = centeredIn(idleScreen, DpSize.Unspecified).first,
+                    size = centeredIn(idleScreen, DpSize.Unspecified).second,
+                )
+                // Created hidden, then shown once autoRequestFocus is off (like the remote control
+                // window), so it never takes the keyboard focus away from the app window. First shown
+                // on Welcome/Gallery only - a window first shown while the viewer is up would pop up
+                // over it - then it stays visible under the viewer.
+                var idleReady by remember { mutableStateOf(false) }
+                var idleShown by remember { mutableStateOf(false) }
+                val idleVisible = idleReady && (onIdleScreens || idleShown)
+                LaunchedEffect(idleVisible) {
+                    if (idleVisible) idleShown = true
+                    idleWindowShown = idleVisible
+                }
+                DisposableEffect(Unit) { onDispose { idleWindowShown = false } }
+                Window(
+                    onCloseRequest = {},
+                    state = idleWindowState,
+                    visible = idleVisible,
+                    title = "SBS 3D Viewer",
+                    undecorated = true,
+                    focusable = false,
+                    icon = painterResource(Res.drawable.icon),
+                ) {
+                    LaunchedEffect(Unit) {
+                        window.isAutoRequestFocus = false
+                        idleReady = true
+                    }
+                    DisposableEffect(window) {
+                        idleAwtWindow[0] = window
+                        onDispose { if (idleAwtWindow[0] === window) idleAwtWindow[0] = null }
+                    }
+                    IdleScreen(shrinkControls = viewModel.shrinkControls)
                 }
             }
         }

@@ -326,6 +326,22 @@ class AppViewModel(
     }
 
     /**
+     * The current photo's 1-based position and the total count among the photos that pass the
+     * active filters (keepBestOfEachOnly/favoritesOnly/excludeStereoIssues) - i.e. what Next/
+     * Previous actually browse. Null while the current photo itself is filtered out (no visible
+     * photo left to snap to). Without any filter active, simply index + 1 / imageFiles.size.
+     */
+    fun visiblePosition(): Pair<Int, Int>? {
+        val index = currentImageIndex
+        if (index !in imageFiles.indices) return null
+        if (!anyPhotoFilterActive) return (index + 1) to imageFiles.size
+        val visible = visiblePhotos(imageFiles)
+        if (imageFiles[index] !in visible) return null
+        val position = (0 until index).count { imageFiles[it] in visible } + 1
+        return position to visible.size
+    }
+
+    /**
      * If the currently shown photo doesn't pass every active filter, jumps to the nearest one that
      * does (forward first, then backward) so turning a filter on never leaves a filtered-out photo
      * on screen.

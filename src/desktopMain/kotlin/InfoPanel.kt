@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -645,7 +646,9 @@ private fun InfoPanelHalf(
                 CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
                 return@Box
             }
-            Column {
+            // IntrinsicSize.Max + every card's fillMaxWidth: the info cards, the action buttons card
+            // and the file-name card all share the widest one's width, stacking as one tidy column.
+            Column(Modifier.width(IntrinsicSize.Max)) {
                 // Hidden while cropping, spotting stereo issues, manually aligning (either
                 // variant), or reviewing a pending auto-align/correct-zoom preview: the panel then
                 // only needs to show Cancel/Save (see AlignButtonsRow below) - the favorite/warning/
@@ -656,8 +659,14 @@ private fun InfoPanelHalf(
                 if (!tools.anyToolActive) {
                     InfoPanelContent(summary, onToggleFavorite, onWarningToggleRequest, onLegendClick)
                 }
-                if (showEditTools) AlignButtonsRow(shrinkControls, tools, submenus, actions, onDeleteRequest)
-                ShadowedText(file.name, modifier = Modifier.padding(top = 8.dp))
+                if (showEditTools) {
+                    // Same card treatment as the info sections above (see InfoCard), so the action
+                    // buttons read as their own block, separate from the photo's metadata.
+                    InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) {
+                        AlignButtonsRow(shrinkControls, tools, submenus, actions, onDeleteRequest)
+                    }
+                }
+                InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) { ShadowedText(file.name) }
             }
         }
     }
@@ -732,7 +741,7 @@ private fun AlignButtonsRow(
         // horizontalArrangement/verticalArrangement, so the individual Spacer(8.dp) calls the old
         // single-Row layout needed between buttons are gone.
         FlowRow(
-            modifier = Modifier.padding(top = 8.dp).widthIn(max = 340.dp),
+            modifier = Modifier.padding(vertical = 4.dp).widthIn(max = 340.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1124,7 +1133,13 @@ private fun InfoPanelContent(
     val desc = summary.desc
     val has3dData = desc.baseMm != -1 || desc.triggerMode.isNotEmpty() || desc.extMode.isNotEmpty() ||
         desc.deviceCount != 2 || summary.focalLengthIn35mmFilm != null
-    Column(horizontalAlignment = Alignment.Start) {
+    // fillMaxWidth (of InfoPanelHalf's IntrinsicSize.Max column) + each InfoCard's fillMaxWidth:
+    // these cards get the same width as the action buttons and file-name cards below them.
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(CardSpacing),
+    ) {
         // Mirrors Android's FavoriteAndStereoIssueWarningAndLegendIconBar. clickable() makes an
         // icon focusable by default; since this HUD can be toggled closed by pressing Shift/Ctrl
         // again, letting a click steal keyboard focus away from Main.kt's root Box breaks all key
@@ -1172,7 +1187,7 @@ private fun InfoPanelContent(
                 desc.triggerMode.takeIf { it.isNotEmpty() && desc.deviceCount != 1 }?.let { stringResource(Res.string.panel_trigger, it) },
                 summary.focalLengthIn35mmFilm?.let { stringResource(Res.string.panel_focal_length, it) },
             )
-            Column {
+            InfoCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         painter = painterResource(Res.drawable.outline_3d_24),
@@ -1188,7 +1203,7 @@ private fun InfoPanelContent(
         if (summary.comment.isNotEmpty()) {
             val commentIconSize = 22.dp
             val commentLines = summary.comment.split("\n")
-            Column {
+            InfoCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_text_comment),
@@ -1201,23 +1216,46 @@ private fun InfoPanelContent(
                 commentLines.drop(1).forEach { line -> ShadowedText(line, modifier = Modifier.padding(start = commentIconSize + IconTextSpacing)) }
             }
         } else if (desc.hasLegend) {
-            Icon(painter = painterResource(Res.drawable.ic_image_comment), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            InfoCard(Modifier.fillMaxWidth()) {
+                Icon(painter = painterResource(Res.drawable.ic_image_comment), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
         }
         if (desc.warning && desc.warningComment.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = WarningColor,
-                    modifier = Modifier.padding(end = IconTextSpacing).size(22.dp),
-                )
-                ShadowedText(desc.warningComment)
+            InfoCard(Modifier.fillMaxWidth(), accent = WarningColor) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = WarningColor,
+                        modifier = Modifier.padding(end = IconTextSpacing).size(22.dp),
+                    )
+                    ShadowedText(desc.warningComment)
+                }
             }
         }
         if (summary.copyright.isNotEmpty()) {
-            ShadowedText("© ${summary.copyright}")
+            InfoCard(Modifier.fillMaxWidth()) { ShadowedText("© ${summary.copyright}") }
         }
     }
+}
+
+private val CardSpacing = 6.dp
+private val CardShape = RoundedCornerShape(8.dp)
+
+/**
+ * One group of [InfoPanel] info (3D data, comment, stereo-issue note, copyright, file name) on
+ * its own slightly lighter rounded card, so the HUD reads as distinct blocks rather than one long
+ * run of text. [accent] tints the card's border (e.g. [WarningColor] for the stereo-issue note).
+ */
+@Composable
+private fun InfoCard(modifier: Modifier = Modifier, accent: Color = Color.White.copy(alpha = 0.18f), content: @Composable () -> Unit) {
+    Column(
+        modifier = modifier
+            .clip(CardShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, accent, CardShape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) { content() }
 }
 
 @Composable

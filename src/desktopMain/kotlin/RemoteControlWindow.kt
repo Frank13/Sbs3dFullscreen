@@ -100,12 +100,21 @@ fun RemoteControlContent(
                 Spacer(Modifier.width(8.dp))
                 // Only for a plain photo/video selection: a playlist's index also counts its
                 // title/end slides, so "n / total" would read wrong there.
-                if (viewModel.playingPlaylist == null && viewModel.imageFiles.size > 1) {
-                    Text(
-                        stringResource(Res.string.remote_control_position, viewModel.currentImageIndex + 1, viewModel.imageFiles.size),
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                // Position/total follow the menu's photo filters (favorites only, best of each,
+                // exclude stereo issues): only the photos Next/Previous can reach are counted.
+                // exifUpdatedToken is a key so toggling a favorite/warning flag here recounts.
+                if (viewModel.playingPlaylist == null) {
+                    val position = remember(
+                        viewModel.imageFiles, viewModel.currentImageIndex, viewModel.keepBestOfEachOnly,
+                        viewModel.favoritesOnly, viewModel.excludeStereoIssues, exifUpdatedToken,
+                    ) { viewModel.visiblePosition() }
+                    if (position != null && position.second > 1) {
+                        Text(
+                            stringResource(Res.string.remote_control_position, position.first, position.second),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                 }
             }
             val file = viewModel.currentImage
