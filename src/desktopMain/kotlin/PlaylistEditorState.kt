@@ -645,6 +645,18 @@ class PlaylistEditorState(
         return true
     }
 
+    /** Turns on/off the reading aloud (text-to-speech) of the photo comments during the slideshow. */
+    fun modifyIsCommentTts(newValue: Boolean): Boolean {
+        save((editing ?: return false).copy(isCommentTts = newValue))
+        return true
+    }
+
+    /** Sets the BCP 47 language tag of the text-to-speech voice, "" for the app language. */
+    fun modifyTtsLanguage(newValue: String): Boolean {
+        save((editing ?: return false).copy(ttsLanguage = newValue))
+        return true
+    }
+
     fun modifyCreditsPlacement(newValue: CreditsPlacement): Boolean {
         save((editing ?: return false).copy(creditsPlacement = newValue))
         return true

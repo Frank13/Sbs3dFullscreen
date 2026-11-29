@@ -53,6 +53,8 @@ data class Playlist(
     val creditsZPercent : Float = 0f, // depth shift (stereo "altitude") of the credits
     val creditsStyle : TextStyleConfig = TextStyleConfig.CREDITS_DEFAULT, // font/color/bounding box (top/left/right/bottom) of the credits
     val creditsPlacement : CreditsPlacement = CreditsPlacement.END_SLIDE,
+    val isCommentTts : Boolean = false, // true: the photo comments are read aloud (text-to-speech) during the slideshow
+    val ttsLanguage : String = "", // BCP 47 language tag of the text-to-speech voice (e.g. "fr-FR"), "" for the device language
     var photos : List<PlaylistItem> = listOf(), // list of playlists
     // true when an index file exists but couldn't be read or parsed, so this Playlist is only a disk-scan
     // fallback (see loadPlaylist) missing all the index metadata (comments, videos, soundtrack, styles...).
@@ -146,13 +148,15 @@ data class Playlist(
             val items = if (!buildUris) {
                 // Shallow load: placeholder uris, no file system access at all
                 p.photos.map {
-                    PlaylistItem(it.filename, "", it.comment, it.commentAnchor, it.commentZ, it.commentColor, it.transition, it.duration, it.isHalfWidth, it.isVideo, it.isMuted, it.fullscreenScroll.toFullscreenScroll())
+                    PlaylistItem(it.filename, "", it.comment, it.commentAnchor, it.commentZ, it.commentColor, it.transition, it.duration, it.isHalfWidth, it.isVideo, it.isMuted, it.fullscreenScroll.toFullscreenScroll(),
+                        commentStyle = it.commentStyle?.toTextStyleConfig(TextStyleConfig.COMMENT_DEFAULT))
                 }
             } else {
                 p.photos.mapNotNull {
                     try {
                         val uri = storage.resolvePhotoUri(fullPlaylistFolder, playlistFolder, it.filename, withFileVerification)
-                        PlaylistItem(it.filename, uri, it.comment, it.commentAnchor, it.commentZ, it.commentColor, it.transition, it.duration, it.isHalfWidth, it.isVideo, it.isMuted, it.fullscreenScroll.toFullscreenScroll())
+                        PlaylistItem(it.filename, uri, it.comment, it.commentAnchor, it.commentZ, it.commentColor, it.transition, it.duration, it.isHalfWidth, it.isVideo, it.isMuted, it.fullscreenScroll.toFullscreenScroll(),
+                            commentStyle = it.commentStyle?.toTextStyleConfig(TextStyleConfig.COMMENT_DEFAULT))
                     } catch (e: Exception){
                         null
                     }
@@ -165,7 +169,8 @@ data class Playlist(
                 isAutomated = p.isAutomated, scrollSpeedLimitPercent = p.scrollSpeedLimitPercent, soundtrack = p.soundtrack,
                 credits = p.credits, creditsZPercent = p.creditsZ,
                 creditsStyle = p.creditsStyle.toTextStyleConfig(TextStyleConfig.CREDITS_DEFAULT),
-                creditsPlacement = p.creditsPlacement.toCreditsPlacement(), photos = items)
+                creditsPlacement = p.creditsPlacement.toCreditsPlacement(),
+                isCommentTts = p.isCommentTts, ttsLanguage = p.ttsLanguage, photos = items)
         }
 
         /**

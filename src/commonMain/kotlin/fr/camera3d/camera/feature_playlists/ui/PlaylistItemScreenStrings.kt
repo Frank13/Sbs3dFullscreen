@@ -1,7 +1,7 @@
 package fr.camera3d.camera.feature_playlists.ui
 
 // SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
-// Every string the shared playlist-item composables (PlaylistItemFieldsComposables.kt) need,
+// Every string the shared playlist-item composables (PlaylistItemFieldsComposables.kt, PortablePlaylistItemScreen.kt) need,
 // pre-resolved by the caller (stringResource(R.string.x) on Android, stringResource(Res.string.x)
 // on desktop) so the shared composables never reference either platform's resource system.
 // Sync via tools/sync-from-android.ps1.
@@ -35,4 +35,7 @@ data class PlaylistItemScreenStrings(
     val fullscreenScrollUpLeft: String,
     val fullscreenScrollDownRight: String,
     val deletePhotoOption: String,
+    // PortablePlaylistItemScreen.kt's title
+    val editPictureTitle: String,
+    val editVideoTitle: String,
 )

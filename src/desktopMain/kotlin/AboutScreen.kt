@@ -52,7 +52,7 @@ import sbs3dViewer.resources.about_purpose_text
 import sbs3dViewer.resources.about_screen_title
 import sbs3dViewer.resources.about_version_label
 import sbs3dViewer.resources.about_whats_new_button
-import sbs3dViewer.resources.ok_button
+import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.playlist_back_button
 
 /** One open source dependency credited in the "Open source licenses" dialog below. */
@@ -216,7 +216,7 @@ fun AboutScreen(onBack: () -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = { showOpenSourceDialog = false }) {
-                    Text(stringResource(Res.string.ok_button))
+                    Text(stringResource(Res.string.ok))
                 }
             },
         )

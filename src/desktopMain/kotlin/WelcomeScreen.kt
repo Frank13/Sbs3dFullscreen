@@ -66,12 +66,12 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.about_link_label
-import sbs3dViewer.resources.cancel_button
+import sbs3dViewer.resources.cancel
 import sbs3dViewer.resources.choose_jpeg_button
 import sbs3dViewer.resources.feedback_link_label
 import sbs3dViewer.resources.file_dialog_title
 import sbs3dViewer.resources.gallery_dialog_title
-import sbs3dViewer.resources.ok_button
+import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.opencv5_toggle_label
 import sbs3dViewer.resources.open_gallery_button
 import sbs3dViewer.resources.playlist_list_button
@@ -227,7 +227,7 @@ fun WelcomeScreen(
                 text = {},
                 confirmButton = {
                     TextButton(onClick = { showShortcutFailed = false }) {
-                        Text(stringResource(Res.string.ok_button))
+                        Text(stringResource(Res.string.ok))
                     }
                 },
             )
@@ -401,7 +401,7 @@ private fun WelcomeSettingsDialog(
             }
         },
         confirmButton = {
-            OutlinedButton(onClick = onDismiss) { Text(stringResource(Res.string.ok_button)) }
+            OutlinedButton(onClick = onDismiss) { Text(stringResource(Res.string.ok)) }
         },
     )
 }

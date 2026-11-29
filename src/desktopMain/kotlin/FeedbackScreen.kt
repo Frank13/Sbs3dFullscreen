@@ -41,7 +41,7 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
-import sbs3dViewer.resources.cancel_button
+import sbs3dViewer.resources.cancel
 import sbs3dViewer.resources.feedback_no_email_send_anyway
 import sbs3dViewer.resources.feedback_no_email_text
 import sbs3dViewer.resources.feedback_no_email_title
@@ -53,7 +53,7 @@ import sbs3dViewer.resources.feedback_send_failed
 import sbs3dViewer.resources.feedback_sent_text
 import sbs3dViewer.resources.feedback_sent_title
 import sbs3dViewer.resources.feedback_screen_title
-import sbs3dViewer.resources.ok_button
+import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.playlist_back_button
 import java.net.CookieManager
 import java.net.URI
@@ -301,7 +301,7 @@ fun FeedbackScreen(onBack: () -> Unit, crashReport: String? = null, crashAtStart
             },
             dismissButton = {
                 TextButton(onClick = { showNoEmailDialog = false }) {
-                    Text(stringResource(Res.string.cancel_button))
+                    Text(stringResource(Res.string.cancel))
                 }
             },
         )
@@ -314,7 +314,7 @@ fun FeedbackScreen(onBack: () -> Unit, crashReport: String? = null, crashAtStart
             text = { Text(stringResource(Res.string.feedback_sent_text)) },
             confirmButton = {
                 TextButton(onClick = { showSentDialog = false; onBack() }) {
-                    Text(stringResource(Res.string.ok_button))
+                    Text(stringResource(Res.string.ok))
                 }
             },
         )

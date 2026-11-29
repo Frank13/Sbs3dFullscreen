@@ -1,51 +1,43 @@
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.filterNotNull
-import org.jetbrains.compose.resources.getString
-import java.awt.Desktop
-import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.foundation.Canvas
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
@@ -53,56 +45,38 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import javax.imageio.ImageIO
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
-import fr.camera3d.camera.common.ui_components.ScreenWith3dotMenuAndSnackbar
-import fr.camera3d.camera.common.ui_components.SwitchParameterComposable
 import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.Playlist
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditCredits
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditCreditsPlacement
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditDefaultDuration
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditDefaultDurationDialog
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditName
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditScrollSpeedLimit
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditScrollSpeedLimitDialog
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditSubtitle
-import fr.camera3d.camera.feature_playlists.ui.ComposableEditTextStyleIcon
 import fr.camera3d.camera.feature_playlists.ui.ComposablePlaylistItem
-import fr.camera3d.camera.feature_playlists.ui.ComposablePlaylistMenu
+import fr.camera3d.camera.feature_playlists.ui.PlaylistScreenCallbacks
 import fr.camera3d.camera.feature_playlists.ui.PlaylistScreenStrings
+import fr.camera3d.camera.feature_playlists.ui.PortablePlaylistScreen
 import fr.camera3d.camera.feature_playlists.ui.TextStyleEditorStrings
-import fr.camera3d.camera.feature_playlists.ui.TextStyleTarget
-import fr.camera3d.camera.feature_playlists.ui.creditsSpeedPercent
-import fr.camera3d.camera.feature_playlists.ui.fullscreenScrollDurationMs
-import fr.camera3d.camera.feature_playlists.ui.formatScrollSpeedLimitPercent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.*
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
-
-// Number of header items (name+style row/subtitle+style row/credits+style row/credits placement/soundtrack/
-// automated-switch/duration/scroll speed limit) placed before the photo items in the LazyColumn - kept in sync
-// with PlaylistFragment.kt's Android counterpart so the drag-to-reorder index math (from/to - PLAYLIST_HEADER_ITEM_COUNT) matches.
-private const val PLAYLIST_HEADER_ITEM_COUNT = 8
+import java.awt.Desktop
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * Playlist editor screen: same fields/behavior as CameraSync3D's PlaylistFragment, built from the
- * same shared composables (ComposableEditName, ComposableEditSubtitle, ComposableEditTextStyleIcon,
- * ComposableEditDefaultDuration(Dialog), ComposablePlaylistItem, ComposablePlaylistMenu - synced
- * from Android via tools/sync-from-android.ps1) so the two apps can't silently drift apart on what
- * a "playlist" contains.
+ * Playlist editor screen: CameraSync3D's PlaylistFragment layout, shared verbatim through
+ * PortablePlaylistScreen (synced from Android via tools/sync-from-android.ps1, Android being the
+ * reference) so the two apps show the same screen. Only the desktop-specific parts are passed in:
+ * the Play/Add buttons, video thumbnails (Coil can't decode video frames on desktop), the last image
+ * behind the credits style preview, the logo of the title slide, the index recovery banner, the
+ * scrollbar and the Analytics events.
  */
 @Composable
 fun PlaylistScreen(
@@ -126,6 +100,8 @@ fun PlaylistScreen(
     onModifyCreditsZPercent: (Float) -> Boolean,
     onModifyCreditsStyle: (TextStyleConfig) -> Boolean,
     onModifyCreditsPlacement: (CreditsPlacement) -> Boolean,
+    onModifyIsCommentTts: (Boolean) -> Boolean,
+    onModifyTtsLanguage: (String) -> Boolean,
     onReorderPhotos: (List<PlaylistItem>) -> Unit,
     onDelete: () -> Boolean,
     onOpenPlaylistItem: (Int) -> Unit,
@@ -151,129 +127,150 @@ fun PlaylistScreen(
     PlaylistIndexCreatedSnackbar(indexCreatedNotice, onIndexCreatedNoticeShown, snackbarHostState)
 
     val strings = PlaylistScreenStrings(
-        ok = stringResource(Res.string.ok_button),
-        saveButton = stringResource(Res.string.playlist_save_button),
-        cancel = stringResource(Res.string.cancel_button),
-        name = stringResource(Res.string.playlist_name_label),
-        editPlaylistName = stringResource(Res.string.playlist_edit_name_dialog_title),
+        ok = stringResource(Res.string.ok),
+        saveButton = stringResource(Res.string.save_button),
+        cancel = stringResource(Res.string.cancel),
+        name = stringResource(Res.string.name),
+        editPlaylistName = stringResource(Res.string.edit_playlist_name),
         playlistNameAlreadyExists = stringResource(Res.string.playlist_name_already_exists),
-        noModificationMade = stringResource(Res.string.playlist_no_modification_made),
-        nameCannotBeEmpty = stringResource(Res.string.playlist_name_cannot_be_empty),
+        noModificationMade = stringResource(Res.string.no_modification_made),
+        nameCannotBeEmpty = stringResource(Res.string.name_cannot_be_empty),
         playlistRenamed = stringResource(Res.string.playlist_renamed),
-        cannotSavePlaylist = stringResource(Res.string.playlist_cannot_save),
-        errorWhileSavingPlaylist = stringResource(Res.string.playlist_error_while_saving),
-        subtitle = stringResource(Res.string.playlist_subtitle_label),
-        pressHereToSetASubtitle = stringResource(Res.string.playlist_subtitle_placeholder),
-        editSubtitle = stringResource(Res.string.playlist_edit_subtitle_dialog_title),
-        titleZ = stringResource(Res.string.playlist_title_z_documentation),
-        subtitleZ = stringResource(Res.string.playlist_subtitle_z_documentation),
-        credits = stringResource(Res.string.playlist_credits_label),
-        pressHereToSetCredits = stringResource(Res.string.playlist_credits_placeholder),
-        editCredits = stringResource(Res.string.playlist_edit_credits_dialog_title),
-        creditsZ = stringResource(Res.string.playlist_credits_z_documentation),
-        creditsPlacement = stringResource(Res.string.playlist_credits_placement),
-        creditsPlacementEndSlide = stringResource(Res.string.playlist_credits_placement_end_slide),
-        creditsPlacementLastImage = stringResource(Res.string.playlist_credits_placement_last_image),
-        automatedSlideshow = stringResource(Res.string.playlist_automated_slideshow),
-        defaultDuration = stringResource(Res.string.playlist_default_duration_label),
-        modifySlideshowDefaultDurationBetweenImages = stringResource(Res.string.playlist_modify_default_duration_dialog_title),
-        defaultDurationShouldBe0And60000Ms = stringResource(Res.string.playlist_default_duration_range_error),
-        scrollSpeedLimit = stringResource(Res.string.playlist_scroll_speed_limit),
-        modifyScrollSpeedLimit = stringResource(Res.string.playlist_modify_scroll_speed_limit),
-        scrollSpeedLimitDocumentation = stringResource(Res.string.playlist_scroll_speed_limit_documentation),
-        scrollSpeedLimitShouldBe0And100 = stringResource(Res.string.playlist_scroll_speed_limit_range_error),
-        deletePlaylistOption = stringResource(Res.string.playlist_delete_option),
-        deletePlaylistConfirmTitle = stringResource(Res.string.playlist_delete_confirm_title),
-        deletePlaylistConfirmOk = stringResource(Res.string.playlist_delete_confirm_ok),
+        cannotSavePlaylist = stringResource(Res.string.cannot_save_playlist),
+        errorWhileSavingPlaylist = stringResource(Res.string.error_while_saving_playlist),
+        subtitle = stringResource(Res.string.subtitle),
+        pressHereToSetASubtitle = stringResource(Res.string.press_here_to_set_a_subtitle),
+        editSubtitle = stringResource(Res.string.edit_subtitle),
+        titleZ = stringResource(Res.string.title_z),
+        subtitleZ = stringResource(Res.string.subtitle_z),
+        credits = stringResource(Res.string.credits),
+        pressHereToSetCredits = stringResource(Res.string.press_here_to_set_credits),
+        editCredits = stringResource(Res.string.edit_credits),
+        creditsZ = stringResource(Res.string.credits_z),
+        creditsPlacement = stringResource(Res.string.credits_placement),
+        creditsPlacementEndSlide = stringResource(Res.string.credits_placement_end_slide),
+        creditsPlacementLastImage = stringResource(Res.string.credits_placement_last_image),
+        automatedSlideshow = stringResource(Res.string.automated_slideshow),
+        defaultDuration = stringResource(Res.string.default_duration),
+        modifySlideshowDefaultDurationBetweenImages = stringResource(Res.string.modify_slideshow_default_duration_between_images),
+        defaultDurationShouldBe0And60000Ms = stringResource(Res.string.default_duration_should_be_0_and_60_000_ms),
+        scrollSpeedLimit = stringResource(Res.string.scroll_speed_limit),
+        modifyScrollSpeedLimit = stringResource(Res.string.modify_scroll_speed_limit),
+        scrollSpeedLimitDocumentation = stringResource(Res.string.scroll_speed_limit_documentation),
+        scrollSpeedLimitShouldBe0And100 = stringResource(Res.string.scroll_speed_limit_should_be_0_and_100),
+        deletePlaylistOption = stringResource(Res.string.delete_playlist_option),
+        deletePlaylistConfirmTitle = stringResource(Res.string.delete_playlist_confirm_title),
+        deletePlaylistConfirmOk = stringResource(Res.string.delete_playlist_confirm_ok),
         deletePlaylistConfirmMessage = stringResource(Res.string.playlist_delete_confirm_message),
+        editTitle = stringResource(Res.string.playlist_edit_title),
+        sectionTitles = stringResource(Res.string.playlist_section_titles),
+        sectionSoundtrack = stringResource(Res.string.soundtrack_title),
+        sectionSlideshow = stringResource(Res.string.playlist_section_slideshow),
+        sectionComments = stringResource(Res.string.playlist_section_comments),
+        sectionPhotos = stringResource(Res.string.playlist_section_photos),
+        titleStyle = stringResource(Res.string.text_style_title_style),
+        subtitleStyle = stringResource(Res.string.text_style_subtitle_style),
+        creditsStyle = stringResource(Res.string.text_style_credits_style),
+        soundtrackDocumentation = stringResource(Res.string.soundtrack_documentation),
+        soundtrackEmpty = stringResource(Res.string.soundtrack_empty),
+        soundtrackRemove = stringResource(Res.string.soundtrack_remove),
+        commentTts = stringResource(Res.string.comment_tts),
+        commentTtsDocumentation = stringResource(Res.string.comment_tts_documentation),
+        ttsLanguage = stringResource(Res.string.tts_language),
+        ttsLanguageDefault = stringResource(Res.string.tts_language_default),
     )
 
     val textStyleEditorStrings = TextStyleEditorStrings(
-        save = stringResource(Res.string.playlist_save_button),
-        cancel = stringResource(Res.string.cancel_button),
-        preview = stringResource(Res.string.playlist_text_style_preview),
-        fontOptionsSection = stringResource(Res.string.playlist_text_style_font_options_section),
-        fontSize = stringResource(Res.string.playlist_text_style_font_size),
-        fontFamily = stringResource(Res.string.playlist_text_style_font_family),
-        bold = stringResource(Res.string.playlist_text_style_bold),
-        italic = stringResource(Res.string.playlist_text_style_italic),
-        underline = stringResource(Res.string.playlist_text_style_underline),
-        colorOptionsSection = stringResource(Res.string.playlist_text_style_color_options_section),
-        textColor = stringResource(Res.string.playlist_text_style_text_color),
-        backgroundOpacity = stringResource(Res.string.playlist_text_style_background_opacity),
-        backgroundColor = stringResource(Res.string.playlist_text_style_background_color),
-        positionSection = stringResource(Res.string.playlist_text_style_position_section),
-        topPercent = stringResource(Res.string.playlist_text_style_top_percent),
-        leftPercent = stringResource(Res.string.playlist_text_style_left_percent),
-        rightPercent = stringResource(Res.string.playlist_text_style_right_percent),
-        bottomPercent = stringResource(Res.string.playlist_text_style_bottom_percent),
-        fontFamilyDefault = stringResource(Res.string.playlist_text_style_font_family_default),
-        fontFamilySerif = stringResource(Res.string.playlist_text_style_font_family_serif),
-        fontFamilySansSerif = stringResource(Res.string.playlist_text_style_font_family_sans_serif),
-        fontFamilyMonospace = stringResource(Res.string.playlist_text_style_font_family_monospace),
-        fontFamilyCursive = stringResource(Res.string.playlist_text_style_font_family_cursive),
-        depthSection = stringResource(Res.string.playlist_text_style_depth_section),
-        depthPercent = stringResource(Res.string.playlist_text_style_depth),
+        save = stringResource(Res.string.save_button),
+        cancel = stringResource(Res.string.cancel),
+        preview = stringResource(Res.string.text_style_preview),
+        fontOptionsSection = stringResource(Res.string.text_style_font_options_section),
+        fontSize = stringResource(Res.string.text_style_font_size),
+        fontFamily = stringResource(Res.string.text_style_font_family),
+        bold = stringResource(Res.string.text_style_bold),
+        italic = stringResource(Res.string.text_style_italic),
+        underline = stringResource(Res.string.text_style_underline),
+        colorOptionsSection = stringResource(Res.string.text_style_color_options_section),
+        textColor = stringResource(Res.string.text_style_text_color),
+        backgroundOpacity = stringResource(Res.string.text_style_background_opacity),
+        backgroundColor = stringResource(Res.string.text_style_background_color),
+        positionSection = stringResource(Res.string.text_style_position_section),
+        topPercent = stringResource(Res.string.text_style_top_percent),
+        leftPercent = stringResource(Res.string.text_style_left_percent),
+        rightPercent = stringResource(Res.string.text_style_right_percent),
+        bottomPercent = stringResource(Res.string.text_style_bottom_percent),
+        fontFamilyDefault = stringResource(Res.string.text_style_font_family_default),
+        fontFamilySerif = stringResource(Res.string.text_style_font_family_serif),
+        fontFamilySansSerif = stringResource(Res.string.text_style_font_family_sans_serif),
+        fontFamilyMonospace = stringResource(Res.string.text_style_font_family_monospace),
+        fontFamilyCursive = stringResource(Res.string.text_style_font_family_cursive),
+        depthSection = stringResource(Res.string.text_style_depth_section),
+        depthPercent = stringResource(Res.string.text_style_depth),
     )
 
-    // Hoisted like on Android: the duration row is the last header item before the photo list, so
-    // a dialog owned by the row itself could be silently dismissed if the row isn't recomposed.
-    var showDurationDialog by rememberSaveable { mutableStateOf(false) }
-    var durationTextFieldValue by rememberSaveable { mutableStateOf("") }
-    var showScrollSpeedLimitDialog by rememberSaveable { mutableStateOf(false) }
-    var scrollSpeedLimitTextFieldValue by rememberSaveable { mutableStateOf("") }
-
-    // Local working list for live drag visual feedback; kept in sync with playlist.photos when no
-    // drag is in progress (same pattern as Android's ComposablePlaylistFragment).
-    var workingPhotos by remember { mutableStateOf(playlist.photos) }
-    var isDragging by remember { mutableStateOf(false) }
-
-    LaunchedEffect(playlist.photos) {
-        if (!isDragging) workingPhotos = playlist.photos
-    }
-
-    val reorderState = rememberReorderableLazyListState(
-        lazyListState = lazyListState,
-        onMove = { from, to ->
-            val fromIndex = from.index - PLAYLIST_HEADER_ITEM_COUNT
-            val toIndex = to.index - PLAYLIST_HEADER_ITEM_COUNT
-            workingPhotos = workingPhotos.toMutableList().apply {
-                add(toIndex, removeAt(fromIndex))
+    val callbacks = PlaylistScreenCallbacks(
+        onEditName = onEditName,
+        canRenamePlaylist = canRenamePlaylist,
+        onModifyDefaultDuration = onModifyDefaultDuration,
+        onReorderPhotos = onReorderPhotos,
+        onOpenPlaylistItem = onOpenPlaylistItem,
+        onDelete = {
+            Analytics.logEvent("menu_item_click", mapOf("item" to "delete_playlist"))
+            onDelete()
+        },
+        onGoBack = { onBack(); true },
+        onModifyIsAutomated = onModifyIsAutomated,
+        onModifyScrollSpeedLimitPercent = onModifyScrollSpeedLimitPercent,
+        onModifySubtitle = onModifySubtitle,
+        onModifyTitleZPercent = onModifyTitleZPercent,
+        onModifySubtitleZPercent = onModifySubtitleZPercent,
+        onModifyTitleStyle = { style ->
+            Analytics.logEvent("text_style_saved", mapOf("target" to "title"))
+            onModifyTitleStyle(style)
+        },
+        onModifySubtitleStyle = { style ->
+            Analytics.logEvent("text_style_saved", mapOf("target" to "subtitle"))
+            onModifySubtitleStyle(style)
+        },
+        onModifyCredits = { credits ->
+            Analytics.logEvent("playlist_credits_saved", mapOf("has_credits" to credits.isNotBlank().toString()))
+            onModifyCredits(credits)
+        },
+        onModifyCreditsZPercent = onModifyCreditsZPercent,
+        onModifyCreditsStyle = { style ->
+            Analytics.logEvent("text_style_saved", mapOf("target" to "credits"))
+            onModifyCreditsStyle(style)
+        },
+        onModifyCreditsPlacement = { placement ->
+            Analytics.logEvent("playlist_credits_placement_saved", mapOf("placement" to placement.name))
+            onModifyCreditsPlacement(placement)
+        },
+        onModifyIsCommentTts = { checked ->
+            onModifyIsCommentTts(checked).also { saved ->
+                if (saved) Analytics.logEvent("playlist_comment_tts_saved", mapOf("enabled" to checked.toString()))
             }
         },
+        onModifyTtsLanguage = { tag ->
+            onModifyTtsLanguage(tag).also { saved ->
+                if (saved) Analytics.logEvent("playlist_tts_language_saved", mapOf("language" to tag.ifEmpty { "app" }))
+            }
+        },
+        onRemoveSoundtrackItem = onRemoveSoundtrackItem,
     )
 
-    ScreenWith3dotMenuAndSnackbar(
-        screenTitle = playlist.name,
+    PortablePlaylistScreen(
+        playlist = playlist,
+        callbacks = callbacks,
+        strings = strings,
+        textStyleEditorStrings = textStyleEditorStrings,
+        snackbarHostState = snackbarHostState,
+        lazyListState = lazyListState,
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(Res.string.playlist_back_button),
                     tint = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
-        },
-        actionsContent = {
-            val onDeleteTracked = {
-                Analytics.logEvent("menu_item_click", mapOf("item" to "delete_playlist"))
-                onDelete()
-            }
-            ComposablePlaylistMenu(onDeleteTracked, { onBack(); true }, playlist.name, playlist.photos.size, strings = strings)
-        },
-        // A bottom bar rather than a LazyColumn header item, which would shift PLAYLIST_HEADER_ITEM_COUNT's
-        // drag-to-reorder index math; the Scaffold keeps the FABs above it.
-        bottomBar = {
-            indexRecovery?.let { recovery ->
-                IndexRecoveryBanner(
-                    recovery = recovery,
-                    onRestore = {
-                        scope.launch {
-                            val restored = onRestoreIndex()
-                            snackbarHostState.showSnackbar(if (restored) indexRestoredToast else indexRestoreFailedToast)
-                        }
-                    },
-                    onDismiss = onDismissIndexRecovery,
                 )
             }
         },
@@ -297,7 +294,7 @@ fun PlaylistScreen(
                             onClick = { showAddMenu = false; onAddPhotos() },
                         )
                         DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.playlist_add_music_button)) },
+                            text = { Text(stringResource(Res.string.add_music)) },
                             leadingIcon = { Icon(Icons.Filled.MusicNote, contentDescription = null) },
                             onClick = { showAddMenu = false; onAddMusic() },
                         )
@@ -305,229 +302,63 @@ fun PlaylistScreen(
                 }
             }
         },
-        snackbarHostState = snackbarHostState,
-        scrollable = false,
-        screenContent = {
-            BoxWithConstraints {
-                val imageWidth = maxWidth / 2
-
-                // Filenames are normally unique within a playlist (AppViewModel.
-                // addPhotosToEditingPlaylist dedupes on import), but a playlist saved before that
-                // fix existed could already have two items sharing a name - falling back to an
-                // index-suffixed key only for those keeps the common case's key stable across
-                // reorders/animations while still avoiding LazyColumn's "duplicate key" crash for
-                // already-broken playlists.
-                val duplicateFilenames = remember(workingPhotos) {
-                    workingPhotos.groupingBy { it.filename }.eachCount().filterValues { it > 1 }.keys
-                }
-                fun keyFor(index: Int, photo: PlaylistItem) =
-                    if (photo.filename in duplicateFilenames) "${photo.filename}#$index" else photo.filename
-
-                LazyColumn(
-                    state = lazyListState,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp + windowsScrollbarStyle.thickness, top = 8.dp, bottom = 8.dp),
-                ) {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) {
-                                ComposableEditName(playlist.name, snackbarHostState, scope, onEditName, canRenamePlaylist, strings = strings)
-                            }
-                            ComposableEditTextStyleIcon(
-                                label = stringResource(Res.string.playlist_title_style_label),
-                                titleText = playlist.name,
-                                titleStyle = playlist.titleStyle,
-                                subtitleText = playlist.subtitle,
-                                subtitleStyle = playlist.subtitleStyle,
-                                editingTarget = TextStyleTarget.TITLE,
-                                zPercent = playlist.titleZPercent,
-                                zDocumentation = strings.titleZ,
-                                strings = textStyleEditorStrings,
-                                onSave = { style ->
-                                    Analytics.logEvent("text_style_saved", mapOf("target" to "title"))
-                                    onModifyTitleStyle(style)
-                                },
-                                onSaveZPercent = onModifyTitleZPercent,
-                                previewOverlay = { TitleSlideIconOverlay() },
-                            )
+        // photos only: a video's last frame isn't extracted on desktop
+        lastImagePreviewBackground = { lastPhoto, filled ->
+            if (!lastPhoto.isVideo) {
+                LastImagePreviewBackground(File(playlist.absolutePath, lastPhoto.filename), lastPhoto, filled)
+            }
+        },
+        // the desktop title slide shows the app logo: preview the title/subtitle styles with it
+        titlePreviewOverlay = { TitleSlideIconOverlay() },
+        bottomBar = {
+            indexRecovery?.let { recovery ->
+                IndexRecoveryBanner(
+                    recovery = recovery,
+                    onRestore = {
+                        scope.launch {
+                            val restored = onRestoreIndex()
+                            snackbarHostState.showSnackbar(if (restored) indexRestoredToast else indexRestoreFailedToast)
                         }
-                    }
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) {
-                                ComposableEditSubtitle(playlist.subtitle, onModifySubtitle, strings = strings)
-                            }
-                            ComposableEditTextStyleIcon(
-                                label = stringResource(Res.string.playlist_subtitle_style_label),
-                                titleText = playlist.name,
-                                titleStyle = playlist.titleStyle,
-                                subtitleText = playlist.subtitle,
-                                subtitleStyle = playlist.subtitleStyle,
-                                editingTarget = TextStyleTarget.SUBTITLE,
-                                zPercent = playlist.subtitleZPercent,
-                                zDocumentation = strings.subtitleZ,
-                                strings = textStyleEditorStrings,
-                                onSave = { style ->
-                                    Analytics.logEvent("text_style_saved", mapOf("target" to "subtitle"))
-                                    onModifySubtitleStyle(style)
-                                },
-                                onSaveZPercent = onModifySubtitleZPercent,
-                                previewOverlay = { TitleSlideIconOverlay() },
-                            )
-                        }
-                    }
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) {
-                                ComposableEditCredits(playlist.credits, onModifyCredits = { credits ->
-                                    Analytics.logEvent("playlist_credits_saved", mapOf("has_credits" to credits.isNotBlank().toString()))
-                                    onModifyCredits(credits)
-                                }, strings = strings)
-                            }
-                            ComposableEditTextStyleIcon(
-                                label = stringResource(Res.string.playlist_credits_style_label),
-                                titleText = playlist.name,
-                                titleStyle = playlist.titleStyle,
-                                subtitleText = playlist.subtitle,
-                                subtitleStyle = playlist.subtitleStyle,
-                                editingTarget = TextStyleTarget.CREDITS,
-                                zPercent = playlist.creditsZPercent,
-                                zDocumentation = strings.creditsZ,
-                                strings = textStyleEditorStrings,
-                                onSave = { style ->
-                                    Analytics.logEvent("text_style_saved", mapOf("target" to "credits"))
-                                    onModifyCreditsStyle(style)
-                                },
-                                onSaveZPercent = onModifyCreditsZPercent,
-                                creditsText = playlist.credits,
-                                creditsStyle = playlist.creditsStyle,
-                                creditsSpeedPercent = playlist.creditsSpeedPercent(),
-                                previewBackground = {
-                                    // credits rolling over the last image: preview them over it instead of black
-                                    val lastPhoto = playlist.photos.lastOrNull()
-                                    if (lastPhoto != null && !lastPhoto.isVideo && playlist.creditsPlacement == CreditsPlacement.LAST_IMAGE) {
-                                        LastImagePreviewBackground(File(playlist.absolutePath, lastPhoto.filename), lastPhoto,
-                                            filled = playlist.fullscreenScrollDurationMs(lastPhoto) != null)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    item {
-                        Box(Modifier.padding(start = 16.dp)) {
-                            ComposableEditCreditsPlacement(playlist.creditsPlacement, enabled = playlist.credits.isNotBlank(), onModifyPlacement = { placement ->
-                                Analytics.logEvent("playlist_credits_placement_saved", mapOf("placement" to placement.name))
-                                onModifyCreditsPlacement(placement)
-                            }, strings = strings)
-                        }
-                    }
-                    item {
-                        ComposableSoundtrackEditor(playlist.soundtrack, onRemoveSoundtrackItem)
-                    }
-                    item {
-                        SwitchParameterComposable(
-                            parameterName = strings.automatedSlideshow,
-                            checked = playlist.isAutomated,
-                            documentation = "",
-                            onCheckedChange = { onModifyIsAutomated(it) },
-                        )
-                    }
-                    item {
-                        Box(Modifier.padding(start = 16.dp)) {
-                            ComposableEditDefaultDuration(
-                                duration = playlist.defaultDurationS,
-                                enabled = playlist.isAutomated,
-                                strings = strings,
-                                onClick = {
-                                    durationTextFieldValue = playlist.defaultDurationS.toString()
-                                    showDurationDialog = true
-                                },
-                            )
-                        }
-                    }
-                    item {
-                        Box(Modifier.padding(start = 16.dp)) {
-                            ComposableEditScrollSpeedLimit(
-                                speedLimitPercent = playlist.scrollSpeedLimitPercent,
-                                enabled = playlist.isAutomated,
-                                strings = strings,
-                                onClick = {
-                                    scrollSpeedLimitTextFieldValue = formatScrollSpeedLimitPercent(playlist.scrollSpeedLimitPercent).removeSuffix("%")
-                                    showScrollSpeedLimitDialog = true
-                                },
-                            )
-                        }
-                    }
-                    itemsIndexed(workingPhotos, key = ::keyFor) { index, photo ->
-                        ReorderableItem(reorderState, key = keyFor(index, photo)) { dragging ->
-                            val elevation = if (dragging) 8.dp else 4.dp
-                            val reorderModifier = Modifier.longPressDraggableHandle(
-                                onDragStarted = { isDragging = true },
-                                onDragStopped = {
-                                    isDragging = false
-                                    onReorderPhotos(workingPhotos)
-                                },
-                            )
-                            // Coil has no video-frame decoder on desktop/JVM (unlike Android's
-                            // coil3-video), so the shared ComposablePlaylistItem's
-                            // SubcomposeAsyncImage would just show a broken-image icon for a
-                            // video - ComposableVideoPlaylistItem swaps in a real libVLC-extracted
-                            // frame instead, see VideoThumbnail.kt's doc comment.
-                            if (photo.isVideo) {
-                                ComposableVideoPlaylistItem(
-                                    index = index,
-                                    photo = photo,
-                                    shadowElevation = elevation,
-                                    onOpenPlaylistItem = onOpenPlaylistItem,
-                                    imageWidth = imageWidth,
-                                    imageHeight = 200.dp,
-                                    reorderModifier = reorderModifier,
-                                )
-                            } else {
-                                ComposablePlaylistItem(
-                                    index = index,
-                                    photo = photo,
-                                    shadowElevation = elevation,
-                                    onOpenPlaylistItem = onOpenPlaylistItem,
-                                    imageWidth = imageWidth,
-                                    imageHeight = 200.dp,
-                                    reorderModifier = reorderModifier,
-                                )
-                            }
-                        }
-                    }
-                }
-                // Only shown once the list overflows, so short playlists don't get an empty track.
-                if (lazyListState.canScrollForward || lazyListState.canScrollBackward) {
-                    WindowsVerticalScrollbar(
-                        adapter = rememberScrollbarAdapter(lazyListState),
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    )
-                }
-                if (showDurationDialog) {
-                    ComposableEditDefaultDurationDialog(
-                        currentDurationS = playlist.defaultDurationS,
-                        durationTextFieldValue = durationTextFieldValue,
-                        onDurationTextFieldValueChange = { durationTextFieldValue = it },
-                        onDismissRequestCb = { showDurationDialog = false },
-                        onSave = onModifyDefaultDuration,
-                        snackbarHostState = snackbarHostState,
-                        scope = scope,
-                        strings = strings,
-                    )
-                }
-                if (showScrollSpeedLimitDialog) {
-                    ComposableEditScrollSpeedLimitDialog(
-                        currentSpeedLimitPercent = playlist.scrollSpeedLimitPercent,
-                        speedLimitTextFieldValue = scrollSpeedLimitTextFieldValue,
-                        onSpeedLimitTextFieldValueChange = { scrollSpeedLimitTextFieldValue = it },
-                        onDismissRequestCb = { showScrollSpeedLimitDialog = false },
-                        onSave = onModifyScrollSpeedLimitPercent,
-                        snackbarHostState = snackbarHostState,
-                        scope = scope,
-                        strings = strings,
-                    )
-                }
+                    },
+                    onDismiss = onDismissIndexRecovery,
+                )
+            }
+        },
+        listEndPadding = 8.dp + windowsScrollbarStyle.thickness,
+        listOverlay = {
+            // Only shown once the list overflows, so short playlists don't get an empty track.
+            if (lazyListState.canScrollForward || lazyListState.canScrollBackward) {
+                WindowsVerticalScrollbar(
+                    adapter = rememberScrollbarAdapter(lazyListState),
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+        },
+        photoRow = { index, photo, shadowElevation, reorderModifier, listWidth ->
+            // Coil has no video-frame decoder on desktop/JVM (unlike Android's coil3-video), so the
+            // shared ComposablePlaylistItem's SubcomposeAsyncImage would just show a broken-image icon
+            // for a video - ComposableVideoPlaylistItem swaps in a real libVLC-extracted frame instead,
+            // see VideoThumbnail.kt's doc comment.
+            if (photo.isVideo) {
+                ComposableVideoPlaylistItem(
+                    index = index,
+                    photo = photo,
+                    shadowElevation = shadowElevation,
+                    onOpenPlaylistItem = onOpenPlaylistItem,
+                    imageWidth = listWidth / 2,
+                    imageHeight = 200.dp,
+                    reorderModifier = reorderModifier,
+                )
+            } else {
+                ComposablePlaylistItem(
+                    index = index,
+                    photo = photo,
+                    shadowElevation = shadowElevation,
+                    onOpenPlaylistItem = onOpenPlaylistItem,
+                    imageWidth = listWidth / 2,
+                    imageHeight = 200.dp,
+                    reorderModifier = reorderModifier,
+                )
             }
         },
     )
@@ -551,7 +382,7 @@ internal fun PlaylistWriteErrorSnackbar(
     LaunchedEffect(snackbarHostState) {
         snapshotFlow { latestError }.filterNotNull().collect { error ->
             latestOnShown()
-            snackbarHostState.showSnackbar(getString(Res.string.playlist_error_while_saving, error.message))
+            snackbarHostState.showSnackbar(getString(Res.string.error_while_saving_playlist, error.message))
         }
     }
 }
@@ -620,28 +451,6 @@ private fun IndexRecoveryBanner(recovery: PlaylistEditorState.IndexRecovery, onR
                     Text(stringResource(Res.string.playlist_index_open_folder))
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(Res.string.playlist_index_dismiss)) }
-            }
-        }
-    }
-}
-
-/**
- * Lists the playlist soundtrack (audio files played in order during the slideshow) with a remove
- * button per track - desktop counterpart of PlaylistFragment's private ComposableSoundtrackEditor.
- */
-@Composable
-private fun ComposableSoundtrackEditor(soundtrack: List<String>, onRemove: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(stringResource(Res.string.soundtrack_title), style = MaterialTheme.typography.titleMedium)
-        if (soundtrack.isEmpty()) {
-            Text(stringResource(Res.string.soundtrack_empty), style = MaterialTheme.typography.bodySmall)
-        }
-        soundtrack.forEachIndexed { index, filename ->
-            Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${index + 1}. $filename", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { onRemove(index) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.soundtrack_remove))
-                }
             }
         }
     }

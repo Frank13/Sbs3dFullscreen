@@ -208,6 +208,8 @@ class StoreScreenshotTest {
                 onModifyCreditsZPercent = { true },
                 onModifyCreditsStyle = { true },
                 onModifyCreditsPlacement = { true },
+                onModifyIsCommentTts = { true },
+                onModifyTtsLanguage = { true },
                 onReorderPhotos = {},
                 onDelete = { true },
                 onOpenPlaylistItem = {},

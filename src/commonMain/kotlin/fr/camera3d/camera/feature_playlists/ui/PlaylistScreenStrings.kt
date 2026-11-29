@@ -1,7 +1,7 @@
 package fr.camera3d.camera.feature_playlists.ui
 
 // SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
-// Every string the shared playlist-editor composables (PlaylistFieldsComposables.kt) need,
+// Every string the shared playlist-editor composables (PlaylistFieldsComposables.kt, PortablePlaylistScreen.kt) need,
 // pre-resolved by the caller (stringResource(R.string.x) on Android, stringResource(Res.string.x)
 // on desktop) so the shared composables never reference either platform's resource system.
 // errorWhileSavingPlaylist/deletePlaylistConfirmMessage are format templates (String.format
@@ -43,4 +43,24 @@ data class PlaylistScreenStrings(
     val deletePlaylistConfirmTitle: String,
     val deletePlaylistConfirmOk: String,
     val deletePlaylistConfirmMessage: String,
+    // PortablePlaylistScreen.kt's layout
+    val editTitle: String, // format template: %1$s is the playlist name
+    val sectionTitles: String,
+    val sectionSoundtrack: String,
+    val sectionSlideshow: String,
+    val sectionComments: String,
+    val sectionPhotos: String,
+    val titleStyle: String,
+    val subtitleStyle: String,
+    val creditsStyle: String,
+    // platform-specific: how to add music, which formats
+    val soundtrackDocumentation: String,
+    val soundtrackEmpty: String,
+    val soundtrackRemove: String,
+    val commentTts: String,
+    // platform-specific: which text-to-speech engine reads the comments
+    val commentTtsDocumentation: String,
+    val ttsLanguage: String,
+    // platform-specific: label of the "" (default) text-to-speech language
+    val ttsLanguageDefault: String,
 )

@@ -78,7 +78,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.Role
-import sbs3dViewer.resources.cancel_button
+import sbs3dViewer.resources.cancel
 import sbs3dViewer.resources.screens_fullscreen_dialog_message
 import sbs3dViewer.resources.screens_fullscreen_dialog_title
 import sbs3dViewer.resources.screens_fullscreen_on_screen
@@ -250,7 +250,7 @@ fun FullscreenDisplayDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel_button)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
         },
     )
 }

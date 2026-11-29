@@ -73,11 +73,11 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.align_save_button
-import sbs3dViewer.resources.cancel_button
+import sbs3dViewer.resources.cancel
 import sbs3dViewer.resources.discard_button
 import sbs3dViewer.resources.image_settings_manual_align_step_label
 import sbs3dViewer.resources.image_settings_settings_label
-import sbs3dViewer.resources.ok_button
+import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.share_destination_downloads
 import sbs3dViewer.resources.share_destination_email
 import sbs3dViewer.resources.share_dialog_title
@@ -146,6 +146,8 @@ fun ImageScreen(
     fullscreenScrollDurationMs: Long? = null,
     scrollSpeedLimitPercent: Float = 0f,
     onFullscreenScrollDurationMs: (Long) -> Unit = {},
+    // Set only while playing a playlist photo: its comment is drawn over the photo (see PlaylistCommentOverlay).
+    playlistComment: PlaylistItem? = null,
     shrinkControls: Boolean = false,
     initialMenuExpanded: Boolean = false,
     manualAlignMode: Boolean = false,
@@ -545,6 +547,7 @@ fun ImageScreen(
                     if (copyPickingPoints) {
                         ClickAlignPointsOverlay(bitmap, halveLeftRightImages, shrinkControls, copyAlignLeftPoint, copyAlignRightPoint)
                     }
+                    playlistComment?.let { PlaylistCommentOverlay(it) }
                 }
                 val dragStart = cropDragStartPx
                 val dragCurrent = cropDragCurrentPx
@@ -704,9 +707,9 @@ internal fun ShareTypeDialog(
         },
         confirmButton = {
             val onOk = { onConfirm(type, destination) }
-            TextButton(onClick = onOk, modifier = Modifier.cursor3DClickTarget(onOk)) { Text(stringResource(Res.string.ok_button)) }
+            TextButton(onClick = onOk, modifier = Modifier.cursor3DClickTarget(onOk)) { Text(stringResource(Res.string.ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel_button)) } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -743,8 +746,8 @@ internal fun SettingsDialog(shrinkControls: Boolean, manualAlignStepPercent: Flo
                 ManualAlignStepSettingRow(fieldValue, shrinkControls, caretVisible, onValueChange = { fieldValue = it })
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.cursor3DClickTarget(onConfirm)) { Text(stringResource(Res.string.ok_button)) } },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel_button)) } },
+        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.cursor3DClickTarget(onConfirm)) { Text(stringResource(Res.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -799,7 +802,7 @@ private fun UnsavedAlignedChangesDialog(shrinkControls: Boolean, onSave: () -> U
         dismissButton = {
             Row {
                 TextButton(onClick = onDiscard, modifier = Modifier.cursor3DClickTarget(onDiscard)) { Text(stringResource(Res.string.discard_button)) }
-                TextButton(onClick = onCancel, modifier = Modifier.cursor3DClickTarget(onCancel)) { Text(stringResource(Res.string.cancel_button)) }
+                TextButton(onClick = onCancel, modifier = Modifier.cursor3DClickTarget(onCancel)) { Text(stringResource(Res.string.cancel)) }
             }
         },
     )

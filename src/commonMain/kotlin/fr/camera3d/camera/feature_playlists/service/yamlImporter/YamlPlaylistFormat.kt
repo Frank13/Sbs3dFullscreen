@@ -35,7 +35,8 @@ data class YamlPlaylistItemV1(val filename : String,
                               val isHalfWidth : Boolean = false,
                               val isVideo : Boolean = false,
                               val isMuted : Boolean = false,
-                              val fullscreenScroll : String = "") // FullscreenScroll name, "" means NONE
+                              val fullscreenScroll : String = "", // FullscreenScroll name, "" means NONE
+                              val commentStyle : YamlTextStyleV1? = null) // null: legacy comment look, see PlaylistItem.commentStyle
 
 /** Converts the YAML fullscreenScroll value to its enum, NONE for a missing or unknown value */
 fun String.toFullscreenScroll() : FullscreenScroll =
@@ -91,22 +92,23 @@ fun YamlTextStyleV1?.toTextStyleConfig(default: TextStyleConfig) : TextStyleConf
 
 /**
  * Returns a nested-YAML block (e.g. "titleStyle :\n  fontSizePercent : 8\n") with only the fields
- * that differ from [default], or "" if the style is identical to the default.
+ * that differ from [default], or "" if the style is identical to the default. [indent] prefixes every
+ * line, to nest the block in a list item (e.g. a photo's commentStyle).
  */
-fun TextStyleConfig.toYamlBlock(blockName: String, default: TextStyleConfig) : String {
-    val fields = (if (fontFamily != default.fontFamily) {"  fontFamily : \"${fontFamily.name}\"\n"} else {""}) +
-            (if (fontSizePercent != default.fontSizePercent) {"  fontSizePercent : $fontSizePercent\n"} else {""}) +
-            (if (bold != default.bold) {"  bold : $bold\n"} else {""}) +
-            (if (italic != default.italic) {"  italic : $italic\n"} else {""}) +
-            (if (underline != default.underline) {"  underline : $underline\n"} else {""}) +
-            (if (colorHex != default.colorHex) {"  colorHex : \"$colorHex\"\n"} else {""}) +
-            (if (backgroundColorHex != default.backgroundColorHex) {"  backgroundColorHex : \"$backgroundColorHex\"\n"} else {""}) +
-            (if (backgroundOpacityPercent != default.backgroundOpacityPercent) {"  backgroundOpacityPercent : $backgroundOpacityPercent\n"} else {""}) +
-            (if (topPercent != default.topPercent) {"  topPercent : $topPercent\n"} else {""}) +
-            (if (leftPercent != default.leftPercent) {"  leftPercent : $leftPercent\n"} else {""}) +
-            (if (rightPercent != default.rightPercent) {"  rightPercent : $rightPercent\n"} else {""}) +
-            (if (bottomPercent != default.bottomPercent) {"  bottomPercent : $bottomPercent\n"} else {""})
-    return if (fields.isEmpty()) {""} else {"$blockName :\n$fields"}
+fun TextStyleConfig.toYamlBlock(blockName: String, default: TextStyleConfig, indent: String = "") : String {
+    val fields = (if (fontFamily != default.fontFamily) {"$indent  fontFamily : \"${fontFamily.name}\"\n"} else {""}) +
+            (if (fontSizePercent != default.fontSizePercent) {"$indent  fontSizePercent : $fontSizePercent\n"} else {""}) +
+            (if (bold != default.bold) {"$indent  bold : $bold\n"} else {""}) +
+            (if (italic != default.italic) {"$indent  italic : $italic\n"} else {""}) +
+            (if (underline != default.underline) {"$indent  underline : $underline\n"} else {""}) +
+            (if (colorHex != default.colorHex) {"$indent  colorHex : \"$colorHex\"\n"} else {""}) +
+            (if (backgroundColorHex != default.backgroundColorHex) {"$indent  backgroundColorHex : \"$backgroundColorHex\"\n"} else {""}) +
+            (if (backgroundOpacityPercent != default.backgroundOpacityPercent) {"$indent  backgroundOpacityPercent : $backgroundOpacityPercent\n"} else {""}) +
+            (if (topPercent != default.topPercent) {"$indent  topPercent : $topPercent\n"} else {""}) +
+            (if (leftPercent != default.leftPercent) {"$indent  leftPercent : $leftPercent\n"} else {""}) +
+            (if (rightPercent != default.rightPercent) {"$indent  rightPercent : $rightPercent\n"} else {""}) +
+            (if (bottomPercent != default.bottomPercent) {"$indent  bottomPercent : $bottomPercent\n"} else {""})
+    return if (fields.isEmpty()) {""} else {"$indent$blockName :\n$fields"}
 }
 
 /**
@@ -129,6 +131,8 @@ data class YamlPlaylistV1(val formatVersion : Float,
                           val creditsZ : Float = 0f,
                           val creditsStyle : YamlTextStyleV1? = null,
                           val creditsPlacement : String = "", // CreditsPlacement name, "" means END_SLIDE
+                          val isCommentTts : Boolean = false, // photo comments read aloud during the slideshow
+                          val ttsLanguage : String = "", // BCP 47 tag of the text-to-speech voice, "" for the device language
                           val photos : List<YamlPlaylistItemV1> = listOf() // list of the playlist photos
 )
 
@@ -173,6 +177,8 @@ fun PlaylistToYAML(p: Playlist) : String{
             if (p.creditsZPercent != 0f) {"creditsZ : ${p.creditsZPercent}\n"} else {""} +
             p.creditsStyle.toYamlBlock("creditsStyle", TextStyleConfig.CREDITS_DEFAULT) +
             if (p.creditsPlacement != CreditsPlacement.END_SLIDE) {"creditsPlacement : \"${p.creditsPlacement.name}\"\n"} else {""} +
+            if (p.isCommentTts) {"isCommentTts : true\n"} else {""} +
+            if (p.ttsLanguage != "") {"ttsLanguage : ${yamlDoubleQuoted(p.ttsLanguage)}\n"} else {""} +
             if (p.photos.isNotEmpty()) {"photos :\n"} else {""}
     val items = p.photos.map {"- filename : ${yamlDoubleQuoted(it.filename)}\n" + // WARNING 1+ space after ":" is important
             "  comment : ${yamlDoubleQuoted(it.comment)}\n" +
@@ -184,7 +190,9 @@ fun PlaylistToYAML(p: Playlist) : String{
             if (it.isHalfWidth) {"  isHalfWidth : true\n"} else {""} +
             if (it.isVideo) {"  isVideo : true\n"} else {""} +
             if (it.isMuted) {"  isMuted : true\n"} else {""} +
-            if (it.fullscreenScroll != FullscreenScroll.NONE) {"  fullscreenScroll : \"${it.fullscreenScroll.name}\"\n"} else {""}
+            if (it.fullscreenScroll != FullscreenScroll.NONE) {"  fullscreenScroll : \"${it.fullscreenScroll.name}\"\n"} else {""} +
+            // a style equal to the default is still written (as an empty mapping): it differs from "no style"
+            (it.commentStyle?.let { style -> style.toYamlBlock("commentStyle", TextStyleConfig.COMMENT_DEFAULT, indent = "  ").ifEmpty { "  commentStyle : {}\n" } } ?: "")
     }
     val itemsStr = items.joinToString("")
     return "$playlistCore$itemsStr"

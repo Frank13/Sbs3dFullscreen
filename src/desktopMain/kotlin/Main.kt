@@ -845,6 +845,8 @@ private fun runApp(args: Array<String>) = application {
                                             onModifyCreditsZPercent = viewModel::modifyCreditsZPercent,
                                             onModifyCreditsStyle = viewModel::modifyCreditsStyle,
                                             onModifyCreditsPlacement = viewModel::modifyCreditsPlacement,
+                                            onModifyIsCommentTts = viewModel::modifyIsCommentTts,
+                                            onModifyTtsLanguage = viewModel::modifyTtsLanguage,
                                             onReorderPhotos = viewModel::applyPhotosReorder,
                                             onDelete = viewModel::deletePlaylist,
                                             onOpenPlaylistItem = { index -> viewModel.openPlaylistItem(index) },
@@ -891,7 +893,22 @@ private fun runApp(args: Array<String>) = application {
                                             fadingOut = viewModel.playlistSlideKind == PlaylistSlideKind.END && !viewModel.isCreditsRolling,
                                             mutedForVideo = viewModel.currentPlaylistItem?.let { item -> item.isVideo && !item.isMuted } == true,
                                             audioOutputDeviceId = viewModel.audioOutputDeviceId,
+                                            ducked = viewModel.commentSpeech.isSpeaking,
                                         )
+                                        // Comment read aloud (Playlist.isCommentTts) while its photo is shown, the next one
+                                        // prepared meanwhile; a slide change cancels this effect, which stops the reading.
+                                        val speechItem = viewModel.currentPlaylistItem.takeIf { viewModel.playlistSlideKind == PlaylistSlideKind.PHOTO }
+                                        LaunchedEffect(it, viewModel.currentImageIndex, speechItem) {
+                                            if (!it.isCommentTts) return@LaunchedEffect
+                                            it.photos.getOrNull(viewModel.currentImageIndex + 1)?.takeIf { next -> next.isCommentSpoken() }?.let { next ->
+                                                viewModel.commentSpeech.prefetch(next.comment, it.ttsLanguage)
+                                            }
+                                            if (speechItem != null && speechItem.isCommentSpoken()) {
+                                                viewModel.commentSpeech.speak(speechItem.comment, it.ttsLanguage, viewModel.audioOutputDeviceId,
+                                                    // the music fades down before the voice starts
+                                                    leadInMs = if (it.soundtrack.isNotEmpty()) SoundtrackDuckFadeDownMs.toLong() else 0L)
+                                            }
+                                        }
                                     }
                                     when (viewModel.playlistSlideKind) {
                                         PlaylistSlideKind.TITLE -> if (viewModel.awaitingPlaylistStart) {
@@ -930,7 +947,14 @@ private fun runApp(args: Array<String>) = application {
                                                     shrinkControls = viewModel.shrinkControls,
                                                     audioOutputDeviceId = viewModel.audioOutputDeviceId,
                                                     onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
-                                                    onEnded = viewModel::advanceSlideshow,
+                                                    onEnded = {
+                                                        val endedIndex = viewModel.currentImageIndex
+                                                        coroutineScope.launch {
+                                                            viewModel.awaitCommentSpeechEnd()
+                                                            // unless the user moved on while the comment was still read
+                                                            if (viewModel.currentImageIndex == endedIndex) viewModel.advanceSlideshow()
+                                                        }
+                                                    },
                                                     onExitFullscreen = exitFullscreen,
                                                     onNextImage = viewModel::showNextImage,
                                                     onPreviousImage = viewModel::showPreviousImage,
@@ -949,6 +973,7 @@ private fun runApp(args: Array<String>) = application {
                                                     val slideMs = if (fullscreenScrollDurationMs != null) actualScrollDurationMs ?: return@LaunchedEffect
                                                         else viewModel.slideshowIntervalMs
                                                     delay(slideMs.milliseconds)
+                                                    viewModel.awaitCommentSpeechEnd()
                                                     viewModel.advanceSlideshow()
                                                 }
                                             }
@@ -977,6 +1002,7 @@ private fun runApp(args: Array<String>) = application {
                                                     fullscreenScrollDurationMs = fullscreenScrollDurationMs,
                                                     scrollSpeedLimitPercent = viewModel.playingPlaylist?.scrollSpeedLimitPercent ?: 0f,
                                                     onFullscreenScrollDurationMs = { actualScrollDurationMs = it },
+                                                    playlistComment = viewModel.currentPlaylistItem,
                                                     shrinkControls = viewModel.shrinkControls,
                                                     manualAlignMode = viewModel.photoTools.manualAlignMode,
                                                     manualAlignOffsetX = viewModel.photoTools.manualAlignOffsetX,

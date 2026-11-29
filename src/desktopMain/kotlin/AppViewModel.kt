@@ -7,7 +7,10 @@ import fr.camera3d.camera.feature_playlists.domain.Playlist
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 import fr.camera3d.camera.feature_playlists.domain.isVideoFilename
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -72,6 +75,9 @@ private val excludeStereoIssuesPref = BooleanPref("excludeStereoIssues", false)
 private val shrinkControlsPref = BooleanPref("shrinkControls", false)
 private val useNewOpenCv5Pref = BooleanPref("useNewOpenCv5", false)
 private val audioOutputDeviceIdPref = StringPref("audioOutputDeviceId", "")
+
+/** Pause between the end of a comment reading and the next slide, when the reading extended the slide (same as CameraSync3D). */
+private const val SpeechEndGapMs = 1000L
 
 // Range for AppViewModel.manualAlignStepPercent/onManualAlignStepPercentChosen - the settings
 // dialog's stepper row only offers ManualAlignStepIncrement-sized steps within this range.
@@ -240,6 +246,20 @@ class AppViewModel(
     // shows a plain file selection instead - mirrors CameraSync3D's SlideshowViewModel.playlist.
     var playingPlaylist by mutableStateOf<Playlist?>(null)
         private set
+
+    /** Reads the playlist photo comments aloud when Playlist.isCommentTts is on - driven from Main.kt's ImageView. */
+    val commentSpeech = CommentSpeech()
+
+    /**
+     * The end of an automated slide (its duration elapsed or its video ended) while its comment is still
+     * read aloud: waits for the reading to end, plus a short gap, before the caller moves on - like
+     * CameraSync3D's SlideshowViewModel.continueSlideshowAfterSpeech. Returns at once otherwise.
+     */
+    suspend fun awaitCommentSpeechEnd() {
+        if (!commentSpeech.isSpeaking) return
+        snapshotFlow { commentSpeech.isSpeaking }.first { !it }
+        delay(SpeechEndGapMs)
+    }
 
     // currentImageIndex ranges over -1 (title slide) .. imageFiles.size (end slide) while a
     // playlist is playing, and 0..imageFiles.lastIndex for a plain file selection.
@@ -1036,6 +1056,10 @@ class AppViewModel(
     fun modifyCreditsStyle(newValue: TextStyleConfig): Boolean = playlistEditor.modifyCreditsStyle(newValue)
 
     fun modifyCreditsPlacement(newValue: CreditsPlacement): Boolean = playlistEditor.modifyCreditsPlacement(newValue)
+
+    fun modifyIsCommentTts(newValue: Boolean): Boolean = playlistEditor.modifyIsCommentTts(newValue)
+
+    fun modifyTtsLanguage(newValue: String): Boolean = playlistEditor.modifyTtsLanguage(newValue)
 
     /** Applies a fully-reordered photo list (e.g. after drag-and-drop) and saves to disk. */
     fun applyPhotosReorder(newPhotos: List<PlaylistItem>) {

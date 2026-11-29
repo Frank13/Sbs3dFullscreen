@@ -19,7 +19,10 @@ data class PlaylistItem(val filename : String,
                         val isHalfWidth: Boolean = false,
                         val isVideo: Boolean = false,
                         val isMuted: Boolean = false,
-                        val fullscreenScroll: FullscreenScroll = FullscreenScroll.NONE)
+                        val fullscreenScroll: FullscreenScroll = FullscreenScroll.NONE,
+                        // font/color/position style of the comment; null keeps the legacy look (fixed size and
+                        // position, commentColor) so playlists created before comment styles are unchanged
+                        val commentStyle: TextStyleConfig? = null)
 
 /**
  * "force fullscreen by scrolling" option of a photo item (automated playlists only): each eye image

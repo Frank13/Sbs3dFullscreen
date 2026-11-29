@@ -88,7 +88,7 @@ import sbs3dViewer.resources.align_manual_align_button
 import sbs3dViewer.resources.align_manual_align_click_option
 import sbs3dViewer.resources.align_manual_align_keyboard_option
 import sbs3dViewer.resources.align_save_button
-import sbs3dViewer.resources.cancel_button
+import sbs3dViewer.resources.cancel
 import sbs3dViewer.resources.click_align_preview_hint
 import sbs3dViewer.resources.copy_from_image_button
 import sbs3dViewer.resources.copy_from_image_left_to_right_option
@@ -126,7 +126,7 @@ import sbs3dViewer.resources.ic_add_comment
 import sbs3dViewer.resources.ic_image_comment
 import sbs3dViewer.resources.ic_text_comment
 import sbs3dViewer.resources.image_likely_not_3d_toast
-import sbs3dViewer.resources.ok_button
+import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.outline_3d_24
 import sbs3dViewer.resources.panel_base_measurement
 import sbs3dViewer.resources.panel_device_count
@@ -371,13 +371,13 @@ fun InfoPanel(
             confirmButton = {
                 val onClick = { showWarningEraseDialog = false; onSetWarning(false, "") }
                 TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
-                    Text(stringResource(Res.string.ok_button))
+                    Text(stringResource(Res.string.ok))
                 }
             },
             dismissButton = {
                 val onClick = { showWarningEraseDialog = false }
                 TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
-                    Text(stringResource(Res.string.cancel_button))
+                    Text(stringResource(Res.string.cancel))
                 }
             },
         )
@@ -408,7 +408,7 @@ fun InfoPanel(
             dismissButton = {
                 val onClick = { showDeleteConfirmDialog = false }
                 TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
-                    Text(stringResource(Res.string.cancel_button))
+                    Text(stringResource(Res.string.cancel))
                 }
             },
         )
@@ -438,7 +438,7 @@ fun InfoPanel(
             dismissButton = {
                 val onClick = { showDeleteRawChoiceDialog = false }
                 TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
-                    Text(stringResource(Res.string.cancel_button))
+                    Text(stringResource(Res.string.cancel))
                 }
             },
         )
@@ -511,11 +511,11 @@ private fun StereoIssueCommentDialog(shrinkControls: Boolean, initialComment: St
         confirmButton = {
             val onClick = { onConfirm(fieldValue.text.trim()) }
             val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
-            TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) { Text(stringResource(Res.string.ok_button), fontSize = buttonFontSize) }
+            TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) { Text(stringResource(Res.string.ok), fontSize = buttonFontSize) }
         },
         dismissButton = {
             val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
-            TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize) }
+            TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel), fontSize = buttonFontSize) }
         },
     )
 }
@@ -606,11 +606,11 @@ private fun LegendTextDialog(shrinkControls: Boolean, initialText: String, onDis
                 onConfirm(text)
             }
             val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
-            TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) { Text(stringResource(Res.string.ok_button), fontSize = buttonFontSize) }
+            TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) { Text(stringResource(Res.string.ok), fontSize = buttonFontSize) }
         },
         dismissButton = {
             val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
-            TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize) }
+            TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel), fontSize = buttonFontSize) }
         },
     )
 }
@@ -806,7 +806,7 @@ private fun AlignButtonsRow(
                 modifier = Modifier.focusProperties { canFocus = false }
                     .cursor3DClickTarget { if (!isAligning) onCancelAligned() },
             ) {
-                Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize)
+                Text(stringResource(Res.string.cancel), fontSize = buttonFontSize)
             }
             Button(
                 onClick = onSaveAligned,
@@ -829,7 +829,7 @@ private fun AlignButtonsRow(
                 modifier = Modifier.focusProperties { canFocus = false }
                     .cursor3DClickTarget { if (!isAligning) onCancelManualAlign() },
             ) {
-                Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize)
+                Text(stringResource(Res.string.cancel), fontSize = buttonFontSize)
             }
             Button(
                 onClick = onSaveManualAlign,
@@ -852,7 +852,7 @@ private fun AlignButtonsRow(
                 modifier = Modifier.focusProperties { canFocus = false }
                     .cursor3DClickTarget { if (!isAligning) onCancelClickAlign() },
             ) {
-                Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize)
+                Text(stringResource(Res.string.cancel), fontSize = buttonFontSize)
             }
             Button(
                 onClick = onSaveClickAlign,
@@ -886,7 +886,7 @@ private fun AlignButtonsRow(
                 modifier = Modifier.focusProperties { canFocus = false }
                     .cursor3DClickTarget { if (!isAligning) onCancelCrop() },
             ) {
-                Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize)
+                Text(stringResource(Res.string.cancel), fontSize = buttonFontSize)
             }
             Button(
                 onClick = onSaveCrop,
@@ -928,7 +928,7 @@ private fun AlignButtonsRow(
                 modifier = Modifier.focusProperties { canFocus = false }
                     .cursor3DClickTarget { if (!isAligning) onCancelCopyFromImage() },
             ) {
-                Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize)
+                Text(stringResource(Res.string.cancel), fontSize = buttonFontSize)
             }
             Button(
                 onClick = onSaveCopyFromImage,
@@ -963,7 +963,7 @@ private fun AlignButtonsRow(
                 modifier = Modifier.focusProperties { canFocus = false }
                     .cursor3DClickTarget { if (!isAligning) onCancelSpotIssues() },
             ) {
-                Text(stringResource(Res.string.cancel_button), fontSize = buttonFontSize)
+                Text(stringResource(Res.string.cancel), fontSize = buttonFontSize)
             }
             Button(
                 onClick = onSaveSpotIssues,

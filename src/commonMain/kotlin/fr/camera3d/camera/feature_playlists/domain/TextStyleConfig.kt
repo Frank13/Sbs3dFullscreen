@@ -29,5 +29,8 @@ data class TextStyleConfig(
         val TITLE_DEFAULT = TextStyleConfig()
         val SUBTITLE_DEFAULT = TextStyleConfig(fontSizePercent = 10f, topPercent = 55f)
         val CREDITS_DEFAULT = TextStyleConfig(fontSizePercent = 6f, topPercent = 0f, leftPercent = 0f, rightPercent = 0f, bottomPercent = 0f)
+        // starting point of the style editor of a playlist item comment that has no style yet
+        val COMMENT_DEFAULT = TextStyleConfig(fontSizePercent = 6f, backgroundColorHex = "#404040", backgroundOpacityPercent = 60f,
+            topPercent = 85f, leftPercent = 5f, rightPercent = 5f)
     }
 }

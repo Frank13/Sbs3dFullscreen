@@ -15,6 +15,7 @@ stereoscopic 3D monitor, and to be launched directly via Windows file associatio
 - Run tests: `./gradlew.bat desktopTest` (there is a `commonTest` source set wired up via `kotlin("test")`, but no tests 
 exist yet)
 - Sync common files coming from my Android app Camera 3D : `./tools/sync-from-android.ps1`
+  - It also copies the Android `res/values{,-fr}/strings_shared.xml` (the strings of the shared playlist-editor composables) to `src/commonMain/composeResources/values{,-fr}/strings_shared.xml`. That copy is generated: never edit it and never add one of its keys to this repo's `strings.xml` (the sync refuses duplicates). Edit the Android file instead, with my OK, then re-sync.
 - Build Windows installers (MSI/EXE): `./gradlew.bat packageMsi` / `./gradlew.bat packageExe`
   - Requires a JDK that bundles jpackage at `~/.jdks/temurin-21` (set via `javaHome` in `build.gradle.kts`), independent 
   of whatever JDK runs Gradle itself.

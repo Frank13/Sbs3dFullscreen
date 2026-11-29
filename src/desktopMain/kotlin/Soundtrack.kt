@@ -1,3 +1,4 @@
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -5,12 +6,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import kotlin.math.pow
 import fr.camera3d.camera.feature_playlists.domain.Playlist
 import java.io.File
 
 /** Length of ComposablePortableEndSlide's animation (synced file, hardcoded 5000 there) - the fade-out matches it. */
 private const val EndSlideDurationMs = 5000
+
+/**
+ * Soundtrack attenuation while a comment is read aloud: -14 dB is a 0.2 amplitude gain, the same as
+ * CameraSync3D's MUSIC_VOLUME_WHILE_SPEAKING.
+ */
+private const val DuckedGainDb = -14f
+
+/**
+ * Length of the soundtrack's fade down before a comment is read aloud - CommentSpeech.speak waits for it,
+ * so the voice only starts once the music is low.
+ */
+const val SoundtrackDuckFadeDownMs = 600
+
+/** Length of the soundtrack's fade back up to full volume after a comment reading. */
+private const val SoundtrackDuckFadeUpMs = 1000
+
+/**
+ * libVLC volume percent of a gain in dB: the percent is cubed by the Windows audio output
+ * (gain = (percent/100)^3), hence the /60 instead of /20 - see the end-slide fade-out.
+ */
+private fun volumePercentOf(gainDb: Float): Int = (100f * 10f.pow(gainDb / 60f)).toInt()
 
 /** Attenuation reached just before the final cut to silence at the end of the fade. */
 private const val FadeOutRangeDb = 40f
@@ -92,9 +116,12 @@ class SoundtrackPlayer(private val tracks: List<File>, private var audioOutputDe
  * when this leaves the composition. [mutedForVideo] silences it over a video that has its own sound.
  * While [fadingOut] (end slide, which must keep [playing] true) the volume lowers from full to silence,
  * linearly in decibels, over [EndSlideDurationMs], the end slide's animation length.
+ * While [ducked] (a comment read aloud, see CommentSpeech) it fades down to [DuckedGainDb] over
+ * [SoundtrackDuckFadeDownMs], then back up to full volume over [SoundtrackDuckFadeUpMs] once it's over,
+ * both linearly in decibels like the end-slide fade-out.
  */
 @Composable
-fun PlaylistSoundtrack(playlist: Playlist, playing: Boolean, fadingOut: Boolean, mutedForVideo: Boolean, audioOutputDeviceId: String) {
+fun PlaylistSoundtrack(playlist: Playlist, playing: Boolean, fadingOut: Boolean, mutedForVideo: Boolean, audioOutputDeviceId: String, ducked: Boolean = false) {
     val player = remember(playlist.absolutePath, playlist.soundtrack) {
         SoundtrackPlayer(playlist.soundtrack.map { File(playlist.absolutePath, it) }, audioOutputDeviceId)
     }
@@ -115,6 +142,24 @@ fun PlaylistSoundtrack(playlist: Playlist, playing: Boolean, fadingOut: Boolean,
             }
         }
         player.setVolume(0) // the dB curve never reaches silence by itself
+    }
+    // Current ducking gain, animated from wherever it is, so a reading starting during the fade back up
+    // goes down again without a jump. Left alone once the end-slide fade-out has taken over the volume.
+    val duckGainDb = remember(player) { Animatable(0f) }
+    val isFadingOut by rememberUpdatedState(fadingOut)
+    LaunchedEffect(player, ducked) {
+        if (isFadingOut) return@LaunchedEffect
+        var lastPercent = volumePercentOf(duckGainDb.value)
+        duckGainDb.animateTo(
+            targetValue = if (ducked) DuckedGainDb else 0f,
+            animationSpec = tween(if (ducked) SoundtrackDuckFadeDownMs else SoundtrackDuckFadeUpMs, easing = LinearEasing),
+        ) {
+            val percent = volumePercentOf(value)
+            if (percent != lastPercent && !isFadingOut) {
+                lastPercent = percent
+                player.setVolume(percent)
+            }
+        }
     }
     LaunchedEffect(player, mutedForVideo) { player.setMuted(mutedForVideo) }
     LaunchedEffect(player, audioOutputDeviceId) { player.setAudioOutputDevice(audioOutputDeviceId) }

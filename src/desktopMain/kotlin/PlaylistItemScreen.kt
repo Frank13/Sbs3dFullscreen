@@ -1,6 +1,4 @@
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -10,30 +8,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import fr.camera3d.camera.common.ui_components.ScreenWith3dotMenuAndSnackbar
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
-import fr.camera3d.camera.feature_playlists.ui.ComposableItemComment
-import fr.camera3d.camera.feature_playlists.ui.ComposableItemCommentZPercent
-import fr.camera3d.camera.feature_playlists.ui.ComposableItemDuration
-import fr.camera3d.camera.feature_playlists.ui.ComposableItemFullscreenScroll
-import fr.camera3d.camera.feature_playlists.ui.ComposableItemHalfWidth
-import fr.camera3d.camera.feature_playlists.ui.ComposableItemMenu
-import fr.camera3d.camera.feature_playlists.ui.ComposableItemMuted
 import fr.camera3d.camera.feature_playlists.ui.ComposableItemPhoto
+import fr.camera3d.camera.feature_playlists.ui.PlaylistItemScreenCallbacks
 import fr.camera3d.camera.feature_playlists.ui.PlaylistItemScreenStrings
+import fr.camera3d.camera.feature_playlists.ui.PortablePlaylistItemScreen
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.*
 
 /**
- * Playlist item detail screen: same fields/behavior as CameraSync3D's PlaylistItemFragment, built
- * from the same shared composables (ComposableItemComment, ComposableItemCommentZPercent,
- * ComposableItemDuration, ComposableItemHalfWidth, ComposableItemFullscreenScroll, ComposableItemMenu - synced from Android via
- * tools/sync-from-android.ps1). Unlike Android, the photo isn't clickable - there's no desktop
- * equivalent of Android's anaglyph editor.
+ * Playlist item detail screen: CameraSync3D's PlaylistItemFragment layout, shared verbatim through
+ * PortablePlaylistItemScreen (synced from Android via tools/sync-from-android.ps1, Android being the
+ * reference). Desktop-specific: a back arrow (no system back button), a libVLC video thumbnail (Coil
+ * can't decode video frames on desktop), a photo that isn't clickable (no desktop equivalent of
+ * Android's anaglyph editor), and no comment style icon yet - the desktop ComposableTextStyleEditor.kt
+ * has no comment target until it can be synced again (needs Compose Multiplatform 1.13).
  */
 @Composable
 fun PlaylistItemScreen(
@@ -52,46 +44,64 @@ fun PlaylistItemScreen(
     onWriteErrorShown: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     PlaylistWriteErrorSnackbar(writeError, onWriteErrorShown, snackbarHostState)
 
     val strings = PlaylistItemScreenStrings(
-        ok = stringResource(Res.string.ok_button),
-        saveButton = stringResource(Res.string.playlist_save_button),
-        cancel = stringResource(Res.string.cancel_button),
-        comment = stringResource(Res.string.playlist_item_comment),
-        editComment = stringResource(Res.string.playlist_item_edit_comment_dialog_title),
-        copyCommentToClipboard = stringResource(Res.string.playlist_item_copy_comment_to_clipboard),
-        pressHereToSetAComment = stringResource(Res.string.playlist_item_comment_placeholder),
-        pressHereToSetAVideoComment = stringResource(Res.string.playlist_item_comment_placeholder_video),
-        zAltitudePercent = stringResource(Res.string.playlist_item_z_label),
-        commentZDocumentation = stringResource(Res.string.playlist_item_z_documentation),
-        editZAltitudePercent = stringResource(Res.string.playlist_item_edit_z_dialog_title),
-        errorZMustBeAFloat = stringResource(Res.string.playlist_item_error_z_must_be_float),
-        duration = stringResource(Res.string.playlist_item_duration_label),
-        editDuration = stringResource(Res.string.playlist_item_edit_duration_dialog_title),
-        usePlaylistDefaultValue = stringResource(Res.string.playlist_item_use_playlist_default_value),
-        durationMustBePositive = stringResource(Res.string.playlist_item_duration_must_be_positive),
-        durationManualModeWarning = stringResource(Res.string.playlist_item_duration_manual_mode_warning),
-        halfWidth = stringResource(Res.string.playlist_item_half_width_label),
-        halfWidthDocumentation = stringResource(Res.string.playlist_item_half_width_documentation),
-        halfWidthDocumentationVideo = stringResource(Res.string.playlist_item_half_width_documentation_video),
-        muted = stringResource(Res.string.playlist_item_muted_label),
-        mutedDocumentation = stringResource(Res.string.playlist_item_muted_documentation),
-        fullscreenScroll = stringResource(Res.string.playlist_item_fullscreen_scroll),
-        fullscreenScrollDocumentation = stringResource(Res.string.playlist_item_fullscreen_scroll_documentation),
-        fullscreenScrollManualModeWarning = stringResource(Res.string.playlist_item_fullscreen_scroll_manual_mode_warning),
-        fullscreenScrollUpLeft = stringResource(Res.string.playlist_item_fullscreen_scroll_up_left),
-        fullscreenScrollDownRight = stringResource(Res.string.playlist_item_fullscreen_scroll_down_right),
+        ok = stringResource(Res.string.ok),
+        saveButton = stringResource(Res.string.save_button),
+        cancel = stringResource(Res.string.cancel),
+        comment = stringResource(Res.string.comment),
+        editComment = stringResource(Res.string.edit_comment),
+        copyCommentToClipboard = stringResource(Res.string.copy_comment_to_clipboard),
+        pressHereToSetAComment = stringResource(Res.string.press_here_to_set_a_comment),
+        pressHereToSetAVideoComment = stringResource(Res.string.press_here_to_set_a_video_comment),
+        zAltitudePercent = stringResource(Res.string.z_altitude_percent),
+        commentZDocumentation = stringResource(Res.string.comment_z),
+        editZAltitudePercent = stringResource(Res.string.edit_z_altitude_percent),
+        errorZMustBeAFloat = stringResource(Res.string.error_z_must_be_a_float),
+        duration = stringResource(Res.string.duration),
+        editDuration = stringResource(Res.string.edit_duration),
+        usePlaylistDefaultValue = stringResource(Res.string.use_playlist_default_value),
+        durationMustBePositive = stringResource(Res.string.duration_must_be_positive),
+        durationManualModeWarning = stringResource(Res.string.duration_manual_mode_warning),
+        halfWidth = stringResource(Res.string.ishalfwidth),
+        halfWidthDocumentation = stringResource(Res.string.half_width_documentation),
+        halfWidthDocumentationVideo = stringResource(Res.string.half_width_documentation_video),
+        muted = stringResource(Res.string.muted),
+        mutedDocumentation = stringResource(Res.string.muted_documentation),
+        fullscreenScroll = stringResource(Res.string.fullscreen_scroll),
+        fullscreenScrollDocumentation = stringResource(Res.string.fullscreen_scroll_documentation),
+        fullscreenScrollManualModeWarning = stringResource(Res.string.fullscreen_scroll_manual_mode_warning),
+        fullscreenScrollUpLeft = stringResource(Res.string.fullscreen_scroll_up_left),
+        fullscreenScrollDownRight = stringResource(Res.string.fullscreen_scroll_down_right),
         deletePhotoOption = stringResource(
-            if (photo.isVideo) Res.string.playlist_item_delete_option_video else Res.string.playlist_item_delete_option
+            if (photo.isVideo) Res.string.playlist_item_delete_option_video else Res.string.delete_photo
         ),
+        editPictureTitle = stringResource(Res.string.edit_picture),
+        editVideoTitle = stringResource(Res.string.edit_video),
     )
 
-    ScreenWith3dotMenuAndSnackbar(
-        screenTitle = stringResource(
-            if (photo.isVideo) Res.string.playlist_item_edit_title_video else Res.string.playlist_item_edit_title
+    PortablePlaylistItemScreen(
+        photo = photo,
+        isPlaylistAutomated = !isPlaylistManual,
+        callbacks = PlaylistItemScreenCallbacks(
+            onModifyComment = onModifyComment,
+            onModifyCommentZPercent = onModifyCommentZPercent,
+            onModifyDuration = onModifyDuration,
+            onModifyHalfWidth = onModifyHalfWidth,
+            onModifyMuted = onModifyMuted,
+            onModifyFullscreenScroll = { newScroll ->
+                Analytics.logEvent("fullscreen_scroll_set", mapOf("direction" to newScroll.name.lowercase()))
+                onModifyFullscreenScroll(newScroll)
+            },
+            onDelete = {
+                Analytics.logEvent("menu_item_click", mapOf("item" to "delete_photo"))
+                onDelete()
+            },
+            onGoBack = { onBack(); true },
         ),
+        strings = strings,
+        snackbarHostState = snackbarHostState,
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(
@@ -101,41 +111,15 @@ fun PlaylistItemScreen(
                 )
             }
         },
-        actionsContent = {
-            val onDeleteTracked = {
-                Analytics.logEvent("menu_item_click", mapOf("item" to "delete_photo"))
-                onDelete()
-            }
-            ComposableItemMenu(onDelete = onDeleteTracked, onGoBack = { onBack(); true }, strings = strings)
-        },
-        bottomBar = {},
-        snackbarHostState = snackbarHostState,
-        screenContent = {
-            if (photo.isVideo) {
+        media = { item ->
+            if (item.isVideo) {
                 ComposableVideoThumbnail(
-                    file = playlistItemFile(photo.imageUriString),
+                    file = playlistItemFile(item.imageUriString),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
                 )
             } else {
-                ComposableItemPhoto(photo.imageUriString)
+                ComposableItemPhoto(item.imageUriString)
             }
-            ComposableItemComment(photo.comment, isVideo = photo.isVideo, onModifyComment = onModifyComment, strings = strings)
-            if (!photo.isVideo) {
-                ComposableItemCommentZPercent(photo.commentZPercent, snackbarHostState, scope, onModifyCommentZPercent, strings)
-                ComposableItemDuration(photo.durationS, snackbarHostState, scope, onModifyDuration, strings, isManualMode = isPlaylistManual)
-            }
-            ComposableItemHalfWidth(photo.isHalfWidth, isVideo = photo.isVideo, onModifyHalfWidth = onModifyHalfWidth, strings = strings)
-            if (!photo.isVideo) {
-                val onModifyFullscreenScrollTracked = { newScroll: FullscreenScroll ->
-                    Analytics.logEvent("fullscreen_scroll_set", mapOf("direction" to newScroll.name.lowercase()))
-                    onModifyFullscreenScroll(newScroll)
-                }
-                ComposableItemFullscreenScroll(photo.fullscreenScroll, isAutomated = !isPlaylistManual, onModifyFullscreenScroll = onModifyFullscreenScrollTracked, strings = strings)
-            }
-            if (photo.isVideo) {
-                ComposableItemMuted(photo.isMuted, onModifyMuted = onModifyMuted, strings = strings)
-            }
-            Spacer(modifier = Modifier.height(24.dp))
         },
     )
 }
