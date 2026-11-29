@@ -871,6 +871,7 @@ private fun runApp(args: Array<String>) = application {
                                                 onBack = { viewModel.closePlaylistItem() },
                                                 onModifyComment = viewModel::modifyItemComment,
                                                 onModifyCommentZPercent = viewModel::modifyItemCommentZPercent,
+                                                onModifyCommentStyle = viewModel::modifyItemCommentStyle,
                                                 onModifyDuration = viewModel::modifyItemDuration,
                                                 onModifyHalfWidth = viewModel::modifyItemHalfWidth,
                                                 onModifyMuted = viewModel::modifyItemMuted,

@@ -690,6 +690,8 @@ class PlaylistEditorState(
 
     fun modifyItemCommentZPercent(newValue: Float): Boolean = modifyEditingItem { it.copy(commentZPercent = newValue) }
 
+    fun modifyItemCommentStyle(newValue: TextStyleConfig): Boolean = modifyEditingItem { it.copy(commentStyle = newValue) }
+
     fun modifyItemDuration(newValue: Int): Boolean = modifyEditingItem { it.copy(durationS = newValue) }
 
     fun modifyItemHalfWidth(newValue: Boolean) {

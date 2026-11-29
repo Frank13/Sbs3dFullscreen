@@ -1,7 +1,7 @@
 package fr.camera3d.camera.feature_playlists.ui
 
 // SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
-// Reusable style editor for a playlist's title/subtitle/credits text (font, size, bold/italic/underline,
+// Reusable style editor for a playlist's title/subtitle/credits text or a playlist item's comment (font, size, bold/italic/underline,
 // color, background opacity, top/left/right(/bottom for credits) % bounding box), with a live preview reusing
 // the same ComposableStyledPositionedText/ComposableCreditsRollView used at real playback. Same portable-strings convention as
 // PlaylistFieldsComposables.kt/PlaylistScreenStrings.kt: every label is a String supplied by the
@@ -61,8 +61,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Which of the playlist's texts (title-slide title/subtitle, credits) a given [ComposableEditTextStyleIcon] instance edits. */
-enum class TextStyleTarget { TITLE, SUBTITLE, CREDITS }
+/** Which of the playlist's texts (title-slide title/subtitle, credits, an item's comment) a given [ComposableEditTextStyleIcon] instance edits. */
+enum class TextStyleTarget { TITLE, SUBTITLE, CREDITS, COMMENT }
 
 private val PRESET_COLORS = listOf(
     "#FFFFFF", "#000000", "#FFEB3B", "#F44336", "#00E5FF", "#4CAF50", "#2196F3", "#FF9800",
@@ -111,6 +111,7 @@ data class TextStyleEditorStrings(
  * For the title/subtitle, the dialog previews both together (the one being edited live, the other with
  * its currently-saved style) so the user can judge their relative position. For the credits, it previews
  * them alone, looping their roll at [creditsSpeedPercent] inside their outlined bounding box.
+ * For a comment, it previews [commentText] alone, over [previewBackground] (e.g. the item's left image).
  */
 @Composable
 fun ComposableEditTextStyleIcon(
@@ -130,6 +131,8 @@ fun ComposableEditTextStyleIcon(
     creditsText: String = "",
     creditsStyle: TextStyleConfig = TextStyleConfig.CREDITS_DEFAULT,
     creditsSpeedPercent: Float = DEFAULT_CREDITS_SPEED_PERCENT,
+    commentText: String = "",
+    commentStyle: TextStyleConfig = TextStyleConfig.COMMENT_DEFAULT,
 ) {
     var openDialog by remember { mutableStateOf(false) }
     IconButton(
@@ -148,6 +151,8 @@ fun ComposableEditTextStyleIcon(
             creditsText = creditsText,
             creditsStyle = creditsStyle,
             creditsSpeedPercent = creditsSpeedPercent,
+            commentText = commentText,
+            commentStyle = commentStyle,
             editingTarget = editingTarget,
             zPercent = zPercent,
             zDocumentation = zDocumentation,
@@ -174,6 +179,8 @@ private fun ComposableEditTextStyleDialog(
     creditsText: String,
     creditsStyle: TextStyleConfig,
     creditsSpeedPercent: Float,
+    commentText: String,
+    commentStyle: TextStyleConfig,
     editingTarget: TextStyleTarget,
     zPercent: Float,
     zDocumentation: String,
@@ -187,6 +194,7 @@ private fun ComposableEditTextStyleDialog(
         TextStyleTarget.TITLE -> titleStyle
         TextStyleTarget.SUBTITLE -> subtitleStyle
         TextStyleTarget.CREDITS -> creditsStyle
+        TextStyleTarget.COMMENT -> commentStyle
     }
     var editedStyle by remember { mutableStateOf(editedInitial) }
     var editedZPercent by remember { mutableStateOf(zPercent) }
@@ -207,6 +215,7 @@ private fun ComposableEditTextStyleDialog(
                 previewSubtitleStyle = previewSubtitleStyle,
                 creditsText = if (editingTarget == TextStyleTarget.CREDITS) creditsText else null,
                 creditsSpeedPercent = creditsSpeedPercent,
+                commentText = if (editingTarget == TextStyleTarget.COMMENT) commentText else null,
                 editedStyle = editedStyle,
                 editedZPercent = editedZPercent,
                 zDocumentation = zDocumentation,
@@ -229,6 +238,7 @@ private fun ComposableEditTextStyleDialogContent(
     previewSubtitleStyle: TextStyleConfig,
     creditsText: String?, // not null when editing the credits style
     creditsSpeedPercent: Float,
+    commentText: String?, // not null when editing a comment style
     editedStyle: TextStyleConfig,
     editedZPercent: Float,
     zDocumentation: String,
@@ -254,6 +264,10 @@ private fun ComposableEditTextStyleDialogContent(
             previewBackground()
             if (creditsText != null) {
                 ComposableCreditsRollPreview(creditsText, editedStyle, creditsSpeedPercent)
+            } else if (commentText != null) {
+                ComposableStyledPositionedText(editedStyle) { textStyle, modifier ->
+                    Text(text = commentText, style = textStyle, modifier = modifier)
+                }
             } else {
                 ComposableStyledPositionedText(previewTitleStyle) { textStyle, modifier ->
                     Text(text = titleText, style = textStyle, modifier = modifier)

@@ -82,6 +82,7 @@
     <string name="text_style_bold">Gras</string>
     <string name="text_style_bottom_percent">Bas (%)</string>
     <string name="text_style_color_options_section">Options de couleur</string>
+    <string name="text_style_comment_style">Style du commentaire</string>
     <string name="text_style_credits_style">Style du générique</string>
     <string name="text_style_depth">Profondeur</string>
     <string name="text_style_depth_section">Effet de profondeur</string>

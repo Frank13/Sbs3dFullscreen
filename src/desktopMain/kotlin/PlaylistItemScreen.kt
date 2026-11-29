@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
+import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 import fr.camera3d.camera.feature_playlists.ui.ComposableItemPhoto
 import fr.camera3d.camera.feature_playlists.ui.PlaylistItemScreenCallbacks
 import fr.camera3d.camera.feature_playlists.ui.PlaylistItemScreenStrings
@@ -24,8 +25,7 @@ import sbs3dViewer.resources.*
  * PortablePlaylistItemScreen (synced from Android via tools/sync-from-android.ps1, Android being the
  * reference). Desktop-specific: a back arrow (no system back button), a libVLC video thumbnail (Coil
  * can't decode video frames on desktop), a photo that isn't clickable (no desktop equivalent of
- * Android's anaglyph editor), and no comment style icon yet - the desktop ComposableTextStyleEditor.kt
- * has no comment target until it can be synced again (needs Compose Multiplatform 1.13).
+ * Android's anaglyph editor), and the comment style preview drawn over the photo's left eye decoded here.
  */
 @Composable
 fun PlaylistItemScreen(
@@ -34,6 +34,7 @@ fun PlaylistItemScreen(
     onBack: () -> Unit,
     onModifyComment: (String) -> Boolean,
     onModifyCommentZPercent: (Float) -> Boolean,
+    onModifyCommentStyle: (TextStyleConfig) -> Boolean,
     onModifyDuration: (Int) -> Boolean,
     onModifyHalfWidth: (Boolean) -> Unit,
     onModifyMuted: (Boolean) -> Unit,
@@ -57,6 +58,7 @@ fun PlaylistItemScreen(
         pressHereToSetAVideoComment = stringResource(Res.string.press_here_to_set_a_video_comment),
         zAltitudePercent = stringResource(Res.string.z_altitude_percent),
         commentZDocumentation = stringResource(Res.string.comment_z),
+        commentStyle = stringResource(Res.string.text_style_comment_style),
         editZAltitudePercent = stringResource(Res.string.edit_z_altitude_percent),
         errorZMustBeAFloat = stringResource(Res.string.error_z_must_be_a_float),
         duration = stringResource(Res.string.duration),
@@ -86,6 +88,10 @@ fun PlaylistItemScreen(
         isPlaylistAutomated = !isPlaylistManual,
         callbacks = PlaylistItemScreenCallbacks(
             onModifyComment = onModifyComment,
+            onModifyCommentStyle = { style ->
+                Analytics.logEvent("text_style_saved", mapOf("target" to "comment"))
+                onModifyCommentStyle(style)
+            },
             onModifyCommentZPercent = onModifyCommentZPercent,
             onModifyDuration = onModifyDuration,
             onModifyHalfWidth = onModifyHalfWidth,
@@ -101,6 +107,7 @@ fun PlaylistItemScreen(
             onGoBack = { onBack(); true },
         ),
         strings = strings,
+        textStyleEditorStrings = textStyleEditorStrings(),
         snackbarHostState = snackbarHostState,
         navigationIcon = {
             IconButton(onClick = onBack) {
@@ -120,6 +127,11 @@ fun PlaylistItemScreen(
             } else {
                 ComposableItemPhoto(item.imageUriString)
             }
+        },
+        // whole picture fitted in the preview, even for a "force fullscreen by scrolling" photo, so the
+        // comment is judged against all of it (same as Android's PlaylistItemFragment)
+        commentStylePreviewBackground = { item ->
+            LastImagePreviewBackground(playlistItemFile(item.imageUriString), item, filled = false)
         },
     )
 }

@@ -180,33 +180,7 @@ fun PlaylistScreen(
         ttsLanguageDefault = stringResource(Res.string.tts_language_default),
     )
 
-    val textStyleEditorStrings = TextStyleEditorStrings(
-        save = stringResource(Res.string.save_button),
-        cancel = stringResource(Res.string.cancel),
-        preview = stringResource(Res.string.text_style_preview),
-        fontOptionsSection = stringResource(Res.string.text_style_font_options_section),
-        fontSize = stringResource(Res.string.text_style_font_size),
-        fontFamily = stringResource(Res.string.text_style_font_family),
-        bold = stringResource(Res.string.text_style_bold),
-        italic = stringResource(Res.string.text_style_italic),
-        underline = stringResource(Res.string.text_style_underline),
-        colorOptionsSection = stringResource(Res.string.text_style_color_options_section),
-        textColor = stringResource(Res.string.text_style_text_color),
-        backgroundOpacity = stringResource(Res.string.text_style_background_opacity),
-        backgroundColor = stringResource(Res.string.text_style_background_color),
-        positionSection = stringResource(Res.string.text_style_position_section),
-        topPercent = stringResource(Res.string.text_style_top_percent),
-        leftPercent = stringResource(Res.string.text_style_left_percent),
-        rightPercent = stringResource(Res.string.text_style_right_percent),
-        bottomPercent = stringResource(Res.string.text_style_bottom_percent),
-        fontFamilyDefault = stringResource(Res.string.text_style_font_family_default),
-        fontFamilySerif = stringResource(Res.string.text_style_font_family_serif),
-        fontFamilySansSerif = stringResource(Res.string.text_style_font_family_sans_serif),
-        fontFamilyMonospace = stringResource(Res.string.text_style_font_family_monospace),
-        fontFamilyCursive = stringResource(Res.string.text_style_font_family_cursive),
-        depthSection = stringResource(Res.string.text_style_depth_section),
-        depthPercent = stringResource(Res.string.text_style_depth),
-    )
+    val textStyleEditorStrings = textStyleEditorStrings()
 
     val callbacks = PlaylistScreenCallbacks(
         onEditName = onEditName,
@@ -457,13 +431,14 @@ private fun IndexRecoveryBanner(recovery: PlaylistEditorState.IndexRecovery, onR
 }
 
 /**
- * Background of the credits style preview when they roll over the last image: the left eye of that photo, as shown
- * when the credits start rolling: fitted in the slide or, [filled] for a "force fullscreen by scrolling" photo,
- * filling it at the end position of its scrolling - desktop counterpart of PlaylistFragment's
- * ComposableLastImagePreviewBackground (photos only: a video's last frame isn't extracted here).
+ * Background of a text style preview drawn over a photo: the left eye of that photo, fitted in the slide or, [filled]
+ * for a "force fullscreen by scrolling" photo, filling it at the end position of its scrolling. Used behind the
+ * credits when they roll over the last image (desktop counterpart of PlaylistFragment's
+ * ComposableLastImagePreviewBackground) and behind a photo's comment (PlaylistItemScreen). Photos only: a video's
+ * frames aren't extracted here.
  */
 @Composable
-private fun LastImagePreviewBackground(file: File, photo: PlaylistItem, filled: Boolean) {
+internal fun LastImagePreviewBackground(file: File, photo: PlaylistItem, filled: Boolean) {
     var leftImage by remember(file) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(file) {
         leftImage = withContext(Dispatchers.IO) {
@@ -495,3 +470,33 @@ private fun LastImagePreviewBackground(file: File, photo: PlaylistItem, filled: 
         )
     }
 }
+
+/** Labels of the shared text style editor (title/subtitle/credits styles here, a comment style in PlaylistItemScreen) */
+@Composable
+internal fun textStyleEditorStrings() = TextStyleEditorStrings(
+    save = stringResource(Res.string.save_button),
+    cancel = stringResource(Res.string.cancel),
+    preview = stringResource(Res.string.text_style_preview),
+    fontOptionsSection = stringResource(Res.string.text_style_font_options_section),
+    fontSize = stringResource(Res.string.text_style_font_size),
+    fontFamily = stringResource(Res.string.text_style_font_family),
+    bold = stringResource(Res.string.text_style_bold),
+    italic = stringResource(Res.string.text_style_italic),
+    underline = stringResource(Res.string.text_style_underline),
+    colorOptionsSection = stringResource(Res.string.text_style_color_options_section),
+    textColor = stringResource(Res.string.text_style_text_color),
+    backgroundOpacity = stringResource(Res.string.text_style_background_opacity),
+    backgroundColor = stringResource(Res.string.text_style_background_color),
+    positionSection = stringResource(Res.string.text_style_position_section),
+    topPercent = stringResource(Res.string.text_style_top_percent),
+    leftPercent = stringResource(Res.string.text_style_left_percent),
+    rightPercent = stringResource(Res.string.text_style_right_percent),
+    bottomPercent = stringResource(Res.string.text_style_bottom_percent),
+    fontFamilyDefault = stringResource(Res.string.text_style_font_family_default),
+    fontFamilySerif = stringResource(Res.string.text_style_font_family_serif),
+    fontFamilySansSerif = stringResource(Res.string.text_style_font_family_sans_serif),
+    fontFamilyMonospace = stringResource(Res.string.text_style_font_family_monospace),
+    fontFamilyCursive = stringResource(Res.string.text_style_font_family_cursive),
+    depthSection = stringResource(Res.string.text_style_depth_section),
+    depthPercent = stringResource(Res.string.text_style_depth),
+)

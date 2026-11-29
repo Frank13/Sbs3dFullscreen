@@ -17,6 +17,7 @@ data class PlaylistItemScreenStrings(
     val pressHereToSetAVideoComment: String,
     val zAltitudePercent: String,
     val commentZDocumentation: String,
+    val commentStyle: String,
     val editZAltitudePercent: String,
     val errorZMustBeAFloat: String,
     val duration: String,

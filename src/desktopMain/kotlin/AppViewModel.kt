@@ -1091,6 +1091,8 @@ class AppViewModel(
 
     fun modifyItemCommentZPercent(newValue: Float): Boolean = playlistEditor.modifyItemCommentZPercent(newValue)
 
+    fun modifyItemCommentStyle(newValue: TextStyleConfig): Boolean = playlistEditor.modifyItemCommentStyle(newValue)
+
     fun modifyItemDuration(newValue: Int): Boolean = playlistEditor.modifyItemDuration(newValue)
 
     fun modifyItemHalfWidth(newValue: Boolean) {

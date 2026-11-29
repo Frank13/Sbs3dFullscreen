@@ -73,11 +73,16 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PortableSlideshowSlides.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PortableFullscreenScroll.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\StyledPositionedText.kt"; SourceSet = "commonMain" }
-    # TEMPORARY HOLD (2026-11-25): Android now uses androidx Material3 1.5.0's SliderState(value, steps,
-    # valueRange) constructor, which only exists on desktop in org.jetbrains.compose.material3 1.13.x -
-    # and that needs Compose Multiplatform 1.13, not yet released as stable. Remove the Hold once
-    # build.gradle.kts is on Compose Multiplatform 1.13.0 + Material3 1.13.0.
-    @{ Path = "fr\camera3d\camera\feature_playlists\ui\ComposableTextStyleEditor.kt"; SourceSet = "commonMain"; Hold = "needs Compose Multiplatform 1.13 stable (Material3 SliderState API)" }
+    # TEMPORARY DOWNGRADE (2026-11-29, was a full Hold since 2026-11-25): Android now uses androidx
+    # Material3 1.5.0's SliderState(value, steps, valueRange) constructor, which only exists on desktop in
+    # org.jetbrains.compose.material3 1.13.x - and that needs Compose Multiplatform 1.13, not yet released
+    # as stable. So this file is synced with only its SliderState code swapped back to the 1.12-compatible
+    # Slider(value = ...) overload (the sync fails loudly if a swap no longer matches). Remove the
+    # Downgrade entries once build.gradle.kts is on Compose Multiplatform 1.13.0 + Material3 1.13.0.
+    @{ Path = "fr\camera3d\camera\feature_playlists\ui\ComposableTextStyleEditor.kt"; SourceSet = "commonMain"; Downgrade = @(
+        @{ Pattern = '(?m)^import androidx\.compose\.material3\.SliderState\r?\n'; Replacement = '' }
+        @{ Pattern = '(?m)^(\s*)val sliderState = remember\(range\) \{ SliderState\(value, 0, range\) \}\r?\n\s*sliderState\.value = value\r?\n\s*Slider\(state = sliderState, onValueChange = onValueChange\)'; Replacement = '$1Slider(value = value, onValueChange = onValueChange, valueRange = range)' }
+    ) }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PortableCreditsRoll.kt"; SourceSet = "commonMain" }
 )
 
@@ -307,10 +312,6 @@ foreach ($entry in $filesToSync) {
         continue
     }
 
-    if ($entry.Hold) {
-        Write-Warning "NOT synced (on hold) $($entry.Path): $($entry.Hold)"
-        continue
-    }
 
     # Fail loudly rather than silently sync a file that picked up an Android-only import -
     # these files are shared verbatim, so this would break the desktop build.
@@ -321,8 +322,22 @@ foreach ($entry in $filesToSync) {
     }
 
     New-Item -ItemType Directory -Force -Path (Split-Path $destPath) | Out-Null
-    Copy-Item -Path $sourcePath -Destination $destPath -Force
-    Write-Host "Synced $($entry.Path) -> src\$($entry.SourceSet)\kotlin\$($entry.Path)"
+    if ($entry.Downgrade) {
+        # Synced with a few API-level swaps (see the entry's comment). Refuse to sync rather than ship a
+        # half-patched file if Android's code no longer matches a swap.
+        $content = [System.IO.File]::ReadAllText($sourcePath)
+        $unmatched = $entry.Downgrade | Where-Object { -not [regex]::IsMatch($content, $_.Pattern) }
+        if ($unmatched) {
+            Write-Error "Refusing to sync $($entry.Path): its Downgrade patterns no longer match the Android file - update them in this script:`n$(($unmatched | ForEach-Object { $_.Pattern }) -join "`n")"
+            continue
+        }
+        foreach ($swap in $entry.Downgrade) { $content = [regex]::Replace($content, $swap.Pattern, $swap.Replacement) }
+        [System.IO.File]::WriteAllText($destPath, $content, (New-Object System.Text.UTF8Encoding $false))
+        Write-Host "Synced (downgraded for Compose 1.12) $($entry.Path) -> src\$($entry.SourceSet)\kotlin\$($entry.Path)"
+    } else {
+        Copy-Item -Path $sourcePath -Destination $destPath -Force
+        Write-Host "Synced $($entry.Path) -> src\$($entry.SourceSet)\kotlin\$($entry.Path)"
+    }
     $copied++
 }
 
