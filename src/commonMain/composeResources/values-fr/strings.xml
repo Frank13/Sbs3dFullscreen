@@ -255,4 +255,8 @@
     <string name="whats_new_v141_item_2">Correction : le sélecteur de fichiers accède à Images, OneDrive et aux disques</string>
     <string name="whats_new_v141_item_3">Corrections de bugs et petites améliorations</string>
     <!-- text-to-speech reading of the playlist comments -->
+    <!-- v1.5.0 -->
+    <string name="whats_new_v150_item_1">Vue 3D sur un 2e écran, pilotée depuis le PC</string>
+    <string name="whats_new_v150_item_2">Diaporamas : style des commentaires et lecture vocale</string>
+    <string name="whats_new_v150_item_3">Corrections de bugs et petites améliorations</string>
 </resources>

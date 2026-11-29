@@ -255,4 +255,8 @@
     <string name="whats_new_v141_item_2">Fix: file picker can now reach Pictures, OneDrive and drives</string>
     <string name="whats_new_v141_item_3">Bug fixes and small improvements</string>
     <!-- text-to-speech reading of the playlist comments -->
+    <!-- v1.5.0 -->
+    <string name="whats_new_v150_item_1">Show the 3D view on another screen, with a remote</string>
+    <string name="whats_new_v150_item_2">Playlist comments: choose their style, read them aloud</string>
+    <string name="whats_new_v150_item_3">Bug fixes and small improvements</string>
 </resources>
