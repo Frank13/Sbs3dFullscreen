@@ -1003,7 +1003,8 @@ private fun runApp(args: Array<String>) = application {
                                                     fullscreenScrollDurationMs = fullscreenScrollDurationMs,
                                                     scrollSpeedLimitPercent = viewModel.playingPlaylist?.scrollSpeedLimitPercent ?: 0f,
                                                     onFullscreenScrollDurationMs = { actualScrollDurationMs = it },
-                                                    playlistComment = viewModel.currentPlaylistItem,
+                                                    // the comment is hidden while the credits roll over the last photo
+                                                    playlistComment = viewModel.currentPlaylistItem.takeIf { !viewModel.isCreditsRolling },
                                                     shrinkControls = viewModel.shrinkControls,
                                                     manualAlignMode = viewModel.photoTools.manualAlignMode,
                                                     manualAlignOffsetX = viewModel.photoTools.manualAlignOffsetX,
