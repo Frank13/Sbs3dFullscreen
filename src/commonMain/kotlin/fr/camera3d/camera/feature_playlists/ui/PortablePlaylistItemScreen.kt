@@ -10,12 +10,15 @@ package fr.camera3d.camera.feature_playlists.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.common.ui_components.ScreenWith3dotMenuAndSnackbar
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
@@ -97,6 +100,7 @@ fun PortablePlaylistItemScreen(
                 if (photo.isVideo) {
                     ComposableItemMuted(photo.isMuted, onModifyMuted = callbacks.onModifyMuted, strings = strings)
                 }
+                Spacer(Modifier.height(32.dp))
             }
         }
     )
