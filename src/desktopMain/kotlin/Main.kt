@@ -140,7 +140,20 @@ private fun runApp(args: Array<String>) = application {
     // unrelated recomposition to notice the Preferences value changed.
     var analyticsConsentAnswered by remember { mutableStateOf(Analytics.hasAnsweredConsent) }
     remember { WhatsNewTracker.onLaunch() }
+    // GA4 user properties, sent with every event so reports can be split by user setup. Kept up to
+    // date as these change; declared before the app_launch effect below so that event carries them.
+    LaunchedEffect(viewModel.language, viewModel.shrinkControls, viewModel.screenWatcher.mode, viewModel.screenWatcher.screens.size) {
+        Analytics.setUserProperty("app_language", viewModel.language ?: "system")
+        Analytics.setUserProperty("shrink_controls", viewModel.shrinkControls.toString())
+        Analytics.setUserProperty(
+            "screen_setup",
+            viewModel.screenWatcher.mode?.let { "${it.name.lowercase()}_${viewModel.screenWatcher.screens.size}" },
+        )
+    }
     LaunchedEffect(Unit) {
+        // Vlc.isInstalled may query the registry through a child process: kept off the UI thread.
+        val hasVlc = withContext(Dispatchers.IO) { runCatching { Vlc.isInstalled() }.getOrNull() }
+        Analytics.setUserProperty("has_vlc", hasVlc?.toString())
         // No-ops until consent is granted - see Analytics.logEvent. Confirming the dialog below
         // fires this same event explicitly, so a first-run "Allow" still counts as a launch.
         Analytics.logEvent("app_launch", appLaunchParams)
@@ -599,7 +612,7 @@ private fun runApp(args: Array<String>) = application {
                 }
 
                 LaunchedEffect(viewModel.screen) {
-                    Analytics.logEvent("screen_view", mapOf("screen_name" to viewModel.analyticsScreenName))
+                    Analytics.logScreen(viewModel.analyticsScreenName)
                 }
 
                 // Uncovers the viewer once the photo is ready (see idleCoversViewer): a short wait so

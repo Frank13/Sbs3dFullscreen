@@ -404,7 +404,7 @@ class AppViewModel(
     }
 
     /**
-     * The `screen_name` sent with Analytics' `screen_view` event: [screen]'s name, refined where one
+     * The screen name sent with Analytics.logScreen's `page_view` event: [screen]'s name, refined where one
      * [Screen] serves several distinct flows (a playlist slideshow vs. browsing photos, Gallery
      * browsing vs. picking photos for a playlist). Read when [screen] changes - every caller sets
      * [playingPlaylist]/[gallery] state before switching [screen], so this is already up to date then.
