@@ -174,6 +174,8 @@ fun PlaylistScreen(
         soundtrackDocumentation = stringResource(Res.string.soundtrack_documentation),
         soundtrackEmpty = stringResource(Res.string.soundtrack_empty),
         soundtrackRemove = stringResource(Res.string.soundtrack_remove),
+        soundtrackRemoveConfirmTitle = stringResource(Res.string.soundtrack_remove_confirm_title),
+        soundtrackRemoveConfirmMessage = stringResource(Res.string.soundtrack_remove_confirm_message),
         commentTts = stringResource(Res.string.comment_tts),
         commentTtsDocumentation = stringResource(Res.string.comment_tts_documentation),
         ttsLanguage = stringResource(Res.string.tts_language),

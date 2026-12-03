@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.common.ui_components.PortableDocumentationComposable
+import fr.camera3d.camera.common.ui_components.PortableOkCancelDialog
 import fr.camera3d.camera.common.ui_components.PortableParameterComposable
 import fr.camera3d.camera.common.ui_components.ScreenWith3dotMenuAndSnackbar
 import fr.camera3d.camera.common.ui_components.SwitchParameterComposable
@@ -434,10 +435,29 @@ private fun PlaylistSectionCard(title: String, content: @Composable ColumnScope.
 }
 
 /**
- * Lists the playlist soundtrack (audio files played in order during the slideshow) with a remove button per track
+ * Lists the playlist soundtrack (audio files played in order during the slideshow) with a remove button per track,
+ * which asks for confirmation before removing it
  */
 @Composable
 private fun ComposableSoundtrackEditor(soundtrack: List<String>, onRemove: (Int) -> Unit, strings: PlaylistScreenStrings) {
+    // index of the track whose removal awaits confirmation, null when no dialog is shown
+    var pendingRemoveIndex by remember { mutableStateOf<Int?>(null) }
+    val index = pendingRemoveIndex
+    val filename = index?.let { soundtrack.getOrNull(it) }
+    if (index != null && filename != null) {
+        PortableOkCancelDialog(
+            onDismissRequestCb = { pendingRemoveIndex = null },
+            dialogTitle = strings.soundtrackRemoveConfirmTitle,
+            dialogOkLabel = strings.deletePlaylistConfirmOk,
+            dialogCancelLabel = strings.cancel,
+            okCallback = {
+                pendingRemoveIndex = null
+                onRemove(index)
+            },
+        ) {
+            Text(strings.soundtrackRemoveConfirmMessage.format(filename))
+        }
+    }
     // no top padding: PortableDocumentationComposable already adds 8dp, as under the "read comments aloud" switch
     Column(Modifier.padding(bottom = 8.dp)) {
         PortableDocumentationComposable(documentation = strings.soundtrackDocumentation)
@@ -447,7 +467,7 @@ private fun ComposableSoundtrackEditor(soundtrack: List<String>, onRemove: (Int)
         soundtrack.forEachIndexed { index, filename ->
             Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${index + 1}. $filename", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { onRemove(index) }) {
+                IconButton(onClick = { pendingRemoveIndex = index }) {
                     Icon(Icons.Default.Delete, contentDescription = strings.soundtrackRemove)
                 }
             }

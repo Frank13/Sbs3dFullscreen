@@ -57,6 +57,8 @@ data class PlaylistScreenStrings(
     val soundtrackDocumentation: String,
     val soundtrackEmpty: String,
     val soundtrackRemove: String,
+    val soundtrackRemoveConfirmTitle: String,
+    val soundtrackRemoveConfirmMessage: String, // format template: %1$s is the music filename
     val commentTts: String,
     // platform-specific: which text-to-speech engine reads the comments
     val commentTtsDocumentation: String,
