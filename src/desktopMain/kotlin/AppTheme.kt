@@ -23,6 +23,13 @@ private const val ButtonHoverAlpha = 0.16f
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme {
+        // RippleConfiguration(rippleAlpha = ...) and RippleDefaults.RippleAlpha are deprecated
+        // since Material3 1.13, but there's no replacement for a custom hover opacity: the new
+        // RippleThemeConfiguration/RippleConfiguration options only cover color and focus
+        // indication, and Material3 buttons call ripple() directly (not LocalIndication), so a
+        // custom Indication can't reach them either. The deprecation warning is deliberately left
+        // visible as a reminder: after each Compose upgrade, check whether a non-deprecated hover
+        // knob has appeared, and that the hover highlight is still lighter than the default.
         val hoverRippleConfiguration = remember {
             RippleConfiguration(
                 rippleAlpha = RippleAlpha(

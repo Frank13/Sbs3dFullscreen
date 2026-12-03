@@ -14,16 +14,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -215,19 +220,50 @@ fun StereoBlinkingCaretTextField(
     // hand-drawn caret below is positioned from the unscrolled TextLayoutResult, so it would drift.
     minLines: Int = 1,
 ) {
-    var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // The state-based BasicTextField owns its text in a TextFieldState, but [value] stays hoisted
+    // by the caller and shared by both stereo halves (see the doc above), so each instance keeps
+    // its own state mirrored to it, both ways. [lastSynced] is the last value exchanged in either
+    // direction: only a [value] different from it is an outside change (the other half typed, or
+    // a caret click) to copy in, and only a state different from it is a local edit to report.
+    // Without it, a recomposition still carrying the previous keystroke's value would roll back
+    // a faster next keystroke already in the state.
+    val onValueChangeState = rememberUpdatedState(onValueChange)
+    val state = remember { TextFieldState(value.text, value.selection) }
+    val lastSynced = remember { SyncedTextFieldValue(value) }
+    SideEffect {
+        if (value != lastSynced.value) {
+            lastSynced.value = value
+            if (state.text.toString() != value.text || state.selection != value.selection) {
+                state.edit {
+                    replace(0, length, value.text)
+                    selection = value.selection
+                }
+            }
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { TextFieldValue(state.text.toString(), state.selection) }.collect { edited ->
+            if (edited != lastSynced.value) {
+                lastSynced.value = edited
+                onValueChangeState.value(edited)
+            }
+        }
+    }
+    // A getter backed by snapshot state (see BasicTextField's onTextLayout doc), so reading it
+    // below still recomposes on each new layout, like the former onTextLayout = { result = it }.
+    var layoutResultGetter by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
+    val layoutResult = layoutResultGetter?.invoke()
     val density = LocalDensity.current
     val horizontalPadding = 12.dp
     val verticalPadding = 8.dp
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = modifier,
         textStyle = textStyle,
-        minLines = minLines,
+        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
         cursorBrush = SolidColor(Color.Transparent),
-        onTextLayout = { layoutResult = it },
-        decorationBox = { innerTextField ->
+        onTextLayout = { getResult -> layoutResultGetter = getResult },
+        decorator = { innerTextField ->
             Box(
                 Modifier
                     .background(Color.White, RoundedCornerShape(4.dp))
@@ -235,7 +271,7 @@ fun StereoBlinkingCaretTextField(
                     // press never reaches this field to place the caret under it, so this resolves
                     // it by hand from the press position + this instance's own TextLayoutResult.
                     .cursor3DTextClickTarget { localOffset ->
-                        val layout = layoutResult ?: return@cursor3DTextClickTarget
+                        val layout = layoutResultGetter?.invoke() ?: return@cursor3DTextClickTarget
                         // localOffset is in window/screen space, i.e. already squeezed by
                         // ShrinkControlsScaleX (this field is only ever composed inside a
                         // shrinkHorizontally(active = true, ...) ancestor - see the doc above and
@@ -247,7 +283,7 @@ fun StereoBlinkingCaretTextField(
                             (unscaledX - with(density) { horizontalPadding.toPx() }).coerceIn(0f, layout.size.width.toFloat()),
                             (localOffset.y - with(density) { verticalPadding.toPx() }).coerceIn(0f, layout.size.height.toFloat()),
                         )
-                        onValueChange(value.copy(selection = TextRange(layout.getOffsetForPosition(textLocal))))
+                        onValueChangeState.value(value.copy(selection = TextRange(layout.getOffsetForPosition(textLocal))))
                     }
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             ) {
@@ -270,3 +306,7 @@ fun StereoBlinkingCaretTextField(
         },
     )
 }
+
+/** Plain (non-snapshot) holder for [StereoBlinkingCaretTextField]'s last value synced between its
+ *  hoisted [TextFieldValue] and its own TextFieldState. */
+private class SyncedTextFieldValue(var value: TextFieldValue)
