@@ -26,6 +26,7 @@ import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.whats_new_got_it
 import sbs3dViewer.resources.whats_new_history_title
 import sbs3dViewer.resources.whats_new_title
+import sbs3dViewer.resources.whats_new_v151_item_1
 import sbs3dViewer.resources.whats_new_v150_item_1
 import sbs3dViewer.resources.whats_new_v150_item_2
 import sbs3dViewer.resources.whats_new_v150_item_3
@@ -62,6 +63,12 @@ data class WhatsNewRelease(val versionName: String, val items: List<StringResour
 // Add new releases at the top (newest first). versionName must match gradle.properties' appVersion
 // for the release to be announced - see the /whats-new-release skill.
 val allWhatsNewReleases: List<WhatsNewRelease> = listOf(
+    WhatsNewRelease(
+        versionName = "1.5.1",
+        items = listOf(
+            Res.string.whats_new_v151_item_1,
+        )
+    ),
     WhatsNewRelease(
         versionName = "1.5.0",
         items = listOf(

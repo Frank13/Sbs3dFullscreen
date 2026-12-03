@@ -259,4 +259,6 @@
     <string name="whats_new_v150_item_1">Show the 3D view on another screen, with a remote</string>
     <string name="whats_new_v150_item_2">Playlist comments: choose their style, read them aloud</string>
     <string name="whats_new_v150_item_3">Bug fixes and small improvements</string>
+    <!-- v1.5.1 -->
+    <string name="whats_new_v151_item_1">Confirmation before removing a playlist music track</string>
 </resources>

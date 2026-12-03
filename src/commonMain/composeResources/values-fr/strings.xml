@@ -259,4 +259,6 @@
     <string name="whats_new_v150_item_1">Vue 3D sur un 2e écran, pilotée depuis le PC</string>
     <string name="whats_new_v150_item_2">Diaporamas : style des commentaires et lecture vocale</string>
     <string name="whats_new_v150_item_3">Corrections de bugs et petites améliorations</string>
+    <!-- v1.5.1 -->
+    <string name="whats_new_v151_item_1">Confirmation avant de retirer une musique du diaporama</string>
 </resources>
