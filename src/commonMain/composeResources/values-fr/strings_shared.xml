@@ -14,13 +14,13 @@
     <string name="comment">Commentaire</string>
     <string name="comment_tts">Lire les commentaires à voix haute</string>
     <string name="comment_tts_documentation">Activez cette option pour que les commentaires des photos soient lus par la synthèse vocale pendant le diaporama.</string>
-    <string name="comment_z">Décalage de profondeur du commentaire en % de la largeur de l'écran : une valeur positive éloigne le commentaire derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
+    <string name="comment_z" formatted="false">Décalage de profondeur du commentaire en % de la largeur de l'écran : une valeur positive éloigne le commentaire derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
     <string name="copy_comment_to_clipboard">Copier le texte dans le presse-papiers</string>
     <string name="credits">Générique</string>
     <string name="credits_placement">Générique sur</string>
     <string name="credits_placement_end_slide">Diapo de fin</string>
     <string name="credits_placement_last_image">Dernière image</string>
-    <string name="credits_z">Décalage de profondeur du générique en % de la largeur de l'écran : une valeur positive éloigne le générique derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3%. Le générique défile dans son cadre à la vitesse de défilement maximale de la playlist</string>
+    <string name="credits_z" formatted="false">Décalage de profondeur du générique en % de la largeur de l'écran : une valeur positive éloigne le générique derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3%. Le générique défile dans son cadre à la vitesse de défilement maximale de la playlist</string>
     <string name="default_duration">Durée par défaut</string>
     <string name="default_duration_should_be_0_and_60_000_ms">La durée par défaut doit être &gt; 0 et &lt;= 60s</string>
     <string name="delete_photo">Supprimer la photo</string>
@@ -76,7 +76,7 @@
     <string name="soundtrack_remove">Supprimer cette musique</string>
     <string name="soundtrack_title">Musique</string>
     <string name="subtitle">Sous-titre du diaporama</string>
-    <string name="subtitle_z">Décalage de profondeur du sous-titre en % de la largeur de l'écran : une valeur positive éloigne le sous-titre derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
+    <string name="subtitle_z" formatted="false">Décalage de profondeur du sous-titre en % de la largeur de l'écran : une valeur positive éloigne le sous-titre derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
     <string name="text_style_background_color">Couleur du fond</string>
     <string name="text_style_background_opacity">Opacité du fond</string>
     <string name="text_style_bold">Gras</string>
@@ -104,7 +104,7 @@
     <string name="text_style_title_style">Style du titre</string>
     <string name="text_style_top_percent">Haut (%)</string>
     <string name="text_style_underline">Souligné</string>
-    <string name="title_z">Décalage de profondeur du titre en % de la largeur de l'écran : une valeur positive éloigne le titre derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
+    <string name="title_z" formatted="false">Décalage de profondeur du titre en % de la largeur de l'écran : une valeur positive éloigne le titre derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
     <string name="tts_language">Langue de la voix</string>
     <string name="tts_language_default">Langue par défaut</string>
     <string name="use_playlist_default_value">valeur par défaut du diaporama</string>

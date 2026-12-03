@@ -15,11 +15,11 @@ val localProperties = Properties().apply {
 plugins {
     kotlin("multiplatform") version "2.4.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
-    id("org.jetbrains.compose") version "1.12.2"
-    // Compose 1.12.2 auto-applies Hot Reload 1.2.0, which triggers two Gradle 9.9 deprecation
-    // warnings (Configuration.setVisible + HotReloadUsageType attribute). 1.3.0 fixes both; switch
-    // to the 1.3.0 stable when it ships, and drop this line when a Compose release bundles it.
-    id("org.jetbrains.compose.hot-reload") version "1.3.0-rc01"
+    id("org.jetbrains.compose") version "1.13.0"
+    // Older Compose releases auto-apply Hot Reload 1.2.0, which triggers two Gradle 9.9 deprecation
+    // warnings (Configuration.setVisible + HotReloadUsageType attribute). 1.3.0 fixes both; drop
+    // this line once a Compose release bundles Hot Reload 1.3.0 or later.
+    id("org.jetbrains.compose.hot-reload") version "1.3.0"
 }
 
 group = "fr.camera3d"
@@ -42,13 +42,13 @@ kotlin {
         val opencvJarExists = file("libs/opencv/opencv-510.jar").exists()
         val commonMain = getByName("commonMain") {
             dependencies {
-                implementation("org.jetbrains.compose.runtime:runtime:1.12.2")
-                implementation("org.jetbrains.compose.foundation:foundation:1.12.2")
-                implementation("org.jetbrains.compose.material3:material3:1.9.0")
+                implementation("org.jetbrains.compose.runtime:runtime:1.13.0")
+                implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
+                implementation("org.jetbrains.compose.material3:material3:1.13.0")
                 // Same Material icon set (Icons.Filled.Add, Icons.AutoMirrored.Filled.ArrowBack, ...)
                 // CameraSync3D's playlist screens use, for a matching look on desktop.
                 implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
-                implementation("org.jetbrains.compose.components:components-resources:1.12.2")
+                implementation("org.jetbrains.compose.components:components-resources:1.13.0")
                 // Jackson: same coordinates/version as CameraSync3D (the companion Android app) so the
                 // EXIF3D (Desc3d) and playlist YAML formats stay wire-compatible between the two apps.
                 implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
@@ -111,7 +111,7 @@ kotlin {
                 // listing screenshots without launching a real window. desktopMain's
                 // compose.desktop.currentOs is already on this source set's classpath (test
                 // source sets extend their associated main compilation).
-                implementation("org.jetbrains.compose.ui:ui-test-junit4:1.12.2")
+                implementation("org.jetbrains.compose.ui:ui-test-junit4:1.13.0")
             }
         }
     }

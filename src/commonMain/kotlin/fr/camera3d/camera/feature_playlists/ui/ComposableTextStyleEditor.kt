@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -450,6 +451,8 @@ private fun LabeledSlider(
     Column(Modifier.padding(top = 8.dp)) {
         val formattedValue = if (decimals <= 0) value.toInt().toString() else "%.${decimals}f".format(value)
         Text("$label: $formattedValue$unit", style = MaterialTheme.typography.labelLarge)
-        Slider(value = value, onValueChange = onValueChange, valueRange = range)
+        val sliderState = remember(range) { SliderState(value, 0, range) }
+        sliderState.value = value
+        Slider(state = sliderState, onValueChange = onValueChange)
     }
 }

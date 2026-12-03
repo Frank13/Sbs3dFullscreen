@@ -14,13 +14,13 @@
     <string name="comment">Comment</string>
     <string name="comment_tts">Read comments aloud</string>
     <string name="comment_tts_documentation">Turn on to have the photo comments read aloud by the text-to-speech voice during the slideshow.</string>
-    <string name="comment_z">Comment depth shift in % of screen width: positive values push the comment farther behind the screen, negative values bring it out toward the viewer. Typical value between -3% and 3%</string>
+    <string name="comment_z" formatted="false">Comment depth shift in % of screen width: positive values push the comment farther behind the screen, negative values bring it out toward the viewer. Typical value between -3% and 3%</string>
     <string name="copy_comment_to_clipboard">Copy the text to the clipboard</string>
     <string name="credits">Credits</string>
     <string name="credits_placement">Credits roll on</string>
     <string name="credits_placement_end_slide">End slide</string>
     <string name="credits_placement_last_image">Last image</string>
-    <string name="credits_z">Credits depth shift in % of screen width: positive values push the credits farther behind the screen, negative values bring them out toward the viewer. Typical value between -3% and 3%. The credits roll in their box at the playlist maximum scroll speed</string>
+    <string name="credits_z" formatted="false">Credits depth shift in % of screen width: positive values push the credits farther behind the screen, negative values bring them out toward the viewer. Typical value between -3% and 3%. The credits roll in their box at the playlist maximum scroll speed</string>
     <string name="default_duration">Default duration</string>
     <string name="default_duration_should_be_0_and_60_000_ms">Default duration should be &gt; 0 and &lt;= 60s</string>
     <string name="delete_photo">Delete photo</string>
@@ -76,7 +76,7 @@
     <string name="soundtrack_remove">Remove this music</string>
     <string name="soundtrack_title">Music</string>
     <string name="subtitle">Playlist subtitle</string>
-    <string name="subtitle_z">Subtitle depth shift in % of screen width: positive values push the subtitle farther behind the screen, negative values bring it out toward the viewer. Typical value between -3% and 3%</string>
+    <string name="subtitle_z" formatted="false">Subtitle depth shift in % of screen width: positive values push the subtitle farther behind the screen, negative values bring it out toward the viewer. Typical value between -3% and 3%</string>
     <string name="text_style_background_color">Background color</string>
     <string name="text_style_background_opacity">Background opacity</string>
     <string name="text_style_bold">Bold</string>
@@ -104,7 +104,7 @@
     <string name="text_style_title_style">Title style</string>
     <string name="text_style_top_percent">Top (%)</string>
     <string name="text_style_underline">Underline</string>
-    <string name="title_z">Title depth shift in % of screen width: positive values push the title farther behind the screen, negative values bring it out toward the viewer. Typical value between -3% and 3%</string>
+    <string name="title_z" formatted="false">Title depth shift in % of screen width: positive values push the title farther behind the screen, negative values bring it out toward the viewer. Typical value between -3% and 3%</string>
     <string name="tts_language">Voice language</string>
     <string name="tts_language_default">Default language</string>
     <string name="use_playlist_default_value">playlist default value</string>
