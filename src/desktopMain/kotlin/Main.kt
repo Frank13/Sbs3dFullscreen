@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -401,12 +402,22 @@ private fun runApp(args: Array<String>) = application {
                     }
                     true
                 }
+                // Ctrl toggles on key-up, unless the wheel zoomed meanwhile -
+                // same rule as plain viewing below, since manual/click align
+                // allow Ctrl+wheel zoom too (see ImageScreen's zoomAllowed).
+                event.key.isCtrl -> {
+                    if (event.type == KeyEventType.KeyUp) {
+                        if (!ctrlUsedForZoom[0]) showImageInfoPanel = !showImageInfoPanel
+                        ctrlUsedForZoom[0] = false
+                    }
+                    true
+                }
                 event.type != KeyEventType.KeyDown -> false
                 event.key == Key.Escape -> {
                     cancelActiveTool()
                     true
                 }
-                event.key.isShift || event.key.isCtrl -> {
+                event.key.isShift -> {
                     showImageInfoPanel = !showImageInfoPanel
                     true
                 }
@@ -627,6 +638,23 @@ private fun runApp(args: Array<String>) = application {
                             // Never leave the viewer hidden: without the idle window behind it, at
                             // worst leaving the viewer flashes black again.
                             idle?.isVisible = false
+                        }
+                    }
+                }
+
+                // Safety net: the viewer is undecorated + Maximized (see enterFullscreen), and if
+                // Windows un-maximizes it behind our back (e.g. a shell window popping up - see
+                // RecycleBin.kt), the borderless viewer shrinks to the pre-fullscreen window
+                // bounds. Re-maximize then. exitFullscreen and the crash handler leave the viewer
+                // screen in the same UI-thread step as their placement restore, so the screen check
+                // keeps this from fighting them.
+                if (undecorated) {
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { windowState.placement }.collect { placement ->
+                            val inViewer = viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView
+                            if (inViewer && placement == WindowPlacement.Floating) {
+                                windowState.placement = WindowPlacement.Maximized
+                            }
                         }
                     }
                 }

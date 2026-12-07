@@ -374,12 +374,16 @@ fun ImageScreen(
 
     // Ctrl+wheel zoom (see StereoImage's zoom/zoomPan): one scale + translation (half-local px,
     // top-left origin) applied identically to both eye-halves, so the pair stays fused. Only while
-    // plainly viewing - every photo tool maps clicks/drags from screen px assuming an unzoomed
-    // image, so zooming is disabled (and reset) while any of them is active. Reset per photo too.
-    val zoomAllowed = !manualAlignMode && !cropMode && !spotIssuesMode && !clickAlignMode && !copyMode &&
+    // plainly viewing, in manual align (arrow-key driven, no click mapping) and in click align
+    // (its clicks/crosshairs go through zoomToBox/boxToZoom) - the other photo tools map
+    // clicks/drags from screen px assuming an unzoomed image, so zooming is disabled (and reset)
+    // while any of them is active. Reset per photo too, and when click align switches between its
+    // two layouts (the comparison layout zooms each quarter-window sub-box, not each half).
+    val zoomAllowed = !cropMode && !spotIssuesMode && !copyMode &&
         fullscreenScrollPhoto == null && !anyDialogShown
-    var zoom by remember(file) { mutableStateOf(1f) }
-    var zoomPan by remember(file) { mutableStateOf(Offset.Zero) }
+    val zoomPerSubBox = clickAlignMode && halveLeftRightImages
+    var zoom by remember(file, zoomPerSubBox) { mutableStateOf(1f) }
+    var zoomPan by remember(file, zoomPerSubBox) { mutableStateOf(Offset.Zero) }
     // While zoomed, a click-drag on the photo pans it (riding on Stereo3DCursorHost's rect drag,
     // like the crop tool). Previous drag position, null between drags - only read from pointer callbacks.
     val zoomPanning = zoomAllowed && zoom > 1f
@@ -395,8 +399,12 @@ fun ImageScreen(
         val density = LocalDensity.current
         val halfWidthPx = with(density) { (maxWidth / 2).toPx() }
         val boxHeightPx = with(density) { maxHeight.toPx() }
+        // Width of the box each zoom applies to: one physical half, or one comparison sub-box.
+        val zoomBoxWidthPx = if (zoomPerSubBox) halfWidthPx / 2f else halfWidthPx
 
         Stereo3DCursorHost(
+            // In click align, zoomPanning + rawClickActive together: a drag pans, a click still
+            // places a point (see Stereo3DCursorHost's rawClickActive doc).
             rectDragActive = (cropMode && cropRect == null) || spotIssuesMode || copyPainting || zoomPanning,
             rawClickActive = clickAlignMode || copyPickingPoints,
             onRawClick = { halfLocal, isRightHalf ->
@@ -412,12 +420,15 @@ fun ImageScreen(
                         val subBoxWidthPx = halfWidthPx / 2f
                         val isLeftSub = halfLocal.x < subBoxWidthPx
                         val localX = if (isLeftSub) halfLocal.x else halfLocal.x - subBoxWidthPx
-                        val point = pixelToImageFraction(Offset(localX, halfLocal.y), subBoxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, halveLeftRightImages)
+                        // zoom/zoomPan stay 1x/zero for copy's point picking (zoom not allowed there).
+                        val unzoomed = zoomToBox(Offset(localX, halfLocal.y), zoom, zoomPan)
+                        val point = pixelToImageFraction(unzoomed, subBoxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, halveLeftRightImages)
                         onPointSet(isLeftSub, point)
                     } else {
                         // Default layout: each physical half already shows one whole eye's photo
                         // (see StereoImage's doc), so isRightHalf alone says which eye was clicked.
-                        val point = pixelToImageFraction(halfLocal, halfWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, false)
+                        val unzoomed = zoomToBox(halfLocal, zoom, zoomPan)
+                        val point = pixelToImageFraction(unzoomed, halfWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, false)
                         onPointSet(!isRightHalf, point)
                     }
                 }
@@ -456,7 +467,9 @@ fun ImageScreen(
                 }.coerceIn(1f, MaxZoom)
                 // Once per zoom session (leaving 1x), not per wheel notch.
                 if (zoom == 1f && newZoom > 1f) Analytics.logEvent("photo_zoom")
-                zoomPan = zoomedPan(zoomPan, zoom, newZoom, at, halfWidthPx, boxHeightPx)
+                // In the comparison layout, anchor on the cursor's position within its own sub-box.
+                val anchor = if (zoomPerSubBox) Offset(at.x % zoomBoxWidthPx, at.y) else at
+                zoomPan = zoomedPan(zoomPan, zoom, newZoom, anchor, zoomBoxWidthPx, boxHeightPx)
                 zoom = newZoom
             },
             // Hidden over a control, where the cursor dot shows instead (see hideDotOffTargets).
@@ -466,7 +479,7 @@ fun ImageScreen(
                 if (zoomPanning) {
                     val previous = lastPanPos.value
                     if (current != null && previous != null) {
-                        zoomPan = clampedPan(zoomPan + (current - previous), zoom, halfWidthPx, boxHeightPx)
+                        zoomPan = clampedPan(zoomPan + (current - previous), zoom, zoomBoxWidthPx, boxHeightPx)
                     }
                     lastPanPos.value = current
                 } else if (copyPainting) {
@@ -534,7 +547,7 @@ fun ImageScreen(
                             is ClickAlign.Preview.Anaglyph -> ClickAlignAnaglyphPreview(preview.bitmap)
                         }
                     } else if (clickAlignMode && halveLeftRightImages) {
-                        ClickAlignComparisonLayout(bitmap, halveLeftRightImages)
+                        ClickAlignComparisonLayout(bitmap, halveLeftRightImages, zoom, zoomPan)
                     } else if (fullscreenScrollPhoto != null && fullscreenScrollDurationMs != null && !manualAlignMode && !cropMode && cropRect == null) {
                         FullscreenScrollStereoImage(bitmap, fullscreenScrollPhoto, fullscreenScrollDurationMs, halveLeftRightImages,
                             scrollSpeedLimitPercent, onFullscreenScrollDurationMs)
@@ -542,7 +555,7 @@ fun ImageScreen(
                         StereoImage(bitmap, halveLeftRightImages, manualAlignOffsetX, manualAlignOffsetY, cropRect, zoom, zoomPan)
                     }
                     if (clickAlignMode && !(clickAlignPreviewActive && preview != null)) {
-                        ClickAlignPointsOverlay(bitmap, halveLeftRightImages, shrinkControls, clickAlignLeftPoint, clickAlignRightPoint)
+                        ClickAlignPointsOverlay(bitmap, halveLeftRightImages, shrinkControls, clickAlignLeftPoint, clickAlignRightPoint, zoom, zoomPan)
                     }
                     if (copyPickingPoints) {
                         ClickAlignPointsOverlay(bitmap, halveLeftRightImages, shrinkControls, copyAlignLeftPoint, copyAlignRightPoint)
@@ -1031,6 +1044,7 @@ private fun SpotIssueRectsOverlayHalf(rectsPx: List<Rect>, offsetX: Dp) {
  *
  * [zoom]/[zoomPan] (Ctrl+wheel, see ImageScreen) scale and translate each half's box by the very
  * same amount (top-left origin, half-local px), clipped to that half, so both eyes zoom together.
+ * Applied on top of the manual-align crop above, so manual align can be judged zoomed in.
  */
 @Composable
 private fun StereoImage(
@@ -1042,13 +1056,7 @@ private fun StereoImage(
     zoom: Float = 1f,
     zoomPan: Offset = Offset.Zero,
 ) {
-    val zoomModifier = if (zoom == 1f) Modifier else Modifier.clipToBounds().graphicsLayer {
-        scaleX = zoom
-        scaleY = zoom
-        translationX = zoomPan.x
-        translationY = zoomPan.y
-        transformOrigin = TransformOrigin(0f, 0f)
-    }
+    val zoomModifier = Modifier.zoomed(zoom, zoomPan)
     val halfWidth = bitmap.width / 2
     val heightPx = bitmap.height
     val rawDx = (manualAlignOffsetX * halfWidth).roundToInt()
@@ -1081,6 +1089,23 @@ private fun StereoImage(
 
 private const val ZoomStep = 1.15f
 private const val MaxZoom = 8f
+
+/** Ctrl+wheel zoom (see ImageScreen) of one box: scaled by [zoom] from its top-left, translated by
+ *  [pan] (box-local px) and clipped to the box. No-op at 1x. */
+private fun Modifier.zoomed(zoom: Float, pan: Offset): Modifier =
+    if (zoom == 1f) this else this.clipToBounds().graphicsLayer {
+        scaleX = zoom
+        scaleY = zoom
+        translationX = pan.x
+        translationY = pan.y
+        transformOrigin = TransformOrigin(0f, 0f)
+    }
+
+/** Where a box-local screen position lands in that box's unzoomed content - inverse of [boxToZoom]. */
+private fun zoomToBox(pos: Offset, zoom: Float, pan: Offset): Offset = (pos - pan) / zoom
+
+/** Where an unzoomed box-local position is drawn once [Modifier.zoomed] applies - inverse of [zoomToBox]. */
+private fun boxToZoom(pos: Offset, zoom: Float, pan: Offset): Offset = pos * zoom + pan
 
 /**
  * New [StereoImage] translation after zooming from [oldZoom] to [newZoom] around [anchor] (half-local
@@ -1138,21 +1163,22 @@ private val ClickAlignCrosshairStroke = 3.dp
  * literally identical, not floating apart.
  */
 @Composable
-private fun ClickAlignComparisonLayout(bitmap: ImageBitmap, halveLeftRightImages: Boolean) {
+private fun ClickAlignComparisonLayout(bitmap: ImageBitmap, halveLeftRightImages: Boolean, zoom: Float = 1f, zoomPan: Offset = Offset.Zero) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, halveLeftRightImages) }
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, halveLeftRightImages) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, halveLeftRightImages, zoom, zoomPan) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, halveLeftRightImages, zoom, zoomPan) }
     }
 }
 
+/** [zoom]/[zoomPan] apply to each of the four sub-boxes alike, so both eyes' photos show the same region. */
 @Composable
-private fun ClickAlignComparisonHalf(bitmap: ImageBitmap, halveLeftRightImages: Boolean) {
+private fun ClickAlignComparisonHalf(bitmap: ImageBitmap, halveLeftRightImages: Boolean, zoom: Float, zoomPan: Offset) {
     val halfWidth = bitmap.width / 2
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().weight(1f).zoomed(zoom, zoomPan), contentAlignment = Alignment.Center) {
             StereoHalfImage(bitmap, IntOffset(0, 0), IntSize(halfWidth, bitmap.height), halveLeftRightImages)
         }
-        Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().weight(1f).zoomed(zoom, zoomPan), contentAlignment = Alignment.Center) {
             StereoHalfImage(bitmap, IntOffset(halfWidth, 0), IntSize(halfWidth, bitmap.height), halveLeftRightImages)
         }
     }
@@ -1204,26 +1230,42 @@ private fun ClickAlignAnaglyphPreview(bitmap: ImageBitmap) {
  * set yet, same "don't compose an empty overlay" treatment as SpotIssueRectsOverlayIfAny.
  */
 @Composable
-private fun ClickAlignPointsOverlay(bitmap: ImageBitmap, halveLeftRightImages: Boolean, shrinkControls: Boolean, leftPoint: PointFraction?, rightPoint: PointFraction?) {
+private fun ClickAlignPointsOverlay(
+    bitmap: ImageBitmap,
+    halveLeftRightImages: Boolean,
+    shrinkControls: Boolean,
+    leftPoint: PointFraction?,
+    rightPoint: PointFraction?,
+    zoom: Float = 1f,
+    zoomPan: Offset = Offset.Zero,
+) {
     if (leftPoint == null && rightPoint == null) return
     if (halveLeftRightImages) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, halveLeftRightImages, shrinkControls, leftPoint, rightPoint) }
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, halveLeftRightImages, shrinkControls, leftPoint, rightPoint) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, halveLeftRightImages, shrinkControls, leftPoint, rightPoint, zoom, zoomPan) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, halveLeftRightImages, shrinkControls, leftPoint, rightPoint, zoom, zoomPan) }
         }
     } else {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, halveLeftRightImages, shrinkControls) }
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, halveLeftRightImages, shrinkControls) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
         }
     }
 }
 
 @Composable
-private fun ClickAlignComparisonCrosshairs(bitmap: ImageBitmap, halveLeftRightImages: Boolean, shrinkControls: Boolean, leftPoint: PointFraction?, rightPoint: PointFraction?) {
+private fun ClickAlignComparisonCrosshairs(
+    bitmap: ImageBitmap,
+    halveLeftRightImages: Boolean,
+    shrinkControls: Boolean,
+    leftPoint: PointFraction?,
+    rightPoint: PointFraction?,
+    zoom: Float,
+    zoomPan: Offset,
+) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, halveLeftRightImages, shrinkControls) }
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, halveLeftRightImages, shrinkControls) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
     }
 }
 
@@ -1235,14 +1277,23 @@ private fun ClickAlignComparisonCrosshairs(bitmap: ImageBitmap, halveLeftRightIm
  * points, the same way the cursor dot itself already does.
  */
 @Composable
-private fun ClickAlignCrosshairInBox(point: PointFraction?, bitmap: ImageBitmap, halveLeftRightImages: Boolean, shrinkControls: Boolean) {
+private fun ClickAlignCrosshairInBox(
+    point: PointFraction?,
+    bitmap: ImageBitmap,
+    halveLeftRightImages: Boolean,
+    shrinkControls: Boolean,
+    zoom: Float = 1f,
+    zoomPan: Offset = Offset.Zero,
+) {
     if (point == null) return
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Clipped like the zoomed photo below it, so a point panned out of view doesn't spill over.
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val density = LocalDensity.current
         val boxWidthPx = with(density) { maxWidth.toPx() }
         val boxHeightPx = with(density) { maxHeight.toPx() }
         val halfWidthSrc = bitmap.width / 2
-        val pos = imageFractionToPixel(point, boxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, halveLeftRightImages)
+        // Only the position follows the zoom - the crosshair itself keeps its fixed size.
+        val pos = boxToZoom(imageFractionToPixel(point, boxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, halveLeftRightImages), zoom, zoomPan)
         val xDp = with(density) { pos.x.toDp() }
         val yDp = with(density) { pos.y.toDp() }
         Box(

@@ -368,6 +368,8 @@ fun Stereo3DCursorHost(
     // (unclamped, unlike the mirrored left-half-local position every other callback here uses) and
     // whether that half was the right one. Registry hits still take priority, same precedence
     // rectDragActive already uses, so Cancel/Save buttons stay reachable while this is active.
+    // When rectDragActive is on too, a press starts the drag as usual, but a release within click
+    // slop fires onRawClick instead of onRectDragEnd (zoomed click align: drag pans, click places).
     rawClickActive: Boolean = false,
     onRawClick: (halfLocal: Offset, isRightHalf: Boolean) -> Unit = { _, _ -> },
     // Fired with the raw vertical scroll delta of a mouse wheel event (positive = wheel scrolled
@@ -510,6 +512,17 @@ fun Stereo3DCursorHost(
                                             } else if (latestRectDragActive.value && registry.hitTest(logical) == null) {
                                                 rectDragStart = logical
                                                 latestOnRectDragChange.value(logical, logical)
+                                                // Both active at once (ImageScreen's click-align tool
+                                                // while zoomed: drag pans, click places a point) - also
+                                                // record the raw press so a release within click slop
+                                                // can still resolve as onRawClick (see Release below).
+                                                if (latestRawClickActive.value) {
+                                                    pressWasRightHalf = change.position.x >= halfWidthPx
+                                                    pressRawHalfLocal = Offset(
+                                                        if (pressWasRightHalf) change.position.x - halfWidthPx else change.position.x,
+                                                        change.position.y,
+                                                    )
+                                                }
                                             } else {
                                                 pressStart = logical
                                                 pressWasRightHalf = change.position.x >= halfWidthPx
@@ -526,9 +539,17 @@ fun Stereo3DCursorHost(
                                                 scrub.onScrubEnd(scrubFraction(scrub, logical))
                                             } else if (rectDragStart != null) {
                                                 val start = rectDragStart
+                                                val rawHalfLocal = pressRawHalfLocal
                                                 rectDragStart = null
+                                                pressRawHalfLocal = null
                                                 latestOnRectDragChange.value(null, null)
-                                                if (start != null) latestOnRectDragEnd.value(start, logical)
+                                                val isClick = start != null &&
+                                                    hypot((logical.x - start.x).toDouble(), (logical.y - start.y).toDouble()) <= clickSlopPx
+                                                if (isClick && latestRawClickActive.value && rawHalfLocal != null) {
+                                                    latestOnRawClick.value(rawHalfLocal, pressWasRightHalf)
+                                                } else if (start != null) {
+                                                    latestOnRectDragEnd.value(start, logical)
+                                                }
                                             } else {
                                                 val start = pressStart
                                                 val rawHalfLocal = pressRawHalfLocal
@@ -556,6 +577,7 @@ fun Stereo3DCursorHost(
                                             cursorPos = null
                                             latestOnCursorMove.value(null, false)
                                             pressStart = null
+                                            pressRawHalfLocal = null
                                             activeScrub = null
                                             if (rectDragStart != null) {
                                                 rectDragStart = null
