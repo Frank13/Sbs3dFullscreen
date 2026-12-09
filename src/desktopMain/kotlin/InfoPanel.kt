@@ -339,13 +339,16 @@ fun InfoPanel(
     } else if (!anyDialogOpen) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val halfWidth = maxWidth / 2
-            val shift = halfWidth * InfoPanelShiftPercent
+            // With 3D mode off (shrinkControls false), only the left half gets a copy, unshifted.
+            val shift = if (shrinkControls) halfWidth * InfoPanelShiftPercent else 0.dp
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().weight(1f)) {
                     InfoPanelHalf(file, summary, offsetX = -shift / 2, shrinkControls, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
                 }
                 Box(Modifier.fillMaxSize().weight(1f)) {
-                    InfoPanelHalf(file, summary, offsetX = shift / 2, shrinkControls, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
+                    if (shrinkControls) {
+                        InfoPanelHalf(file, summary, offsetX = shift / 2, shrinkControls, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
+                    }
                 }
             }
         }

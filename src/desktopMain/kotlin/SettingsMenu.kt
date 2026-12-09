@@ -1,4 +1,5 @@
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -48,6 +50,7 @@ import sbs3dViewer.resources.image_settings_exclude_stereo_issues_toggle_label
 import sbs3dViewer.resources.image_settings_exit_fullscreen_label
 import sbs3dViewer.resources.image_settings_favorites_only_toggle_label
 import sbs3dViewer.resources.image_settings_halve_left_right_toggle_label
+import sbs3dViewer.resources.image_settings_image_filters_title
 import sbs3dViewer.resources.image_settings_info_panel_label
 import sbs3dViewer.resources.image_settings_keep_best_of_each_toggle_label
 import sbs3dViewer.resources.image_settings_next_label
@@ -55,6 +58,7 @@ import sbs3dViewer.resources.image_settings_previous_label
 import sbs3dViewer.resources.image_settings_settings_label
 import sbs3dViewer.resources.image_settings_share_label
 import sbs3dViewer.resources.image_settings_shrink_controls_toggle_label
+import sbs3dViewer.resources.image_settings_useful_shortcuts_title
 
 /**
  * Building blocks shared by ImageScreen's and VideoScreen's settings ("burger") menus - both put a
@@ -284,9 +288,9 @@ fun ViewerMenuRows(
     val prefix = if (videoAnalytics) "video_" else ""
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         photoFilters?.let { f ->
-            // Grouped together (and followed by a wider gap) since all three narrow down which
-            // photos Next/Previous land on - kept visually distinct from the rows below.
-            Column(modifier = Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Grouped in an "Image filters" tile (and followed by a wider gap) since all three
+            // narrow down which photos Next/Previous land on - kept visually distinct from the rows below.
+            SettingsMenuTile(stringResource(Res.string.image_settings_image_filters_title), shrinkControls, Modifier.padding(bottom = 8.dp)) {
                 SettingsMenuToggleRow(stringResource(Res.string.image_settings_keep_best_of_each_toggle_label), f.keepBestOfEachOnly, shrinkControls) { trackMenuItem("keep_best_of_each"); f.onKeepBestOfEachOnlyChosen(it) }
                 SettingsMenuToggleRow(stringResource(Res.string.image_settings_favorites_only_toggle_label), f.favoritesOnly, shrinkControls) { trackMenuItem("favorites_only"); f.onFavoritesOnlyChosen(it) }
                 SettingsMenuToggleRow(stringResource(Res.string.image_settings_exclude_stereo_issues_toggle_label), f.excludeStereoIssues, shrinkControls) { trackMenuItem("exclude_stereo_issues"); f.onExcludeStereoIssuesChosen(it) }
@@ -300,15 +304,6 @@ fun ViewerMenuRows(
         }
         onOpenSettings?.let { cb ->
             SettingsMenuItemRow(stringResource(Res.string.image_settings_settings_label), shrinkControls) { trackMenuItem("settings"); cb() }
-        }
-        onNextImage?.let { cb ->
-            SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), shrinkControls) { trackMenuItem("${prefix}next"); cb() }
-        }
-        onPreviousImage?.let { cb ->
-            SettingsMenuItemRow(stringResource(Res.string.image_settings_previous_label), shrinkControls) { trackMenuItem("${prefix}previous"); cb() }
-        }
-        onToggleInfoPanel?.let { cb ->
-            SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), shrinkControls) { trackMenuItem("info_panel"); cb() }
         }
         onOpenShare?.let { cb ->
             SettingsMenuItemRow(stringResource(Res.string.image_settings_share_label), shrinkControls) { trackMenuItem("share"); cb() }
@@ -327,8 +322,51 @@ fun ViewerMenuRows(
                 }
             }
         }
-        onExitFullscreen?.let { cb ->
-            SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), shrinkControls) { trackMenuItem("${prefix}exit_fullscreen"); cb() }
+        // Grouped in a "Useful shortcuts" tile: actions that also have a keyboard shortcut. Audio
+        // output (a setting, not a shortcut) stays above it.
+        if (onNextImage != null || onPreviousImage != null || onToggleInfoPanel != null || onExitFullscreen != null) {
+            SettingsMenuTile(stringResource(Res.string.image_settings_useful_shortcuts_title), shrinkControls, Modifier.padding(top = 8.dp)) {
+                onNextImage?.let { cb ->
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), shrinkControls) { trackMenuItem("${prefix}next"); cb() }
+                }
+                onPreviousImage?.let { cb ->
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_previous_label), shrinkControls) { trackMenuItem("${prefix}previous"); cb() }
+                }
+                onToggleInfoPanel?.let { cb ->
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), shrinkControls) { trackMenuItem("info_panel"); cb() }
+                }
+                onExitFullscreen?.let { cb ->
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), shrinkControls) { trackMenuItem("${prefix}exit_fullscreen"); cb() }
+                }
+            }
         }
+    }
+}
+
+/**
+ * A titled group of rows inside a [SettingsMenuPanel] (e.g. "Image filters", "Useful shortcuts"):
+ * a rounded, faintly outlined box with a bold title on top.
+ */
+@Composable
+private fun SettingsMenuTile(title: String, shrinkControls: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(1.dp, Color.White.copy(alpha = 0.3f), shape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            style = TextStyle(
+                color = Color.White,
+                fontSize = if (shrinkControls) SettingsMenuShrunkFontSize else 14.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        content()
     }
 }

@@ -519,13 +519,14 @@ private fun VideoSettingsMenuOverlay(
     var audioOutputExpanded by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
-        val shift = halfWidth * VideoSettingsMenuShiftPercent
+        // With 3D mode off (shrinkControls false), only the left half gets a copy, unshifted.
+        val shift = if (shrinkControls) halfWidth * VideoSettingsMenuShiftPercent else 0.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
                 VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, shrinkControls, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, shrinkControls, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                if (shrinkControls) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, shrinkControls, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
         }
     }
