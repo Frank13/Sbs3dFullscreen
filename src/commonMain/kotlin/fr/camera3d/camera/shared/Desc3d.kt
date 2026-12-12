@@ -4,6 +4,7 @@ package fr.camera3d.camera.shared
 // Must stay free of android.* / desktop-only imports. Sync via tools/sync-from-android.ps1.
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
@@ -51,8 +52,24 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
             if (json=="") return Desc3d()
             // else parse the json string
             try {
-                val desc : Desc3d = mapper.readValue(json, Desc3d::class.java)
-                return desc
+                // Tree parsing + manual mapping, NOT mapper.readValue(json, Desc3d::class.java): Jackson 3 data
+                // binding calls Class.isRecord() (Android 14+ only) and crashes on older Android versions
+                val node = mapper.readTree(json)
+                if (node == null || !node.isObject) return Desc3d()
+                val d = Desc3d()
+                return Desc3d(
+                    baseMm = node.intOr("baseMm", d.baseMm),
+                    triggerMode = node.stringOr("triggerMode", d.triggerMode),
+                    extMode = node.stringOr("extMode", d.extMode),
+                    deviceCount = node.intOr("deviceCount", d.deviceCount), // written as a string, e.g. "2"
+                    favorite = node.booleanOr("favorite", d.favorite),
+                    warning = node.booleanOr("warning", d.warning),
+                    warningComment = node.stringOr("warningComment", d.warningComment),
+                    hasLegend = node.booleanOr("hasLegend", d.hasLegend),
+                    isPhantogram = node.booleanOr("isPhantogram", d.isPhantogram),
+                    phantogramTiltDeg = node.intOr("phantogramTiltDeg", d.phantogramTiltDeg),
+                    captureTiming = node.stringOr("captureTiming", d.captureTiming),
+                )
             }
             catch (e: Exception) {
                 System.err.println("Desc3d: error in json parsing : '$json' : ${e.message}")
@@ -61,3 +78,14 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
         }
     }
 }
+
+/** value of property [name], null if absent or JSON null */
+private fun JsonNode.prop(name: String): JsonNode? = get(name)?.takeUnless { it.isNull || it.isMissingNode }
+
+private fun JsonNode.stringOr(name: String, default: String): String = prop(name)?.asString(default) ?: default
+
+private fun JsonNode.intOr(name: String, default: Int): Int =
+    prop(name)?.let { if (it.isNumber) it.intValue() else it.asString().trim().toIntOrNull() } ?: default
+
+private fun JsonNode.booleanOr(name: String, default: Boolean): Boolean =
+    prop(name)?.let { if (it.isBoolean) it.booleanValue() else it.asString().trim().toBooleanStrictOrNull() } ?: default

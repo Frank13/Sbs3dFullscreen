@@ -31,12 +31,12 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.feature_playlists.domain.Playlist
+import fr.camera3d.camera.common.ui_components.drawText3D
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -151,15 +151,9 @@ fun ComposableCreditsRollView(credits: String, style: TextStyleConfig, speedPerc
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             clipRect(boxLeft, boxTop, boxLeft + boxWidth, boxTop + boxHeight) {
                 val textTopLeft = Offset(boxLeft, boxTop + boxHeight - elapsedMs.value * pxPerMs)
-                if (anaglyphShiftPercent == null) {
-                    drawText(layout, topLeft = textTopLeft)
-                } else {
-                    val shift = size.width / 2f * anaglyphShiftPercent
-                    drawText(layout, color = Color(red = textColor.red, green = 0f, blue = 0f, alpha = textColor.alpha),
-                        topLeft = textTopLeft + Offset(-shift / 2f, 0f))
-                    drawText(layout, color = Color(red = 0f, green = textColor.green, blue = textColor.blue, alpha = textColor.alpha),
-                        topLeft = textTopLeft + Offset(shift / 2f, 0f), blendMode = BlendMode.Lighten)
-                }
+                val shadowDepthPx = textStyle.fontSize.toPx() * style.effectiveShadowDepthPercent / 100f
+                drawText3D(layout, textTopLeft, shadowDepthPx, front = textColor, side = style.shadowColor(),
+                    anaglyphShiftPx = anaglyphShiftPercent?.let { size.width / 2f * it })
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Transparent, CREDITS_FADE_FRACTION to Color.Black,

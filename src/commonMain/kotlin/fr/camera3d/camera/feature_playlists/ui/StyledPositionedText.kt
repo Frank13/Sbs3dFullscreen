@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import fr.camera3d.camera.common.ui_components.Text3D
 import fr.camera3d.camera.feature_playlists.domain.TextFontFamily
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 
@@ -64,6 +66,26 @@ fun TextStyleConfig.toComposeTextStyle(fontSize: TextUnit): TextStyle {
         color = parseHexColor(colorHex, Color.White),
         textAlign = TextAlign.Center,
     )
+}
+
+/** Depth of the text shadow in % of the font size, 0 if the shadow is off */
+val TextStyleConfig.effectiveShadowDepthPercent: Float get() = if (shadow) shadowDepthPercent.coerceAtLeast(0f) else 0f
+
+fun TextStyleConfig.shadowColor(): Color = parseHexColor(shadowColorHex, Color.DarkGray)
+
+/**
+ * Draws [text] with [textStyle] (from [toComposeTextStyle]), extruded by [style]'s shadow if it has one (see Text3D).
+ * Meant as the content of [ComposableStyledPositionedText].
+ */
+@Composable
+fun ComposableStyledText(text: String, style: TextStyleConfig, textStyle: TextStyle, modifier: Modifier = Modifier) {
+    val depthPercent = style.effectiveShadowDepthPercent
+    if (depthPercent > 0f) {
+        val depth = with(LocalDensity.current) { textStyle.fontSize.toDp() } * (depthPercent / 100f)
+        Text3D(text, textStyle, modifier, depth, front = textStyle.color, side = style.shadowColor())
+    } else {
+        Text(text = text, style = textStyle, modifier = modifier)
+    }
 }
 
 /**

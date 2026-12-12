@@ -56,8 +56,8 @@ fun detectFeaturesFromColorMats(leftMat: Mat, rightMat: Mat, useNewOpenCv5: Bool
  * @param des1: Descriptors for image 1
  * @param kp2: Keypoints for image 2
  * @param des2: Descriptors for image 2
- * @param useNewOpenCv5: when true, matches SIFT's float descriptors (L2 norm) and fits with
- * OpenCV 5's USAC_MAGSAC estimator instead of plain RANSAC (more accurate, more outlier-robust)
+ * @param useNewOpenCv5: when true, matches SIFT's float descriptors (FLANN, L2 norm) instead of ORB's (Hamming).
+ * The affine fit always uses RANSAC (estimateAffinePartial2D does not support USAC methods)
  * @return M: 3x3 transformation matrix
  */
 fun estimateMatrix(kp1: MatOfKeyPoint, des1: Mat, kp2: MatOfKeyPoint, des2: Mat, useNewOpenCv5: Boolean = false): Mat? {
@@ -93,8 +93,10 @@ fun estimateMatrix(kp1: MatOfKeyPoint, des1: Mat, kp2: MatOfKeyPoint, des2: Mat,
     pts2.fromList(pts2List)
 
     // 4. Estimate affine transform (4 degrees of freedom: translation, rotation, scale)
+    // estimateAffinePartial2D only supports RANSAC/LMEDS: USAC_* methods throw "Unknown or unsupported
+    // robust estimation method", so RANSAC is used even when useNewOpenCv5 (SIFT + FLANN) is on.
     val inliers = Mat()
-    val m = Geometry.estimateAffinePartial2D(pts2, pts1, inliers, if (useNewOpenCv5) Geometry.USAC_MAGSAC else Geometry.RANSAC)
+    val m = Geometry.estimateAffinePartial2D(pts2, pts1, inliers, Geometry.RANSAC)
 
     // Clean up
     pts1.release()

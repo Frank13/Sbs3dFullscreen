@@ -74,6 +74,7 @@ private val favoritesOnlyPref = BooleanPref("favoritesOnly", false)
 private val excludeStereoIssuesPref = BooleanPref("excludeStereoIssues", false)
 private val shrinkControlsPref = BooleanPref("shrinkControls", false)
 private val useNewOpenCv5Pref = BooleanPref("useNewOpenCv5", false)
+private val demoModePref = BooleanPref("demoMode", false)
 private val audioOutputDeviceIdPref = StringPref("audioOutputDeviceId", "")
 
 /** Pause between the end of a comment reading and the next slide, when the reading extended the slide (same as CameraSync3D). */
@@ -161,6 +162,15 @@ class AppViewModel(
     // viewing session. Defaults to off since it's a new opt-in control, unlike
     // halveLeftRightImages which defaults on to match the common Half-SBS setup.
     var shrinkControls by mutableStateOf(shrinkControlsPref.load())
+        private set
+    // Welcome settings' "Demo mode" (persisted, off by default): offers the "Duplicate on 3D
+    // screen" switch on the Welcome screen when the viewer's 3D display is another screen.
+    var demoMode by mutableStateOf(demoModePref.load())
+        private set
+    // That switch: while on, the idle window on the 3D display (see Main.kt / DemoMirror.kt)
+    // mirrors the 2D app window, flat, once per eye-half. Session-only, never persisted, so a
+    // demo setup doesn't keep mirroring the next time the app starts.
+    var duplicateOn3DScreen by mutableStateOf(false)
         private set
     // Set from ImageScreen's settings dialog (opened via the settings menu's "Settings" row): how
     // far one continuous arrow-key hold nudges the pending manual-align offset per second, as a
@@ -315,6 +325,17 @@ class AppViewModel(
     fun onShrinkControlsChosen(value: Boolean) {
         shrinkControls = value
         shrinkControlsPref.save(value)
+    }
+
+    fun onDemoModeChosen(value: Boolean) {
+        demoMode = value
+        demoModePref.save(value)
+        if (!value) duplicateOn3DScreen = false
+    }
+
+    fun onDuplicateOn3DScreenChosen(value: Boolean) {
+        duplicateOn3DScreen = value
+        Analytics.logEvent("duplicate_on_3d_screen", mapOf("enabled" to value))
     }
 
     fun onManualAlignStepPercentChosen(value: Float) {

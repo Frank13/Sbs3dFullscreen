@@ -2,7 +2,7 @@ package fr.camera3d.camera.feature_playlists.ui
 
 // SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
 // Reusable style editor for a playlist's title/subtitle/credits text or a playlist item's comment (font, size, bold/italic/underline,
-// color, background opacity, top/left/right(/bottom for credits) % bounding box), with a live preview reusing
+// color, background opacity, shadow, top/left/right(/bottom for credits) % bounding box), with a live preview reusing
 // the same ComposableStyledPositionedText/ComposableCreditsRollView used at real playback. Same portable-strings convention as
 // PlaylistFieldsComposables.kt/PlaylistScreenStrings.kt: every label is a String supplied by the
 // caller instead of stringResource(R.string.x). Sync via tools/sync-from-android.ps1.
@@ -28,9 +28,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.TextFormat
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -54,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.common.ui_components.PortableOkCancelDialog
 import fr.camera3d.camera.feature_playlists.domain.TextFontFamily
@@ -83,6 +86,9 @@ data class TextStyleEditorStrings(
     val textColor: String,
     val backgroundOpacity: String,
     val backgroundColor: String,
+    val shadow: String,
+    val shadowDepthPercent: String,
+    val shadowColor: String,
     val positionSection: String,
     val topPercent: String,
     val leftPercent: String,
@@ -208,8 +214,9 @@ private fun ComposableEditTextStyleDialog(
         dialogCancelLabel = strings.cancel,
         onDismissRequestCb = onDismiss,
         okCallback = { onSave(editedStyle, editedZPercent) },
-        content = {
-            ComposableEditTextStyleDialogContent(
+        // In portrait the preview stays visible while scrolling through the fields below it.
+        portraitPinnedHeader = {
+            ComposableEditTextStylePreviewPane(
                 titleText = titleText,
                 previewTitleStyle = previewTitleStyle,
                 subtitleText = subtitleText,
@@ -218,11 +225,18 @@ private fun ComposableEditTextStyleDialog(
                 creditsSpeedPercent = creditsSpeedPercent,
                 commentText = if (editingTarget == TextStyleTarget.COMMENT) commentText else null,
                 editedStyle = editedStyle,
-                editedZPercent = editedZPercent,
-                zDocumentation = zDocumentation,
                 strings = strings,
                 previewOverlay = previewOverlay,
                 previewBackground = previewBackground,
+            )
+        },
+        content = {
+            ComposableEditTextStyleFieldsPane(
+                withBottom = editingTarget == TextStyleTarget.CREDITS,
+                editedStyle = editedStyle,
+                editedZPercent = editedZPercent,
+                zDocumentation = zDocumentation,
+                strings = strings,
                 onEditedStyleChange = { editedStyle = it },
                 onEditedZPercentChange = { editedZPercent = it },
             )
@@ -230,9 +244,14 @@ private fun ComposableEditTextStyleDialog(
     )
 }
 
-/** Visual body of [ComposableEditTextStyleDialog]'s dialog, extracted so it can be previewed without a real Dialog window. */
+/**
+ * Preview pane and fields pane of [ComposableEditTextStyleDialog]'s dialog stacked in a plain Column, so they can be
+ * previewed without a real Dialog window (internal for the Android-only preview in ComposableTextStyleEditorPreview.kt:
+ * no tooling import in this shared file). Not the dialog's real layout: the dialog places the two panes through
+ * [PortableOkCancelDialog], which pins the preview pane above the scrolling fields in portrait (keyboard closed).
+ */
 @Composable
-private fun ComposableEditTextStyleDialogContent(
+internal fun ComposableEditTextStyleDialogContent(
     titleText: String,
     previewTitleStyle: TextStyleConfig,
     subtitleText: String,
@@ -248,6 +267,32 @@ private fun ComposableEditTextStyleDialogContent(
     previewBackground: @Composable BoxScope.() -> Unit,
     onEditedStyleChange: (TextStyleConfig) -> Unit,
     onEditedZPercentChange: (Float) -> Unit,
+) {
+    Column {
+        ComposableEditTextStylePreviewPane(
+            titleText, previewTitleStyle, subtitleText, previewSubtitleStyle, creditsText, creditsSpeedPercent, commentText,
+            editedStyle, strings, previewOverlay, previewBackground,
+        )
+        ComposableEditTextStyleFieldsPane(
+            withBottom = creditsText != null, editedStyle, editedZPercent, zDocumentation, strings, onEditedStyleChange, onEditedZPercentChange,
+        )
+    }
+}
+
+/** Preview of the edited text on a black 16:9 frame (pinned above the scrolling fields in portrait). */
+@Composable
+private fun ComposableEditTextStylePreviewPane(
+    titleText: String,
+    previewTitleStyle: TextStyleConfig,
+    subtitleText: String,
+    previewSubtitleStyle: TextStyleConfig,
+    creditsText: String?, // not null when editing the credits style
+    creditsSpeedPercent: Float,
+    commentText: String?, // not null when editing a comment style
+    editedStyle: TextStyleConfig,
+    strings: TextStyleEditorStrings,
+    previewOverlay: @Composable BoxScope.() -> Unit,
+    previewBackground: @Composable BoxScope.() -> Unit,
 ) {
     Column(
         Modifier
@@ -267,27 +312,46 @@ private fun ComposableEditTextStyleDialogContent(
                 ComposableCreditsRollPreview(creditsText, editedStyle, creditsSpeedPercent)
             } else if (commentText != null) {
                 ComposableStyledPositionedText(editedStyle) { textStyle, modifier ->
-                    Text(text = commentText, style = textStyle, modifier = modifier)
+                    ComposableStyledText(commentText, editedStyle, textStyle, modifier)
                 }
             } else {
                 ComposableStyledPositionedText(previewTitleStyle) { textStyle, modifier ->
-                    Text(text = titleText, style = textStyle, modifier = modifier)
+                    ComposableStyledText(titleText, previewTitleStyle, textStyle, modifier)
                 }
                 if (subtitleText.isNotEmpty()) {
                     ComposableStyledPositionedText(previewSubtitleStyle) { textStyle, modifier ->
-                        Text(text = subtitleText, style = textStyle, modifier = modifier)
+                        ComposableStyledText(subtitleText, previewSubtitleStyle, textStyle, modifier)
                     }
                 }
                 previewOverlay()
             }
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** Depth and style fields of the text style editor. */
+@Composable
+private fun ComposableEditTextStyleFieldsPane(
+    withBottom: Boolean,
+    editedStyle: TextStyleConfig,
+    editedZPercent: Float,
+    zDocumentation: String,
+    strings: TextStyleEditorStrings,
+    onEditedStyleChange: (TextStyleConfig) -> Unit,
+    onEditedZPercentChange: (Float) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .widthIn(max = 480.dp),
+    ) {
         SectionCard(strings.depthSection) {
             LabeledSlider(strings.depthPercent, editedZPercent, -3f..3f, unit = "%", decimals = 1, onValueChange = onEditedZPercentChange)
             Text(zDocumentation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(12.dp))
-        ComposableTextStyleFields(editedStyle, strings, withBottom = creditsText != null, onEditedStyleChange)
+        ComposableTextStyleFields(editedStyle, strings, withBottom, onEditedStyleChange)
     }
 }
 
@@ -371,6 +435,23 @@ private fun ComposableTextStyleFields(style: TextStyleConfig, strings: TextStyle
                 onChange(style.copy(backgroundOpacityPercent = it))
             }
             ComposableColorPicker(strings.backgroundColor, style.backgroundColorHex) { onChange(style.copy(backgroundColorHex = it)) }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .toggleable(value = style.shadow, role = Role.Checkbox, onValueChange = { onChange(style.copy(shadow = it)) }),
+            ) {
+                Checkbox(checked = style.shadow, onCheckedChange = null)
+                Text(strings.shadow, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
+            }
+            if (style.shadow) {
+                LabeledSlider(strings.shadowDepthPercent, style.shadowDepthPercent, 1f..30f, unit = "%") {
+                    onChange(style.copy(shadowDepthPercent = it))
+                }
+                ComposableColorPicker(strings.shadowColor, style.shadowColorHex) { onChange(style.copy(shadowColorHex = it)) }
+            }
         }
 
         SectionCard(strings.positionSection) {
@@ -399,42 +480,45 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 private fun ComposableColorPicker(label: String, colorHex: String, onChange: (String) -> Unit) {
     Column(Modifier.padding(top = 8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        FlowRow(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PRESET_COLORS.forEach { hex ->
-                val selected = colorHex.equals(hex, ignoreCase = true)
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(parseHexColor(hex, Color.White))
-                        .border(
-                            width = if (selected) 3.dp else 1.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Gray,
-                            shape = CircleShape,
-                        )
-                        .clickable { onChange(hex) },
-                )
+        // all presets on one line: their diameter shrinks to fit the available width (up to 28dp)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val spacing = 6.dp
+            val diameter = ((maxWidth - spacing * (PRESET_COLORS.size - 1)) / PRESET_COLORS.size).coerceIn(0.dp, 28.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                PRESET_COLORS.forEach { hex ->
+                    val selected = colorHex.equals(hex, ignoreCase = true)
+                    Box(
+                        Modifier
+                            .size(diameter)
+                            .clip(CircleShape)
+                            .background(parseHexColor(hex, Color.White))
+                            .border(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Gray,
+                                shape = CircleShape,
+                            )
+                            .clickable { onChange(hex) },
+                    )
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .padding(end = 4.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(parseHexColor(colorHex, Color.Transparent))
-                        .border(width = 1.dp, color = Color.Gray, shape = CircleShape),
-                )
-                TextField(
-                    value = colorHex,
-                    onValueChange = onChange,
-                    modifier = Modifier.width(110.dp),
-                    singleLine = true,
-                    placeholder = { Text("#RRGGBB") },
-                )
-            }
+        }
+        // current color with its hex field, below the presets (side by side they wrap badly on narrow screens)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Box(
+                Modifier
+                    .padding(end = 4.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(parseHexColor(colorHex, Color.Transparent))
+                    .border(width = 1.dp, color = Color.Gray, shape = CircleShape),
+            )
+            TextField(
+                value = colorHex,
+                onValueChange = onChange,
+                modifier = Modifier.width(110.dp),
+                singleLine = true,
+                placeholder = { Text("#RRGGBB") },
+            )
         }
     }
 }

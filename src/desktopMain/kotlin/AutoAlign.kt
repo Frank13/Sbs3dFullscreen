@@ -52,7 +52,7 @@ data class SavedFile(val file: File, val exifError: String? = null)
  * catch drift, tools/sync-from-android.ps1 hashes the live Android files and compares them
  * against the SOURCE_HASH values below; it warns if they no longer match, meaning the Android
  * side changed and this file needs to be hand-updated (and the hash refreshed) to match.
- * SOURCE_HASH autoalign2d.kt: 43244260E5A367907825FB8FE188A5905640D8E1202BE50655566AC10A113E08
+ * SOURCE_HASH autoalign2d.kt: E1148DB47C4DF7543124B4C4992F68954EFA07997A989DA34754BBBBDB8BDD7D
  * SOURCE_HASH autoalignByHomography.kt: 3624CF18C8685A934470E4BDCBF62829EC543130DD565051F18747BD1C9FA3A9
  *   (Android 7507da2 "phantogram v2" only extracted findRightToLeftHomography/homographyParamsOf out of
  *   autoAlignHomography - same matching, RANSAC and crop math - so the port below didn't need to change.)
@@ -193,9 +193,10 @@ object AutoAlign {
     /**
      * Splits [file]'s side-by-side stereo photo into left/right, auto-aligns them per [kind], and
      * returns the recombined side-by-side preview - or null if not enough features were found.
-     * [useNewOpenCv5] switches from ORB+RANSAC to OpenCV 5's SIFT+USAC_MAGSAC, mirroring
-     * CameraSync3D's same-named toggle (more distinctive on low-texture/repetitive scenes, at the
-     * cost of extra CPU time).
+     * [useNewOpenCv5] switches from ORB to OpenCV 5's SIFT features, mirroring CameraSync3D's
+     * same-named toggle (more distinctive on low-texture/repetitive scenes, at the cost of extra
+     * CPU time). The affine fit (AutoAlignCore's estimateMatrix) stays RANSAC either way, since
+     * estimateAffinePartial2D doesn't support USAC; the homography fit below uses USAC_MAGSAC.
      */
     fun autoAlign(file: File, kind: AlignKind, useNewOpenCv5: Boolean = false): AutoAlignResult? {
         val outcome = computeAligned(file, kind, useNewOpenCv5) ?: return null

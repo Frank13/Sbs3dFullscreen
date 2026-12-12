@@ -101,6 +101,9 @@
     <string name="text_style_position_section">Text block position</string>
     <string name="text_style_preview">Preview</string>
     <string name="text_style_right_percent">Right (%)</string>
+    <string name="text_style_shadow">Shadow</string>
+    <string name="text_style_shadow_color">Shadow color</string>
+    <string name="text_style_shadow_depth" formatted="false">Shadow depth (% of font size)</string>
     <string name="text_style_subtitle_style">Subtitle style</string>
     <string name="text_style_text_color">Text color</string>
     <string name="text_style_title_style">Title style</string>

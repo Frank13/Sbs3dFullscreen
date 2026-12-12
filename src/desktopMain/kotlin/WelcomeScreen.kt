@@ -34,6 +34,7 @@ import sbs3dViewer.resources.image_settings_settings_label
 import sbs3dViewer.resources.image_settings_shrink_controls_toggle_label
 import sbs3dViewer.resources.welcome_settings_audio_unavailable
 import sbs3dViewer.resources.welcome_settings_language_label
+import sbs3dViewer.resources.welcome_settings_demo_mode_label
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,6 +94,8 @@ fun WelcomeScreen(
     onHalveLeftRightImagesChosen: (Boolean) -> Unit,
     shrinkControls: Boolean,
     onShrinkControlsChosen: (Boolean) -> Unit,
+    demoMode: Boolean = false,
+    onDemoModeChosen: (Boolean) -> Unit = {},
     screens: List<ConnectedScreen> = emptyList(),
     screenMode: ScreenMode? = null,
     currentScreenGdiDeviceName: String? = null,
@@ -203,6 +206,8 @@ fun WelcomeScreen(
                 onHalveLeftRightImagesChosen = onHalveLeftRightImagesChosen,
                 shrinkControls = shrinkControls,
                 onShrinkControlsChosen = onShrinkControlsChosen,
+                demoMode = demoMode,
+                onDemoModeChosen = onDemoModeChosen,
                 screens = screens,
                 screenMode = screenMode,
                 currentScreenGdiDeviceName = currentScreenGdiDeviceName,
@@ -291,6 +296,8 @@ private fun WelcomeSettingsDialog(
     onHalveLeftRightImagesChosen: (Boolean) -> Unit,
     shrinkControls: Boolean,
     onShrinkControlsChosen: (Boolean) -> Unit,
+    demoMode: Boolean,
+    onDemoModeChosen: (Boolean) -> Unit,
     screens: List<ConnectedScreen>,
     screenMode: ScreenMode?,
     currentScreenGdiDeviceName: String?,
@@ -338,6 +345,12 @@ private fun WelcomeSettingsDialog(
                         Text(stringResource(Res.string.image_settings_shrink_controls_toggle_label), modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(8.dp))
                         Switch(checked = shrinkControls, onCheckedChange = { trackMenuItem("welcome_shrink_controls"); onShrinkControlsChosen(it) })
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(Res.string.welcome_settings_demo_mode_label), modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Switch(checked = demoMode, onCheckedChange = { trackMenuItem("welcome_demo_mode"); onDemoModeChosen(it) })
                     }
                     Spacer(Modifier.height(16.dp))
                     SettingsSection(icon = Icons.AutoMirrored.Filled.VolumeUp, title = stringResource(Res.string.image_settings_audio_output_label)) {

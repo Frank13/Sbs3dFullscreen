@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -44,15 +46,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -143,6 +148,9 @@ fun SwitchParameterComposable(
  * Ok/Cancel dialog with arbitrary content.
  * @param dialogOkLabel : label of the OK button (e.g. "Save")
  * @param dialogCancelLabel : label of the Cancel button
+ * @param portraitPinnedHeader : optional content shown above [content]: pinned (not scrolling with [content]) when the
+ * space available to the dialog is taller than wide and the keyboard is closed, scrolling with [content] otherwise (it
+ * would leave too little room, e.g. for the focused text field above the keyboard)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,6 +161,7 @@ fun PortableOkCancelDialog(
     dialogCancelLabel: String,
     okCallback: () -> Unit,
     cancelCallback: () -> Unit = { onDismissRequestCb() },
+    portraitPinnedHeader: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     // DialogProperties() is left at its defaults here (no decorFitsSystemWindows override):
@@ -160,6 +169,11 @@ fun PortableOkCancelDialog(
     // DialogProperties, which has no such parameter. imePadding() below still shrinks the Box
     // for the keyboard on Android - redundant work if the platform already auto-resized the
     // window for the IME, but harmless (WindowInsets.ime reports 0 in that case).
+    // The header moves between the pinned slot and the scrolling one (keyboard shown/hidden, rotation...):
+    // movableContentOf keeps its state (e.g. a running animation, a loaded image) across the move instead of
+    // recreating it. One instance for the dialog's lifetime, always calling the latest header lambda.
+    val currentHeader by rememberUpdatedState(portraitPinnedHeader)
+    val movableHeader = remember { movableContentOf { currentHeader?.invoke() } }
     BasicAlertDialog(
         onDismissRequest = onDismissRequestCb,
         properties = DialogProperties(),
@@ -171,6 +185,10 @@ fun PortableOkCancelDialog(
         // as a whole (half the added height lands above, half below, still under the keyboard).
         Box(modifier = Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
             BoxWithConstraints {
+                // Unpinned while the keyboard is open: a pinned header could leave the scrolling
+                // section too short to show the focused text field.
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                val pinHeader = portraitPinnedHeader != null && maxHeight > maxWidth && !imeVisible
                 Surface(
                     modifier = Modifier.wrapContentWidth().heightIn(max = maxHeight),
                     shape = MaterialTheme.shapes.large,
@@ -184,18 +202,28 @@ fun PortableOkCancelDialog(
                         if (dialogTitle.isNotEmpty()) {
                             Text(text = dialogTitle, style = MaterialTheme.typography.titleSmall)
                         }
+                        val mouseScrollbar = LocalMouseScrollbar.current
+                        // The scrollbar mostly sits in the dialog padding (see its offset below), so only
+                        // reserve the part of it that's wider than that.
+                        val scrollbarEndPadding = ((mouseScrollbar?.thickness ?: 0.dp) - dialogPadding).coerceAtLeast(0.dp)
+                        if (pinHeader) {
+                            // Same end padding as the scrolling section, so the header stays aligned with it.
+                            Box(modifier = Modifier.padding(end = scrollbarEndPadding)) {
+                                movableHeader()
+                            }
+                        }
                         // Only this middle section scrolls, so the title above and the buttons
                         // below stay pinned and are never hidden behind the keyboard.
                         val scrollState = rememberScrollState()
-                        val mouseScrollbar = LocalMouseScrollbar.current
                         Box(modifier = Modifier.weight(1f, fill = false)) {
                             Column(
                                 modifier = Modifier
                                     .verticalScroll(scrollState)
-                                    // The scrollbar mostly sits in the dialog padding (see its offset
-                                    // below), so only reserve the part of it that's wider than that.
-                                    .padding(end = ((mouseScrollbar?.thickness ?: 0.dp) - dialogPadding).coerceAtLeast(0.dp)),
+                                    .padding(end = scrollbarEndPadding),
                             ) {
+                                if (!pinHeader) {
+                                    movableHeader()
+                                }
                                 content()
                             }
                             // Offset by the dialog padding so it hugs the dialog's edge rather than the content's.

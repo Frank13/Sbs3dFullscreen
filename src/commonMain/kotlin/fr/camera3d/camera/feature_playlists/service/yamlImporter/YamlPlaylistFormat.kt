@@ -8,9 +8,8 @@ import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.Playlist
 import fr.camera3d.camera.feature_playlists.domain.TextFontFamily
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
-import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.JsonNode
 import tools.jackson.dataformat.yaml.YAMLMapper
-import tools.jackson.module.kotlin.kotlinModule
 
 /**
  * DEFINITION OF THE YAML FORMAT TO STORE PLAYLISTS
@@ -69,7 +68,10 @@ data class YamlTextStyleV1(val fontFamily : String? = null,
                            val topPercent : Float? = null,
                            val leftPercent : Float? = null,
                            val rightPercent : Float? = null,
-                           val bottomPercent : Float? = null)
+                           val bottomPercent : Float? = null,
+                           val shadow : Boolean? = null,
+                           val shadowDepthPercent : Float? = null,
+                           val shadowColorHex : String? = null)
 
 fun YamlTextStyleV1?.toTextStyleConfig(default: TextStyleConfig) : TextStyleConfig {
     if (this == null) return default
@@ -87,6 +89,9 @@ fun YamlTextStyleV1?.toTextStyleConfig(default: TextStyleConfig) : TextStyleConf
         leftPercent = leftPercent ?: default.leftPercent,
         rightPercent = rightPercent ?: default.rightPercent,
         bottomPercent = bottomPercent ?: default.bottomPercent,
+        shadow = shadow ?: default.shadow,
+        shadowDepthPercent = shadowDepthPercent ?: default.shadowDepthPercent,
+        shadowColorHex = shadowColorHex ?: default.shadowColorHex,
     )
 }
 
@@ -107,7 +112,10 @@ fun TextStyleConfig.toYamlBlock(blockName: String, default: TextStyleConfig, ind
             (if (topPercent != default.topPercent) {"$indent  topPercent : $topPercent\n"} else {""}) +
             (if (leftPercent != default.leftPercent) {"$indent  leftPercent : $leftPercent\n"} else {""}) +
             (if (rightPercent != default.rightPercent) {"$indent  rightPercent : $rightPercent\n"} else {""}) +
-            (if (bottomPercent != default.bottomPercent) {"$indent  bottomPercent : $bottomPercent\n"} else {""})
+            (if (bottomPercent != default.bottomPercent) {"$indent  bottomPercent : $bottomPercent\n"} else {""}) +
+            (if (shadow != default.shadow) {"$indent  shadow : $shadow\n"} else {""}) +
+            (if (shadowDepthPercent != default.shadowDepthPercent) {"$indent  shadowDepthPercent : $shadowDepthPercent\n"} else {""}) +
+            (if (shadowColorHex != default.shadowColorHex) {"$indent  shadowColorHex : \"$shadowColorHex\"\n"} else {""})
     return if (fields.isEmpty()) {""} else {"$indent$blockName :\n$fields"}
 }
 
@@ -140,11 +148,11 @@ fun getYamlPlaylistFromYaml(yamlDocument : String): YamlPlaylistV1{
     // Unknown properties are ignored, not fatal: an index written by a newer app version (CameraSync3D or
     // SBS 3D Viewer) that added a field must still load here - otherwise the parse failure made
     // Playlist.loadPlaylist fall back to a bare disk scan, and the next save wiped the whole index.
-    val mapper = YAMLMapper.builder()
-        .addModule(kotlinModule()) // Enable YAML parsing with Kotlin support
-        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-        .build()
-    val playlist = mapper.readValue(yamlDocument, YamlPlaylistV1::class.java)
+    // The YAML is read as a tree and mapped by hand, NOT with mapper.readValue(yaml, YamlPlaylistV1::class.java):
+    // Jackson 3 data binding calls Class.isRecord() (Android 14+ only) and crashes on older Android versions.
+    val root = YAMLMapper.builder().build().readTree(yamlDocument)
+    if (root == null || !root.isObject) throw Exception("playlist index is not a YAML mapping")
+    val playlist = root.toYamlPlaylistV1()
     if (playlist.formatVersion != 1.0f){
         throw Exception("expected version 1.0")
     }
@@ -152,6 +160,93 @@ fun getYamlPlaylistFromYaml(yamlDocument : String): YamlPlaylistV1{
         return playlist
     }
 }
+
+private fun JsonNode.toYamlPlaylistV1(): YamlPlaylistV1 {
+    val d = YamlPlaylistV1(formatVersion = 1.0f, name = "") // only used for the default values
+    return YamlPlaylistV1(
+        formatVersion = floatOrNull("formatVersion") ?: throw Exception("missing formatVersion"),
+        name = stringOrNull("name") ?: throw Exception("missing name"),
+        defaultDuration = longOrNull("defaultDuration") ?: d.defaultDuration,
+        defaultTransition = stringOrNull("defaultTransition") ?: d.defaultTransition,
+        soundFilename = stringOrNull("soundFilename") ?: d.soundFilename,
+        subtitle = stringOrNull("subtitle") ?: d.subtitle,
+        titleZ = floatOrNull("titleZ") ?: d.titleZ,
+        subtitleZ = floatOrNull("subtitleZ") ?: d.subtitleZ,
+        titleStyle = prop("titleStyle")?.toYamlTextStyleV1(),
+        subtitleStyle = prop("subtitleStyle")?.toYamlTextStyleV1(),
+        isAutomated = booleanOrNull("isAutomated") ?: d.isAutomated,
+        scrollSpeedLimitPercent = floatOrNull("scrollSpeedLimitPercent") ?: d.scrollSpeedLimitPercent,
+        soundtrack = prop("soundtrack")?.takeIf { it.isArray }?.values()?.mapNotNull { it.scalarString() } ?: d.soundtrack,
+        credits = stringOrNull("credits") ?: d.credits,
+        creditsZ = floatOrNull("creditsZ") ?: d.creditsZ,
+        creditsStyle = prop("creditsStyle")?.toYamlTextStyleV1(),
+        creditsPlacement = stringOrNull("creditsPlacement") ?: d.creditsPlacement,
+        isCommentTts = booleanOrNull("isCommentTts") ?: d.isCommentTts,
+        ttsLanguage = stringOrNull("ttsLanguage") ?: d.ttsLanguage,
+        photos = prop("photos")?.takeIf { it.isArray }?.values()?.map { it.toYamlPlaylistItemV1() } ?: d.photos,
+    )
+}
+
+private fun JsonNode.toYamlPlaylistItemV1(): YamlPlaylistItemV1 {
+    val d = YamlPlaylistItemV1(filename = "") // only used for the default values
+    return YamlPlaylistItemV1(
+        filename = stringOrNull("filename") ?: throw Exception("missing photo filename"),
+        comment = stringOrNull("comment") ?: d.comment,
+        commentAnchor = stringOrNull("commentAnchor") ?: d.commentAnchor,
+        commentColor = stringOrNull("commentColor") ?: d.commentColor,
+        commentZ = floatOrNull("commentZ") ?: d.commentZ,
+        transition = stringOrNull("transition") ?: d.transition,
+        duration = intOrNull("duration") ?: d.duration,
+        isHalfWidth = booleanOrNull("isHalfWidth") ?: d.isHalfWidth,
+        isVideo = booleanOrNull("isVideo") ?: d.isVideo,
+        isMuted = booleanOrNull("isMuted") ?: d.isMuted,
+        fullscreenScroll = stringOrNull("fullscreenScroll") ?: d.fullscreenScroll,
+        commentStyle = prop("commentStyle")?.toYamlTextStyleV1(),
+    )
+}
+
+/** "commentStyle : {}" gives a style with only defaults (not null), see PlaylistToYAML */
+private fun JsonNode.toYamlTextStyleV1(): YamlTextStyleV1? {
+    if (!isObject) return null
+    return YamlTextStyleV1(
+        fontFamily = stringOrNull("fontFamily"),
+        fontSizePercent = floatOrNull("fontSizePercent"),
+        fontSizeSp = floatOrNull("fontSizeSp"),
+        bold = booleanOrNull("bold"),
+        italic = booleanOrNull("italic"),
+        underline = booleanOrNull("underline"),
+        colorHex = stringOrNull("colorHex"),
+        backgroundColorHex = stringOrNull("backgroundColorHex"),
+        backgroundOpacityPercent = floatOrNull("backgroundOpacityPercent"),
+        topPercent = floatOrNull("topPercent"),
+        leftPercent = floatOrNull("leftPercent"),
+        rightPercent = floatOrNull("rightPercent"),
+        bottomPercent = floatOrNull("bottomPercent"),
+        shadow = booleanOrNull("shadow"),
+        shadowDepthPercent = floatOrNull("shadowDepthPercent"),
+        shadowColorHex = stringOrNull("shadowColorHex"),
+    )
+}
+
+/** value of property [name], null if absent or YAML null (e.g. "comment :" with no value) */
+private fun JsonNode.prop(name: String): JsonNode? = get(name)?.takeUnless { it.isNull || it.isMissingNode }
+
+/** text of a scalar node (a number or boolean gives its YAML text), null for a mapping or a list */
+private fun JsonNode.scalarString(): String? = if (isValueNode && !isNull) asString() else null
+
+private fun JsonNode.stringOrNull(name: String): String? = prop(name)?.scalarString()
+
+private fun JsonNode.floatOrNull(name: String): Float? =
+    prop(name)?.let { if (it.isNumber) it.floatValue() else it.scalarString()?.trim()?.toFloatOrNull() }
+
+private fun JsonNode.intOrNull(name: String): Int? =
+    prop(name)?.let { if (it.isNumber) it.intValue() else it.scalarString()?.trim()?.toIntOrNull() }
+
+private fun JsonNode.longOrNull(name: String): Long? =
+    prop(name)?.let { if (it.isNumber) it.longValue() else it.scalarString()?.trim()?.toLongOrNull() }
+
+private fun JsonNode.booleanOrNull(name: String): Boolean? =
+    prop(name)?.let { if (it.isBoolean) it.booleanValue() else it.scalarString()?.trim()?.toBooleanStrictOrNull() }
 
 /**
  * Returns a YAML string representing the Playlist. Every user-provided string goes through

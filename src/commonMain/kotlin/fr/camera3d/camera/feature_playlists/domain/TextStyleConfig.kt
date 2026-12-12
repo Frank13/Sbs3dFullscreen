@@ -24,6 +24,9 @@ data class TextStyleConfig(
     val leftPercent: Float = 10f,
     val rightPercent: Float = 10f,
     val bottomPercent: Float = 0f, // credits only
+    val shadow: Boolean = false, // extruded "3D block letters" look, see Text3D
+    val shadowDepthPercent: Float = 10f, // % of font size
+    val shadowColorHex: String = "#606060",
 ) {
     companion object {
         val TITLE_DEFAULT = TextStyleConfig()

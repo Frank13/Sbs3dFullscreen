@@ -1,3 +1,5 @@
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -309,6 +311,9 @@ private fun runApp(args: Array<String>) = application {
     var idleCoversViewer by remember { mutableStateOf(false) }
     // The idle window's AWT window while it exists, for IdleWindowZOrder (not Compose state).
     val idleAwtWindow = remember { arrayOfNulls<java.awt.Window>(1) }
+    // The app window's AWT window while it exists, mirrored by demo mode's "Duplicate on 3D
+    // screen" (DemoMirror.kt) - not Compose state either.
+    val appAwtWindow = remember { arrayOfNulls<java.awt.Window>(1) }
 
     // Photo decode is often fast enough (well under a second for typical camera JPEGs) that
     // clearing isEnteringFullscreen the instant it's done makes the overlay flash for only a
@@ -606,6 +611,39 @@ private fun runApp(args: Array<String>) = application {
         }
     }
 
+    // The viewer's display (Extend mode) - remembered or chosen this session - and whether the app
+    // window currently sits on it. Where the idle window below goes, and the target of demo mode's
+    // "Duplicate on 3D screen" (its overlay button is offered only while it's another screen).
+    val onIdleScreens = viewModel.screen == Screen.Welcome || viewModel.screen == Screen.Gallery
+    val inViewer = viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView
+    // Non-null while the viewer is on another display, and still during the exit's first frame
+    // when it's left without exitFullscreen (see LaunchedEffect(undecorated)).
+    val viewerOnOtherDisplay = remoteControlBounds != null
+    val viewerDisplay: Pair<java.awt.Rectangle, Boolean>? = run {
+        val watcher = viewModel.screenWatcher
+        if (!watcher.needsDisplayChoice) return@run null
+        val id = (if (viewerOnOtherDisplay) lastViewerScreenId else null)
+            ?: viewModel.fullscreenDisplay.rememberedScreenId
+            ?: lastViewerScreenId
+            ?: return@run null
+        val screen = watcher.distinctDesktopScreens.firstOrNull { it.id == id } ?: return@run null
+        val bounds = ScreenManager.awtBoundsOf(screen) ?: return@run null
+        // From the app window's own position (updated as soon as exitFullscreen moves it back),
+        // not only the 2s-polled currentGdiDeviceName, which still names the 3D screen right
+        // after leaving the viewer and would hide the idle window until the next poll.
+        val position = windowState.position
+        val size = windowState.size
+        val appWindowThere = if (position is WindowPosition.Absolute && size.isSpecified) {
+            bounds.contains((position.x + size.width / 2).value.toInt(), (position.y + size.height / 2).value.toInt())
+        } else {
+            screen.gdiDeviceName == watcher.currentGdiDeviceName
+        }
+        bounds to appWindowThere
+    }
+    val canDuplicateOn3DScreen = viewModel.demoMode && viewerDisplay?.second == false
+    // Demo mode's mirror is up on every 2D screen (not only Welcome/Gallery), never over the viewer.
+    val mirroring = canDuplicateOn3DScreen && viewModel.duplicateOn3DScreen && !inViewer
+
     // undecorated can only be set before the window's peer is created, so the
     // whole Window is disposed and recreated (via key()) whenever it changes.
     @OptIn(ExperimentalComposeUiApi::class)
@@ -620,6 +658,11 @@ private fun runApp(args: Array<String>) = application {
             ) {
                 LaunchedEffect(viewModel.screen) {
                     focusRequester.requestFocus()
+                }
+
+                DisposableEffect(window) {
+                    appAwtWindow[0] = window
+                    onDispose { if (appAwtWindow[0] === window) appAwtWindow[0] = null }
                 }
 
                 LaunchedEffect(viewModel.screen) {
@@ -766,6 +809,8 @@ private fun runApp(args: Array<String>) = application {
                                         onHalveLeftRightImagesChosen = viewModel::onHalveLeftRightImagesChosen,
                                         shrinkControls = viewModel.shrinkControls,
                                         onShrinkControlsChosen = viewModel::onShrinkControlsChosen,
+                                        demoMode = viewModel.demoMode,
+                                        onDemoModeChosen = viewModel::onDemoModeChosen,
                                         screens = viewModel.screenWatcher.screens,
                                         screenMode = viewModel.screenWatcher.mode,
                                         currentScreenGdiDeviceName = viewModel.screenWatcher.currentGdiDeviceName,
@@ -1128,6 +1173,14 @@ private fun runApp(args: Array<String>) = application {
                                 } else {
                                     ScreenConnectedToast(newScreenEvent)
                                 }
+                                // Demo mode: starts/stops "Duplicate on 3D screen" from any 2D screen.
+                                if (canDuplicateOn3DScreen && !inViewer) {
+                                    DuplicateOn3DScreenButton(
+                                        active = viewModel.duplicateOn3DScreen,
+                                        onToggle = { viewModel.onDuplicateOn3DScreenChosen(!viewModel.duplicateOn3DScreen) },
+                                        modifier = Modifier.align(Alignment.CenterStart).padding(8.dp),
+                                    )
+                                }
                                 }
                                 if (showSamsung3DWarning) {
                                     Samsung3DNotAloneWarningPanel(onClose = viewModel.screenWatcher::dismissSamsung3DNotAloneWarning)
@@ -1206,38 +1259,16 @@ private fun runApp(args: Array<String>) = application {
             }
         }
 
-        // The idle screen (IdleScreen.kt) on the viewer's display - remembered or chosen this
-        // session - while the app is on the Welcome/Gallery screens of another display (Extend mode).
+        // The idle screen (IdleScreen.kt) on the viewer's display (see viewerDisplay above) while
+        // the app is on the Welcome/Gallery screens of another display (Extend mode) - or, with demo
+        // mode's "Duplicate on 3D screen", the mirror of any 2D screen (DemoMirror.kt).
         // Kept alive (and, once shown, visible) UNDER the fullscreen viewer when the viewer runs on
         // that display, so leaving the viewer uncovers it at once instead of flashing black while a
         // new window is created.
-        val onIdleScreens = viewModel.screen == Screen.Welcome || viewModel.screen == Screen.Gallery
-        val inViewer = viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView
-        // Non-null while the viewer is on another display, and still during the exit's first frame
-        // when it's left without exitFullscreen (see LaunchedEffect(undecorated)).
-        val viewerOnOtherDisplay = remoteControlBounds != null
-        val idleScreen: java.awt.Rectangle? = run {
-            val watcher = viewModel.screenWatcher
-            if (!watcher.needsDisplayChoice) return@run null
-            val id = (if (viewerOnOtherDisplay) lastViewerScreenId else null)
-                ?: viewModel.fullscreenDisplay.rememberedScreenId
-                ?: lastViewerScreenId
-                ?: return@run null
-            val screen = watcher.distinctDesktopScreens.firstOrNull { it.id == id } ?: return@run null
-            val bounds = ScreenManager.awtBoundsOf(screen) ?: return@run null
-            // From the app window's own position (updated as soon as exitFullscreen moves it back),
-            // not only the 2s-polled currentGdiDeviceName, which still names the 3D screen right
-            // after leaving the viewer and would hide the idle window until the next poll.
-            val position = windowState.position
-            val size = windowState.size
-            val appWindowThere = if (position is WindowPosition.Absolute && size.isSpecified) {
-                bounds.contains((position.x + size.width / 2).value.toInt(), (position.y + size.height / 2).value.toInt())
-            } else {
-                screen.gdiDeviceName == watcher.currentGdiDeviceName
-            }
+        val idleScreen: java.awt.Rectangle? = viewerDisplay?.let { (bounds, appWindowThere) ->
             when {
                 viewerOnOtherDisplay && (inViewer || onIdleScreens) -> bounds
-                onIdleScreens && !appWindowThere -> bounds
+                (onIdleScreens || mirroring) && !appWindowThere -> bounds
                 else -> null
             }
         }
@@ -1254,11 +1285,11 @@ private fun runApp(args: Array<String>) = application {
                 )
                 // Created hidden, then shown once autoRequestFocus is off (like the remote control
                 // window), so it never takes the keyboard focus away from the app window. First shown
-                // on Welcome/Gallery only - a window first shown while the viewer is up would pop up
-                // over it - then it stays visible under the viewer.
+                // on Welcome/Gallery (or while mirroring) only - a window first shown while the viewer
+                // is up would pop up over it - then it stays visible under the viewer.
                 var idleReady by remember { mutableStateOf(false) }
                 var idleShown by remember { mutableStateOf(false) }
-                val idleVisible = idleReady && (onIdleScreens || idleShown)
+                val idleVisible = idleReady && (onIdleScreens || mirroring || idleShown)
                 LaunchedEffect(idleVisible) {
                     if (idleVisible) idleShown = true
                     idleWindowShown = idleVisible
@@ -1281,7 +1312,15 @@ private fun runApp(args: Array<String>) = application {
                         idleAwtWindow[0] = window
                         onDispose { if (idleAwtWindow[0] === window) idleAwtWindow[0] = null }
                     }
-                    IdleScreen(shrinkControls = viewModel.shrinkControls)
+                    if (mirroring || (viewModel.duplicateOn3DScreen && canDuplicateOn3DScreen)) {
+                        // Paused under the viewer (inViewer), keeping its last frame, so leaving the
+                        // viewer uncovers the mirror rather than the idle screen.
+                        DemoMirrorScreen(source = { appAwtWindow[0] }, active = mirroring) {
+                            IdleScreen(shrinkControls = viewModel.shrinkControls)
+                        }
+                    } else {
+                        IdleScreen(shrinkControls = viewModel.shrinkControls)
+                    }
                 }
             }
         }

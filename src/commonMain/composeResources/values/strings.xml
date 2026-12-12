@@ -263,4 +263,7 @@
     <string name="whats_new_v150_item_3">Bug fixes and small improvements</string>
     <!-- v1.5.1 -->
     <string name="whats_new_v151_item_1">Confirmation before removing a playlist music track</string>
+    <string name="welcome_settings_demo_mode_label">Demo mode</string>
+    <string name="welcome_duplicate_on_3d_screen_label">Duplicate on 3D screen</string>
+    <string name="duplicate_on_3d_screen_stop_label">Stop duplicating on 3D screen</string>
 </resources>

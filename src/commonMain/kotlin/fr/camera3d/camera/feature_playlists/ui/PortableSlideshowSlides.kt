@@ -98,11 +98,11 @@ private fun ComposablePortableTitleHalf(
     subtitleShiftDp: Dp,
 ) {
     ComposableStyledPositionedText(titleStyle, titleShiftDp) { textStyle, modifier ->
-        Text(text = title, style = textStyle, modifier = modifier)
+        ComposableStyledText(title, titleStyle, textStyle, modifier)
     }
     if (subtitle.isNotEmpty()) {
         ComposableStyledPositionedText(subtitleStyle, subtitleShiftDp) { textStyle, modifier ->
-            Text(text = subtitle, style = textStyle, modifier = modifier)
+            ComposableStyledText(subtitle, subtitleStyle, textStyle, modifier)
         }
     }
 }

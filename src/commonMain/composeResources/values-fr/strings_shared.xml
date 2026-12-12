@@ -101,6 +101,9 @@
     <string name="text_style_position_section">Position du bloc de texte</string>
     <string name="text_style_preview">Aperçu</string>
     <string name="text_style_right_percent">Droite (%)</string>
+    <string name="text_style_shadow">Ombre</string>
+    <string name="text_style_shadow_color">Couleur de l'ombre</string>
+    <string name="text_style_shadow_depth" formatted="false">Profondeur de l'ombre (% de la taille de police)</string>
     <string name="text_style_subtitle_style">Style du sous-titre</string>
     <string name="text_style_text_color">Couleur du texte</string>
     <string name="text_style_title_style">Style du titre</string>
