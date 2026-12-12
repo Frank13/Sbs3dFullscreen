@@ -1,26 +1,4 @@
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.TooltipArea
-import androidx.compose.foundation.TooltipPlacement
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ScreenShare
-import androidx.compose.material.icons.filled.StopScreenShare
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.stringResource
-import sbs3dViewer.resources.Res
-import sbs3dViewer.resources.welcome_duplicate_on_3d_screen_label
-import sbs3dViewer.resources.duplicate_on_3d_screen_stop_label
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,11 +22,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -56,62 +30,6 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** Pause between two captures of the mirrored window (~12 frames/s: enough for a demo, light on the CPU). */
 private const val MirrorFrameIntervalMs = 80L
-
-/**
- * Where [DuplicateOn3DScreenButton] sits in the app window (Compose pixels, relative to the
- * window's content), so the mirror can paint it out of every capture: it's a control for the
- * presenter, not something the audience on the 3D screen should see. Null when not shown.
- */
-private object MirrorHiddenArea {
-    @Volatile
-    var bounds: Rect? = null
-}
-
-/**
- * Demo mode's overlay button (Main.kt, on every 2D screen while the viewer's 3D display is
- * another screen): starts/stops "Duplicate on 3D screen". Round, on a filled circle - the primary
- * color while duplicating, so it's obvious the 3D screen is showing this window.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun DuplicateOn3DScreenButton(active: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val label = stringResource(
-        if (active) Res.string.duplicate_on_3d_screen_stop_label else Res.string.welcome_duplicate_on_3d_screen_label,
-    )
-    TooltipArea(
-        tooltip = {
-            Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.inverseSurface) {
-                Text(
-                    label,
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        },
-        tooltipPlacement = TooltipPlacement.ComponentRect(alignment = Alignment.CenterEnd, offset = DpOffset(8.dp, 0.dp)),
-        modifier = modifier,
-    ) {
-        DisposableEffect(Unit) { onDispose { MirrorHiddenArea.bounds = null } }
-        Box(
-            modifier = Modifier
-                .onGloballyPositioned { MirrorHiddenArea.bounds = it.boundsInWindow() }
-                .size(44.dp)
-                .shadow(4.dp, CircleShape)
-                .clip(CircleShape)
-                .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(onClick = onToggle),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (active) Icons.Filled.StopScreenShare else Icons.Filled.ScreenShare,
-                contentDescription = label,
-                tint = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-    }
-}
 
 /** One capture: the window's pixels and where the mouse is in it (fractions of its size, null when outside). */
 private class MirrorFrame(val image: ImageBitmap, val cursor: Offset?)
@@ -216,7 +134,6 @@ private fun capture(robot: java.awt.Robot, window: java.awt.Window?): MirrorFram
                 val cursor = pointer?.takeIf { bounds.contains(it) }?.let {
                     Offset((it.x - bounds.x).toFloat() / bounds.width, (it.y - bounds.y).toFloat() / bounds.height)
                 }
-                MirrorHiddenArea.bounds?.let { paintOut(image, window, bounds, it) }
                 MirrorFrame(image.toComposeImageBitmap(), cursor)
             }
         }
@@ -226,47 +143,3 @@ private fun capture(robot: java.awt.Robot, window: java.awt.Window?): MirrorFram
     null
 }
 
-/**
- * Erases [area] (Compose pixels relative to [window]'s content) from [image], a capture of
- * [windowBounds]: each pixel row is refilled with a blend between the pixels just left and right
- * of it, which reads as the background continuing under the removed control. A margin covers its
- * shadow. Assumes the capture can be written to (Robot returns a plain RGB BufferedImage).
- */
-private fun paintOut(
-    image: java.awt.image.BufferedImage,
-    window: java.awt.Window,
-    windowBounds: java.awt.Rectangle,
-    area: Rect,
-) {
-    // Capture pixels per AWT unit; Compose pixels are the screen's real pixels, so the same scale.
-    val scale = image.width.toDouble() / windowBounds.width
-    val content = (window as? javax.swing.RootPaneContainer)?.contentPane
-    val contentOrigin = content?.takeIf { it.isShowing }?.locationOnScreen ?: windowBounds.location
-    val originX = (contentOrigin.x - windowBounds.x) * scale
-    val originY = (contentOrigin.y - windowBounds.y) * scale
-    val margin = 8 * scale
-    val left = (originX + area.left - margin).toInt().coerceIn(0, image.width)
-    val right = (originX + area.right + margin).toInt().coerceIn(0, image.width)
-    val top = (originY + area.top - margin).toInt().coerceIn(0, image.height)
-    val bottom = (originY + area.bottom + margin).toInt().coerceIn(0, image.height)
-    if (left >= right || top >= bottom) return
-    val span = (right - left + 1).toFloat()
-    for (y in top until bottom) {
-        val leftColor = if (left > 0) image.getRGB(left - 1, y) else null
-        val rightColor = if (right < image.width) image.getRGB(right, y) else null
-        val from = leftColor ?: rightColor ?: return
-        val to = rightColor ?: from
-        for (x in left until right) {
-            image.setRGB(x, y, blendRgb(from, to, (x - left + 1) / span))
-        }
-    }
-}
-
-private fun blendRgb(a: Int, b: Int, t: Float): Int {
-    fun channel(shift: Int): Int {
-        val ca = (a shr shift) and 0xFF
-        val cb = (b shr shift) and 0xFF
-        return (ca + (cb - ca) * t).toInt().coerceIn(0, 255) shl shift
-    }
-    return (0xFF shl 24) or channel(16) or channel(8) or channel(0)
-}

@@ -77,6 +77,8 @@ import sbs3dViewer.resources.gallery_dialog_title
 import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.opencv5_toggle_label
 import sbs3dViewer.resources.open_gallery_button
+import sbs3dViewer.resources.welcome_demo_tab_hint
+import sbs3dViewer.resources.welcome_demo_tab_stop_hint
 import sbs3dViewer.resources.playlist_list_button
 import sbs3dViewer.resources.welcome
 import sbs3dViewer.resources.welcome_desktop_shortcut_button
@@ -98,6 +100,8 @@ fun WelcomeScreen(
     onMode3DChosen: (Boolean) -> Unit,
     demoMode: Boolean = false,
     onDemoModeChosen: (Boolean) -> Unit = {},
+    // Demo mode's Tab hint: null hides it (Tab unavailable), else whether the 3D screen is duplicating.
+    demoDuplicating: Boolean? = null,
     screens: List<ConnectedScreen> = emptyList(),
     screenMode: ScreenMode? = null,
     currentScreenGdiDeviceName: String? = null,
@@ -168,6 +172,14 @@ fun WelcomeScreen(
                 chooseDirectory(window = window, title = galleryDialogTitle)?.let { folder -> onOpenGallery(folder) }
             }) {
                 Text(stringResource(Res.string.open_gallery_button))
+            }
+            if (demoDuplicating != null) {
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    stringResource(if (demoDuplicating) Res.string.welcome_demo_tab_stop_hint else Res.string.welcome_demo_tab_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 

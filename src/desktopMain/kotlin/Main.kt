@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -314,6 +316,9 @@ private fun runApp(args: Array<String>) = application {
     // The app window's AWT window while it exists, mirrored by demo mode's "Duplicate on 3D
     // screen" (DemoMirror.kt) - not Compose state either.
     val appAwtWindow = remember { arrayOfNulls<java.awt.Window>(1) }
+    // Same for the remote control window (RemoteControlWindow.kt), mirrored over the viewer by
+    // demo mode's Tab while the viewer runs on another display (see mirrorRemoteControl).
+    val remoteAwtWindow = remember { arrayOfNulls<java.awt.Window>(1) }
 
     // Photo decode is often fast enough (well under a second for typical camera JPEGs) that
     // clearing isEnteringFullscreen the instant it's done makes the overlay flash for only a
@@ -640,9 +645,39 @@ private fun runApp(args: Array<String>) = application {
         }
         bounds to appWindowThere
     }
-    val canDuplicateOn3DScreen = viewModel.demoMode && viewerDisplay?.second == false
+    // Demo mode, 3D mode on and the viewer's 3D display another screen: Tab (on any 2D screen, see
+    // the root Box's key handler) starts/stops duplicating the app window there.
+    val canDuplicateOn3DScreen = viewModel.demoMode && viewModel.mode3D && viewerDisplay?.second == false
     // Demo mode's mirror is up on every 2D screen (not only Welcome/Gallery), never over the viewer.
     val mirroring = canDuplicateOn3DScreen && viewModel.duplicateOn3DScreen && !inViewer
+    // Demo mode while the viewer is on the 3D display and the remote control on the 2D one: Tab
+    // swaps the photo/video for a live copy of the remote control, so the audience sees what the
+    // presenter does there. Separate from duplicateOn3DScreen (opening a photo while duplicating
+    // must show the photo) and dropped when the viewer ends.
+    val canMirrorRemoteControl = viewModel.demoMode && viewModel.mode3D && viewerOnOtherDisplay && inViewer
+    var mirrorRemoteControl by remember { mutableStateOf(false) }
+    LaunchedEffect(canMirrorRemoteControl) { if (!canMirrorRemoteControl) mirrorRemoteControl = false }
+    // Both the app window's and the remote control's keys: demo mode's Tab toggles, then the viewer shortcuts.
+    val handleAppKey: (KeyEvent) -> Boolean = { event ->
+        when {
+            event.key != Key.Tab -> handleViewerKey(event)
+            canDuplicateOn3DScreen && !inViewer -> {
+                if (event.type == KeyEventType.KeyDown) {
+                    viewModel.onDuplicateOn3DScreenChosen(!viewModel.duplicateOn3DScreen)
+                }
+                true
+            }
+            // Not while an in-scene dialog is up: Tab belongs to its fields then.
+            canMirrorRemoteControl && !imageDialogShown -> {
+                if (event.type == KeyEventType.KeyDown) {
+                    mirrorRemoteControl = !mirrorRemoteControl
+                    Analytics.logEvent("duplicate_remote_control_on_3d_screen", mapOf("enabled" to mirrorRemoteControl))
+                }
+                true
+            }
+            else -> handleViewerKey(event)
+        }
+    }
 
     // undecorated can only be set before the window's peer is created, so the
     // whole Window is disposed and recreated (via key()) whenever it changes.
@@ -782,7 +817,7 @@ private fun runApp(args: Array<String>) = application {
                                     .fillMaxSize()
                                     .focusRequester(focusRequester)
                                     .focusable()
-                                    .onPreviewKeyEvent(handleViewerKey)
+                                    .onPreviewKeyEvent(handleAppKey)
                             ) {
                                 // Samsung 3D monitor sharing the desktop with other screens: its 3D
                                 // mode needs it alone ("Second screen only"), so warn on the 2D entry
@@ -811,6 +846,7 @@ private fun runApp(args: Array<String>) = application {
                                         onMode3DChosen = viewModel::onMode3DChosen,
                                         demoMode = viewModel.demoMode,
                                         onDemoModeChosen = viewModel::onDemoModeChosen,
+                                        demoDuplicating = viewModel.duplicateOn3DScreen.takeIf { canDuplicateOn3DScreen },
                                         screens = viewModel.screenWatcher.screens,
                                         screenMode = viewModel.screenWatcher.mode,
                                         currentScreenGdiDeviceName = viewModel.screenWatcher.currentGdiDeviceName,
@@ -1172,13 +1208,11 @@ private fun runApp(args: Array<String>) = application {
                                 } else {
                                     ScreenConnectedToast(newScreenEvent)
                                 }
-                                // Demo mode: starts/stops "Duplicate on 3D screen" from any 2D screen.
-                                if (canDuplicateOn3DScreen && !inViewer) {
-                                    DuplicateOn3DScreenButton(
-                                        active = viewModel.duplicateOn3DScreen,
-                                        onToggle = { viewModel.onDuplicateOn3DScreenChosen(!viewModel.duplicateOn3DScreen) },
-                                        modifier = Modifier.align(Alignment.CenterStart).padding(8.dp),
-                                    )
+                                // Demo mode's copy of the remote control, over the viewer (see mirrorRemoteControl).
+                                if (inViewer && mirrorRemoteControl) {
+                                    DemoMirrorScreen(source = { remoteAwtWindow[0] }, active = true) {
+                                        Box(Modifier.fillMaxSize().background(Color.Black))
+                                    }
                                 }
                                 }
                                 if (showSamsung3DWarning) {
@@ -1345,6 +1379,10 @@ private fun runApp(args: Array<String>) = application {
                     window.isAutoRequestFocus = false
                     remoteVisible = true
                 }
+                DisposableEffect(window) {
+                    remoteAwtWindow[0] = window
+                    onDispose { if (remoteAwtWindow[0] === window) remoteAwtWindow[0] = null }
+                }
                 CompositionLocalProvider(LocalAppLocale provides viewModel.language) {
                     key(viewModel.language) {
                         AppTheme {
@@ -1353,7 +1391,7 @@ private fun runApp(args: Array<String>) = application {
                                     .fillMaxSize()
                                     .focusRequester(remoteFocusRequester)
                                     .focusable()
-                                    .onPreviewKeyEvent(handleViewerKey),
+                                    .onPreviewKeyEvent(handleAppKey),
                             ) {
                                 LaunchedEffect(Unit) { remoteFocusRequester.requestFocus() }
                                 val file = viewModel.currentImage
