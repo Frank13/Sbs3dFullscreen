@@ -44,7 +44,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -52,6 +56,16 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** Pause between two captures of the mirrored window (~12 frames/s: enough for a demo, light on the CPU). */
 private const val MirrorFrameIntervalMs = 80L
+
+/**
+ * Where [DuplicateOn3DScreenButton] sits in the app window (Compose pixels, relative to the
+ * window's content), so the mirror can paint it out of every capture: it's a control for the
+ * presenter, not something the audience on the 3D screen should see. Null when not shown.
+ */
+private object MirrorHiddenArea {
+    @Volatile
+    var bounds: Rect? = null
+}
 
 /**
  * Demo mode's overlay button (Main.kt, on every 2D screen while the viewer's 3D display is
@@ -78,8 +92,10 @@ fun DuplicateOn3DScreenButton(active: Boolean, onToggle: () -> Unit, modifier: M
         tooltipPlacement = TooltipPlacement.ComponentRect(alignment = Alignment.CenterEnd, offset = DpOffset(8.dp, 0.dp)),
         modifier = modifier,
     ) {
+        DisposableEffect(Unit) { onDispose { MirrorHiddenArea.bounds = null } }
         Box(
             modifier = Modifier
+                .onGloballyPositioned { MirrorHiddenArea.bounds = it.boundsInWindow() }
                 .size(44.dp)
                 .shadow(4.dp, CircleShape)
                 .clip(CircleShape)
@@ -200,6 +216,7 @@ private fun capture(robot: java.awt.Robot, window: java.awt.Window?): MirrorFram
                 val cursor = pointer?.takeIf { bounds.contains(it) }?.let {
                     Offset((it.x - bounds.x).toFloat() / bounds.width, (it.y - bounds.y).toFloat() / bounds.height)
                 }
+                MirrorHiddenArea.bounds?.let { paintOut(image, window, bounds, it) }
                 MirrorFrame(image.toComposeImageBitmap(), cursor)
             }
         }
@@ -207,4 +224,49 @@ private fun capture(robot: java.awt.Robot, window: java.awt.Window?): MirrorFram
 } catch (e: Exception) {
     // IllegalComponentStateException (window just hidden), SecurityException, a refused capture...
     null
+}
+
+/**
+ * Erases [area] (Compose pixels relative to [window]'s content) from [image], a capture of
+ * [windowBounds]: each pixel row is refilled with a blend between the pixels just left and right
+ * of it, which reads as the background continuing under the removed control. A margin covers its
+ * shadow. Assumes the capture can be written to (Robot returns a plain RGB BufferedImage).
+ */
+private fun paintOut(
+    image: java.awt.image.BufferedImage,
+    window: java.awt.Window,
+    windowBounds: java.awt.Rectangle,
+    area: Rect,
+) {
+    // Capture pixels per AWT unit; Compose pixels are the screen's real pixels, so the same scale.
+    val scale = image.width.toDouble() / windowBounds.width
+    val content = (window as? javax.swing.RootPaneContainer)?.contentPane
+    val contentOrigin = content?.takeIf { it.isShowing }?.locationOnScreen ?: windowBounds.location
+    val originX = (contentOrigin.x - windowBounds.x) * scale
+    val originY = (contentOrigin.y - windowBounds.y) * scale
+    val margin = 8 * scale
+    val left = (originX + area.left - margin).toInt().coerceIn(0, image.width)
+    val right = (originX + area.right + margin).toInt().coerceIn(0, image.width)
+    val top = (originY + area.top - margin).toInt().coerceIn(0, image.height)
+    val bottom = (originY + area.bottom + margin).toInt().coerceIn(0, image.height)
+    if (left >= right || top >= bottom) return
+    val span = (right - left + 1).toFloat()
+    for (y in top until bottom) {
+        val leftColor = if (left > 0) image.getRGB(left - 1, y) else null
+        val rightColor = if (right < image.width) image.getRGB(right, y) else null
+        val from = leftColor ?: rightColor ?: return
+        val to = rightColor ?: from
+        for (x in left until right) {
+            image.setRGB(x, y, blendRgb(from, to, (x - left + 1) / span))
+        }
+    }
+}
+
+private fun blendRgb(a: Int, b: Int, t: Float): Int {
+    fun channel(shift: Int): Int {
+        val ca = (a shr shift) and 0xFF
+        val cb = (b shr shift) and 0xFF
+        return (ca + (cb - ca) * t).toInt().coerceIn(0, 255) shl shift
+    }
+    return (0xFF shl 24) or channel(16) or channel(8) or channel(0)
 }
