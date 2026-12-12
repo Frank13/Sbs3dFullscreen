@@ -42,15 +42,15 @@ private const val PlaylistStartShiftPercent = -0.01f
  * The button is duplicated per eye-half at [PlaylistStartShiftPercent], like every other overlay.
  */
 @Composable
-fun PlaylistStartScreen(showPlayButton: Boolean, shrinkControls: Boolean, onPlay: () -> Unit) {
+fun PlaylistStartScreen(showPlayButton: Boolean, mode3D: Boolean, onPlay: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        Stereo3DCursorHost(shrinkControls = shrinkControls) {
+        Stereo3DCursorHost(mode3D = mode3D) {
             if (!showPlayButton) return@Stereo3DCursorHost
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val halfWidth = maxWidth / 2
                 Row(Modifier.fillMaxSize()) {
-                    PlayButtonHalf(Modifier.fillMaxSize().weight(1f), halfWidth, shiftSign = -1f, shrinkControls, onPlay) // left
-                    PlayButtonHalf(Modifier.fillMaxSize().weight(1f), halfWidth, shiftSign = 1f, shrinkControls, onPlay) // right
+                    PlayButtonHalf(Modifier.fillMaxSize().weight(1f), halfWidth, shiftSign = -1f, mode3D, onPlay) // left
+                    PlayButtonHalf(Modifier.fillMaxSize().weight(1f), halfWidth, shiftSign = 1f, mode3D, onPlay) // right
                 }
             }
         }
@@ -59,12 +59,12 @@ fun PlaylistStartScreen(showPlayButton: Boolean, shrinkControls: Boolean, onPlay
 
 /** One eye-half's copy of the Play button + hint. @param shiftSign -1f for the left half, 1f for the right one. */
 @Composable
-private fun PlayButtonHalf(modifier: Modifier, halfWidth: Dp, shiftSign: Float, shrinkControls: Boolean, onPlay: () -> Unit) {
+private fun PlayButtonHalf(modifier: Modifier, halfWidth: Dp, shiftSign: Float, mode3D: Boolean, onPlay: () -> Unit) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(
             modifier = Modifier
                 .offset(x = halfWidth * PlaylistStartShiftPercent * shiftSign / 2)
-                .shrinkHorizontally(shrinkControls, TransformOrigin(0.5f, 0.5f))
+                .shrinkHorizontally(mode3D, TransformOrigin(0.5f, 0.5f))
                 .cursor3DDepthTarget(PlaylistStartShiftPercent),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp),

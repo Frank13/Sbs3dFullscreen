@@ -57,7 +57,7 @@ import sbs3dViewer.resources.image_settings_next_label
 import sbs3dViewer.resources.image_settings_previous_label
 import sbs3dViewer.resources.image_settings_settings_label
 import sbs3dViewer.resources.image_settings_share_label
-import sbs3dViewer.resources.image_settings_shrink_controls_toggle_label
+import sbs3dViewer.resources.image_settings_3D_mode_toggle_label
 import sbs3dViewer.resources.image_settings_useful_shortcuts_title
 
 /**
@@ -73,7 +73,7 @@ fun trackMenuItem(item: String) {
 }
 
 // Menu items lose apparent size when shrinkHorizontally's 0.5x scaleX squeezes the menu under
-// "shrink controls" - bumped up only then (see SettingsMenuToggleRow/SettingsMenuItemRow) to
+// "3D mode" - bumped up only then (see SettingsMenuToggleRow/SettingsMenuItemRow) to
 // compensate; full-size text already reads fine unshrunk. Same idea as InfoPanel.kt's
 // ShrunkControlsFontSize.
 val SettingsMenuShrunkFontSize = 18.sp
@@ -81,15 +81,15 @@ val SettingsMenuShrunkFontSize = 18.sp
 /**
  * The gear icon that opens/closes a settings menu panel, pinned at [shiftPercent] depth (0 = flat
  * against the screen glass, matching every other piece of UI chrome in this app - see
- * ImageScreen.kt's SettingsMenuShiftPercent doc). [shrinkControls] squeezes it under "shrink
- * controls" like every other panel (see ShrinkControls.kt); pass false for screens that don't wire
+ * ImageScreen.kt's SettingsMenuShiftPercent doc). [mode3D] squeezes it under "shrink
+ * controls" like every other panel (see Mode3D.kt); pass false for screens that don't wire
  * that setting up (e.g. VideoScreen).
  */
 @Composable
-fun SettingsMenuGear(shrinkControls: Boolean, shiftPercent: Float, onClick: () -> Unit) {
+fun SettingsMenuGear(mode3D: Boolean, shiftPercent: Float, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .shrinkHorizontally(shrinkControls, TransformOrigin(0f, 0f))
+            .shrinkHorizontally(mode3D, TransformOrigin(0f, 0f))
             .size(40.dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.5f))
@@ -114,11 +114,11 @@ fun SettingsMenuGear(shrinkControls: Boolean, shiftPercent: Float, onClick: () -
  * inline version) rather than stretching to the full half-screen width.
  */
 @Composable
-fun SettingsMenuPanel(shrinkControls: Boolean, shiftPercent: Float, content: @Composable () -> Unit) {
+fun SettingsMenuPanel(mode3D: Boolean, shiftPercent: Float, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .width(IntrinsicSize.Max)
-            .shrinkHorizontally(shrinkControls, TransformOrigin(0f, 0f))
+            .shrinkHorizontally(mode3D, TransformOrigin(0f, 0f))
             .clip(RoundedCornerShape(8.dp))
             .background(Color.Black.copy(alpha = 0.5f))
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -131,7 +131,7 @@ fun SettingsMenuPanel(shrinkControls: Boolean, shiftPercent: Float, content: @Co
 
 /** One clickable text row inside a [SettingsMenuPanel] (e.g. "Next", "Exit fullscreen"). */
 @Composable
-fun SettingsMenuItemRow(label: String, shrinkControls: Boolean = false, onClick: () -> Unit) {
+fun SettingsMenuItemRow(label: String, mode3D: Boolean = false, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -144,7 +144,7 @@ fun SettingsMenuItemRow(label: String, shrinkControls: Boolean = false, onClick:
         Text(
             text = withArrowIcons(label),
             inlineContent = MenuArrowInlineContent,
-            style = TextStyle(color = Color.White, fontSize = if (shrinkControls) SettingsMenuShrunkFontSize else 14.sp),
+            style = TextStyle(color = Color.White, fontSize = if (mode3D) SettingsMenuShrunkFontSize else 14.sp),
         )
     }
 }
@@ -178,11 +178,11 @@ private fun withArrowIcons(label: String): AnnotatedString = buildAnnotatedStrin
 
 /** One label+[Switch] row inside a [SettingsMenuPanel] (e.g. "Keep best of each"). */
 @Composable
-fun SettingsMenuToggleRow(label: String, checked: Boolean, shrinkControls: Boolean, onCheckedChange: (Boolean) -> Unit) {
+fun SettingsMenuToggleRow(label: String, checked: Boolean, mode3D: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = label,
-            style = TextStyle(color = Color.White, fontSize = if (shrinkControls) SettingsMenuShrunkFontSize else 14.sp),
+            style = TextStyle(color = Color.White, fontSize = if (mode3D) SettingsMenuShrunkFontSize else 14.sp),
             modifier = Modifier.width(220.dp),
         )
         Spacer(Modifier.width(8.dp))
@@ -203,7 +203,7 @@ fun SettingsMenuToggleRow(label: String, checked: Boolean, shrinkControls: Boole
  * relies on a dialog's own content colors. The whole row is the click target, not just the dot.
  */
 @Composable
-fun SettingsMenuRadioRow(label: String, selected: Boolean, shrinkControls: Boolean, onClick: () -> Unit) {
+fun SettingsMenuRadioRow(label: String, selected: Boolean, mode3D: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -219,7 +219,7 @@ fun SettingsMenuRadioRow(label: String, selected: Boolean, shrinkControls: Boole
             colors = RadioButtonDefaults.colors(selectedColor = Color.White, unselectedColor = Color.White.copy(alpha = 0.7f)),
             modifier = Modifier.focusProperties { canFocus = false },
         )
-        Text(text = label, style = TextStyle(color = Color.White, fontSize = if (shrinkControls) SettingsMenuShrunkFontSize else 14.sp))
+        Text(text = label, style = TextStyle(color = Color.White, fontSize = if (mode3D) SettingsMenuShrunkFontSize else 14.sp))
     }
 }
 
@@ -271,11 +271,11 @@ class AudioOutputMenu(
  */
 @Composable
 fun ViewerMenuRows(
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     photoFilters: PhotoFilterMenu? = null,
     halveLeftRightImages: Boolean = false,
     onHalveLeftRightImagesChosen: ((Boolean) -> Unit)? = null,
-    onShrinkControlsChosen: ((Boolean) -> Unit)? = null,
+    onMode3DChosen: ((Boolean) -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onNextImage: (() -> Unit)? = null,
     onPreviousImage: (() -> Unit)? = null,
@@ -290,31 +290,31 @@ fun ViewerMenuRows(
         photoFilters?.let { f ->
             // Grouped in an "Image filters" tile (and followed by a wider gap) since all three
             // narrow down which photos Next/Previous land on - kept visually distinct from the rows below.
-            SettingsMenuTile(stringResource(Res.string.image_settings_image_filters_title), shrinkControls, Modifier.padding(bottom = 8.dp)) {
-                SettingsMenuToggleRow(stringResource(Res.string.image_settings_keep_best_of_each_toggle_label), f.keepBestOfEachOnly, shrinkControls) { trackMenuItem("keep_best_of_each"); f.onKeepBestOfEachOnlyChosen(it) }
-                SettingsMenuToggleRow(stringResource(Res.string.image_settings_favorites_only_toggle_label), f.favoritesOnly, shrinkControls) { trackMenuItem("favorites_only"); f.onFavoritesOnlyChosen(it) }
-                SettingsMenuToggleRow(stringResource(Res.string.image_settings_exclude_stereo_issues_toggle_label), f.excludeStereoIssues, shrinkControls) { trackMenuItem("exclude_stereo_issues"); f.onExcludeStereoIssuesChosen(it) }
+            SettingsMenuTile(stringResource(Res.string.image_settings_image_filters_title), mode3D, Modifier.padding(bottom = 8.dp)) {
+                SettingsMenuToggleRow(stringResource(Res.string.image_settings_keep_best_of_each_toggle_label), f.keepBestOfEachOnly, mode3D) { trackMenuItem("keep_best_of_each"); f.onKeepBestOfEachOnlyChosen(it) }
+                SettingsMenuToggleRow(stringResource(Res.string.image_settings_favorites_only_toggle_label), f.favoritesOnly, mode3D) { trackMenuItem("favorites_only"); f.onFavoritesOnlyChosen(it) }
+                SettingsMenuToggleRow(stringResource(Res.string.image_settings_exclude_stereo_issues_toggle_label), f.excludeStereoIssues, mode3D) { trackMenuItem("exclude_stereo_issues"); f.onExcludeStereoIssuesChosen(it) }
             }
         }
         onHalveLeftRightImagesChosen?.let { cb ->
-            SettingsMenuToggleRow(stringResource(Res.string.image_settings_halve_left_right_toggle_label), halveLeftRightImages, shrinkControls) { trackMenuItem("halve_left_right"); cb(it) }
+            SettingsMenuToggleRow(stringResource(Res.string.image_settings_halve_left_right_toggle_label), halveLeftRightImages, mode3D) { trackMenuItem("halve_left_right"); cb(it) }
         }
-        onShrinkControlsChosen?.let { cb ->
-            SettingsMenuToggleRow(stringResource(Res.string.image_settings_shrink_controls_toggle_label), shrinkControls, shrinkControls) { trackMenuItem("shrink_controls"); cb(it) }
+        onMode3DChosen?.let { cb ->
+            SettingsMenuToggleRow(stringResource(Res.string.image_settings_3D_mode_toggle_label), mode3D, mode3D) { trackMenuItem("3D_mode"); cb(it) }
         }
         onOpenSettings?.let { cb ->
-            SettingsMenuItemRow(stringResource(Res.string.image_settings_settings_label), shrinkControls) { trackMenuItem("settings"); cb() }
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_settings_label), mode3D) { trackMenuItem("settings"); cb() }
         }
         onOpenShare?.let { cb ->
-            SettingsMenuItemRow(stringResource(Res.string.image_settings_share_label), shrinkControls) { trackMenuItem("share"); cb() }
+            SettingsMenuItemRow(stringResource(Res.string.image_settings_share_label), mode3D) { trackMenuItem("share"); cb() }
         }
         audioOutput?.let { a ->
             // The device radio rows sit tight under their parent row, hence their own Column.
             Column {
-                SettingsMenuItemRow(stringResource(Res.string.image_settings_audio_output_label), shrinkControls) { trackMenuItem("video_audio_output"); a.onToggleExpanded() }
+                SettingsMenuItemRow(stringResource(Res.string.image_settings_audio_output_label), mode3D) { trackMenuItem("video_audio_output"); a.onToggleExpanded() }
                 if (a.expanded) {
                     a.devices.forEach { device ->
-                        SettingsMenuRadioRow(device.longName, selected = a.selectedDeviceId == device.deviceId, shrinkControls) {
+                        SettingsMenuRadioRow(device.longName, selected = a.selectedDeviceId == device.deviceId, mode3D) {
                             trackMenuItem("video_audio_output_device")
                             a.onDeviceChosen(device.deviceId)
                         }
@@ -325,18 +325,18 @@ fun ViewerMenuRows(
         // Grouped in a "Useful shortcuts" tile: actions that also have a keyboard shortcut. Audio
         // output (a setting, not a shortcut) stays above it.
         if (onNextImage != null || onPreviousImage != null || onToggleInfoPanel != null || onExitFullscreen != null) {
-            SettingsMenuTile(stringResource(Res.string.image_settings_useful_shortcuts_title), shrinkControls, Modifier.padding(top = 8.dp)) {
+            SettingsMenuTile(stringResource(Res.string.image_settings_useful_shortcuts_title), mode3D, Modifier.padding(top = 8.dp)) {
                 onNextImage?.let { cb ->
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), shrinkControls) { trackMenuItem("${prefix}next"); cb() }
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), mode3D) { trackMenuItem("${prefix}next"); cb() }
                 }
                 onPreviousImage?.let { cb ->
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_previous_label), shrinkControls) { trackMenuItem("${prefix}previous"); cb() }
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_previous_label), mode3D) { trackMenuItem("${prefix}previous"); cb() }
                 }
                 onToggleInfoPanel?.let { cb ->
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), shrinkControls) { trackMenuItem("info_panel"); cb() }
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), mode3D) { trackMenuItem("info_panel"); cb() }
                 }
                 onExitFullscreen?.let { cb ->
-                    SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), shrinkControls) { trackMenuItem("${prefix}exit_fullscreen"); cb() }
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), mode3D) { trackMenuItem("${prefix}exit_fullscreen"); cb() }
                 }
             }
         }
@@ -348,7 +348,7 @@ fun ViewerMenuRows(
  * a rounded, faintly outlined box with a bold title on top.
  */
 @Composable
-private fun SettingsMenuTile(title: String, shrinkControls: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun SettingsMenuTile(title: String, mode3D: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Column(
         modifier = modifier
@@ -363,7 +363,7 @@ private fun SettingsMenuTile(title: String, shrinkControls: Boolean, modifier: M
             text = title,
             style = TextStyle(
                 color = Color.White,
-                fontSize = if (shrinkControls) SettingsMenuShrunkFontSize else 14.sp,
+                fontSize = if (mode3D) SettingsMenuShrunkFontSize else 14.sp,
                 fontWeight = FontWeight.Bold,
             ),
         )

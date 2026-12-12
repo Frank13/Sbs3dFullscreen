@@ -148,7 +148,7 @@ fun ImageScreen(
     onFullscreenScrollDurationMs: (Long) -> Unit = {},
     // Set only while playing a playlist photo: its comment is drawn over the photo (see PlaylistCommentOverlay).
     playlistComment: PlaylistItem? = null,
-    shrinkControls: Boolean = false,
+    mode3D: Boolean = false,
     initialMenuExpanded: Boolean = false,
     manualAlignMode: Boolean = false,
     manualAlignOffsetX: Float = 0f,
@@ -178,7 +178,7 @@ fun ImageScreen(
     onFavoritesOnlyChosen: (Boolean) -> Unit = {},
     onExcludeStereoIssuesChosen: (Boolean) -> Unit = {},
     onHalveLeftRightImagesChosen: (Boolean) -> Unit = {},
-    onShrinkControlsChosen: (Boolean) -> Unit = {},
+    onMode3DChosen: (Boolean) -> Unit = {},
     onManualAlignStepPercentChosen: (Float) -> Unit = {},
     onExitFullscreen: () -> Unit = {},
     onNextImage: () -> Unit = {},
@@ -304,7 +304,7 @@ fun ImageScreen(
     // DisposableEffect) races with a later recomposition.
     var infoPanelDialogOpen by remember(file) { mutableStateOf(false) }
 
-    // Under "shrink controls" every dialog below renders in-scene (see ShrinkControls.kt's
+    // Under "3D mode" every dialog below renders in-scene (see Mode3D.kt's
     // Stereo3DAlertDialog) rather than as a separate native window, so its TextButtons/TextFields
     // are real, focusable Compose nodes in the SAME window as Main.kt's root Box - reported up via
     // onDialogShownChanged so Main.kt's onPreviewKeyEvent stops hijacking Escape/Space/arrow
@@ -381,7 +381,8 @@ fun ImageScreen(
     // two layouts (the comparison layout zooms each quarter-window sub-box, not each half).
     val zoomAllowed = !cropMode && !spotIssuesMode && !copyMode &&
         fullscreenScrollPhoto == null && !anyDialogShown
-    val zoomPerSubBox = clickAlignMode && halveLeftRightImages
+    val imageScaleX = imageScaleX(mode3D, halveLeftRightImages)
+    val zoomPerSubBox = clickAlignMode && mode3D
     var zoom by remember(file, zoomPerSubBox) { mutableStateOf(1f) }
     var zoomPan by remember(file, zoomPerSubBox) { mutableStateOf(Offset.Zero) }
     // While zoomed, a click-drag on the photo pans it (riding on Stereo3DCursorHost's rect drag,
@@ -412,7 +413,7 @@ fun ImageScreen(
                 val onPointSet = if (copyPickingPoints) photoToolActions.onCopyAlignPointSet else photoToolActions.onClickAlignPointSet
                 if (bitmap != null) {
                     val halfWidthSrc = bitmap.width / 2
-                    if (halveLeftRightImages) {
+                    if (mode3D) {
                         // Comparison layout (see ClickAlignComparisonLayout): both physical halves
                         // show an identical [left image | right image] pair, so isRightHalf is
                         // irrelevant - halfLocal is always relative to one physical half, which
@@ -422,23 +423,23 @@ fun ImageScreen(
                         val localX = if (isLeftSub) halfLocal.x else halfLocal.x - subBoxWidthPx
                         // zoom/zoomPan stay 1x/zero for copy's point picking (zoom not allowed there).
                         val unzoomed = zoomToBox(Offset(localX, halfLocal.y), zoom, zoomPan)
-                        val point = pixelToImageFraction(unzoomed, subBoxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, halveLeftRightImages)
+                        val point = pixelToImageFraction(unzoomed, subBoxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, imageScaleX)
                         onPointSet(isLeftSub, point)
                     } else {
                         // Default layout: each physical half already shows one whole eye's photo
                         // (see StereoImage's doc), so isRightHalf alone says which eye was clicked.
                         val unzoomed = zoomToBox(halfLocal, zoom, zoomPan)
-                        val point = pixelToImageFraction(unzoomed, halfWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, false)
+                        val point = pixelToImageFraction(unzoomed, halfWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, imageScaleX)
                         onPointSet(!isRightHalf, point)
                     }
                 }
             },
-            shrinkControls = shrinkControls,
-            // Normally the cursor's depth registry is only consulted under "shrink controls" (see
+            mode3D = mode3D,
+            // Normally the cursor's depth registry is only consulted under "3D mode" (see
             // Stereo3DCursorHost's doc) - overridden on here too while the click-align tool is
             // active, so the cursor matches the 0%-depth image/crosshairs it's hovering (see the
             // .cursor3DDepthTarget(0f) below) instead of always floating at the default -1%.
-            useDepthRegistry = shrinkControls || clickAlignMode || copyMode,
+            useDepthRegistry = mode3D || clickAlignMode || copyMode,
             outlineOnly = manualAlignMode || clickAlignMode || copyPickingPoints,
             // The brush outline (see CopyBrushOutline) stands in for the cursor over the photo.
             hideDotOffTargets = copyPainting,
@@ -488,7 +489,7 @@ fun ImageScreen(
                     } else {
                         val (origin, cropSize) = copyEyeCrop(bitmap, aligned = !copyUnalignedPreview, copyAlignLeftPoint, copyAlignRightPoint,
                             isLeftEye = !copyDirection.targetIsRight)
-                        val to = logicalToEyeFraction(current, halfWidthPx, boxHeightPx, origin, cropSize, bitmap, halveLeftRightImages)
+                        val to = logicalToEyeFraction(current, halfWidthPx, boxHeightPx, origin, cropSize, bitmap, imageScaleX)
                         photoToolActions.onCopyPaintStroke(bitmap.width / 2, bitmap.height, lastCopyPaint.value, to)
                         lastCopyPaint.value = to
                     }
@@ -505,7 +506,7 @@ fun ImageScreen(
                 if (copyPainting || zoomPanning) return@onRectDragEnd
                 val bitmap = imageBitmap
                 if (bitmap != null) {
-                    val frac = computeDragFraction(bitmap, halveLeftRightImages, halfWidthPx, boxHeightPx, start, end)
+                    val frac = computeDragFraction(bitmap, imageScaleX, halfWidthPx, boxHeightPx, start, end)
                     if (frac != null) {
                         if (spotIssuesMode) {
                             photoToolActions.onSpotIssueRectAdded(IssueRectFraction(frac[0], frac[1], frac[2], frac[3]))
@@ -535,30 +536,30 @@ fun ImageScreen(
                 imageBitmap?.let { bitmap ->
                     val preview = clickAlignPreview
                     if (copyPainting) {
-                        CopyFromImageView(bitmap, halveLeftRightImages, copyDirection, copyAlignLeftPoint, copyAlignRightPoint,
+                        CopyFromImageView(bitmap, imageScaleX, copyDirection, copyAlignLeftPoint, copyAlignRightPoint,
                             aligned = !copyUnalignedPreview, copyMask)
-                        CopyBrushOutline(bitmap, halveLeftRightImages, copyBrushPos, copyBrushRadius, copyAlignLeftPoint, copyAlignRightPoint,
-                            aligned = !copyUnalignedPreview, isLeftEye = !copyDirection.targetIsRight, shrinkControls)
-                    } else if (copyPickingPoints && halveLeftRightImages) {
-                        ClickAlignComparisonLayout(bitmap, halveLeftRightImages)
+                        CopyBrushOutline(bitmap, imageScaleX, copyBrushPos, copyBrushRadius, copyAlignLeftPoint, copyAlignRightPoint,
+                            aligned = !copyUnalignedPreview, isLeftEye = !copyDirection.targetIsRight, mode3D)
+                    } else if (copyPickingPoints && mode3D) {
+                        ClickAlignComparisonLayout(bitmap, imageScaleX)
                     } else if (clickAlignMode && clickAlignPreviewActive && preview != null) {
                         when (preview) {
-                            is ClickAlign.Preview.Split -> ClickAlignSplitPreview(preview.left, preview.right, halveLeftRightImages)
+                            is ClickAlign.Preview.Split -> ClickAlignSplitPreview(preview.left, preview.right, imageScaleX)
                             is ClickAlign.Preview.Anaglyph -> ClickAlignAnaglyphPreview(preview.bitmap)
                         }
-                    } else if (clickAlignMode && halveLeftRightImages) {
-                        ClickAlignComparisonLayout(bitmap, halveLeftRightImages, zoom, zoomPan)
+                    } else if (clickAlignMode && mode3D) {
+                        ClickAlignComparisonLayout(bitmap, imageScaleX, zoom, zoomPan)
                     } else if (fullscreenScrollPhoto != null && fullscreenScrollDurationMs != null && !manualAlignMode && !cropMode && cropRect == null) {
-                        FullscreenScrollStereoImage(bitmap, fullscreenScrollPhoto, fullscreenScrollDurationMs, halveLeftRightImages,
+                        FullscreenScrollStereoImage(bitmap, fullscreenScrollPhoto, fullscreenScrollDurationMs, if (mode3D) 0.5f else 1f,
                             scrollSpeedLimitPercent, onFullscreenScrollDurationMs)
                     } else {
-                        StereoImage(bitmap, halveLeftRightImages, manualAlignOffsetX, manualAlignOffsetY, cropRect, zoom, zoomPan)
+                        StereoImage(bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect, zoom, zoomPan)
                     }
                     if (clickAlignMode && !(clickAlignPreviewActive && preview != null)) {
-                        ClickAlignPointsOverlay(bitmap, halveLeftRightImages, shrinkControls, clickAlignLeftPoint, clickAlignRightPoint, zoom, zoomPan)
+                        ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, clickAlignLeftPoint, clickAlignRightPoint, zoom, zoomPan)
                     }
                     if (copyPickingPoints) {
-                        ClickAlignPointsOverlay(bitmap, halveLeftRightImages, shrinkControls, copyAlignLeftPoint, copyAlignRightPoint)
+                        ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, copyAlignLeftPoint, copyAlignRightPoint)
                     }
                     playlistComment?.let { PlaylistCommentOverlay(it) }
                 }
@@ -569,22 +570,22 @@ fun ImageScreen(
                 }
                 imageBitmap?.let { bitmap ->
                     SpotIssueRectsOverlayIfAny(
-                        bitmap, halveLeftRightImages, halfWidthPx, boxHeightPx,
+                        bitmap, imageScaleX, halfWidthPx, boxHeightPx,
                         spotIssueRects, spotIssueDragStartPx, spotIssueDragCurrentPx,
                     )
                 }
-                RawEditedLabelOverlay(file, shrinkControls)
+                RawEditedLabelOverlay(file, mode3D)
                 if (showSettingsMenu) SettingsMenuOverlay(
                     keepBestOfEachOnly,
                     favoritesOnly,
                     excludeStereoIssues,
                     halveLeftRightImages,
-                    shrinkControls,
+                    mode3D,
                     onKeepBestOfEachOnlyChosen,
                     onFavoritesOnlyChosen,
                     onExcludeStereoIssuesChosen,
                     onHalveLeftRightImagesChosen,
-                    onShrinkControlsChosen,
+                    onMode3DChosen,
                     onExitFullscreen,
                     onNextImage,
                     onPreviousImage,
@@ -598,7 +599,7 @@ fun ImageScreen(
                 if (showInfoPanel) {
                     InfoPanel(
                         file,
-                        shrinkControls = shrinkControls,
+                        mode3D = mode3D,
                         onDialogOpenChanged = { infoPanelDialogOpen = it },
                         onExifUpdated = { exifUpdateToken++ },
                         onExifUpdateFailed = { exifUpdateFailedToken++ },
@@ -643,11 +644,11 @@ fun ImageScreen(
                 // LocalCursorHitRegistry CompositionLocalProvider - same reasoning as InfoPanel's
                 // own dialogs (its showDeleteConfirmDialog/showWarningEraseDialog/... below), which
                 // is why the cursor dot stays visible and cursor3DClickTarget works over THOSE but
-                // not over a dialog declared outside this Box under "shrink controls" (a sibling
+                // not over a dialog declared outside this Box under "3D mode" (a sibling
                 // dialog escapes both).
                 if (pendingNavigation != null) {
                     UnsavedAlignedChangesDialog(
-                        shrinkControls = shrinkControls,
+                        mode3D = mode3D,
                         onSave = onConfirmSaveAlignedAndNavigate,
                         onDiscard = onDiscardAlignedPreviewAndNavigate,
                         onCancel = onCancelPendingNavigation,
@@ -655,7 +656,7 @@ fun ImageScreen(
                 }
                 if (showShareDialog) {
                     ShareTypeDialog(
-                        shrinkControls = shrinkControls,
+                        mode3D = mode3D,
                         initialType = lastShareType,
                         initialDestination = lastShareDestination,
                         onConfirm = { type, destination ->
@@ -667,7 +668,7 @@ fun ImageScreen(
                 }
                 if (showSettingsDialog) {
                     SettingsDialog(
-                        shrinkControls = shrinkControls,
+                        mode3D = mode3D,
                         manualAlignStepPercent = manualAlignStepPercent,
                         onManualAlignStepPercentChosen = onManualAlignStepPercentChosen,
                         onDismiss = { showSettingsDialog = false },
@@ -683,7 +684,7 @@ fun ImageScreen(
  * whether it's attached to an outgoing email or copied to the Downloads folder (see Share.kt) -
  * goes through AdaptiveAlertDialog like every other confirmation dialog in this app (e.g.
  * InfoPanel's delete-choice dialog), so it's a plain, non-stereo-duplicated AlertDialog normally,
- * or an in-scene duplicated/shrunk one under "shrink controls" (see ShrinkControls.kt). Unlike a
+ * or an in-scene duplicated/shrunk one under "3D mode" (see Mode3D.kt). Unlike a
  * plain confirmation dialog this needs two independent choices before it can act, so - unlike the
  * old one-tap-per-TextButton version - both are radio-button groups and [onConfirm] only fires
  * once on the OK button. [initialType]/[initialDestination] seed the radio selection with
@@ -693,7 +694,7 @@ fun ImageScreen(
  */
 @Composable
 internal fun ShareTypeDialog(
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     initialType: Share.ShareType,
     initialDestination: Share.Destination,
     onConfirm: (Share.ShareType, Share.Destination) -> Unit,
@@ -702,7 +703,7 @@ internal fun ShareTypeDialog(
     var type by remember { mutableStateOf(initialType) }
     var destination by remember { mutableStateOf(initialDestination) }
     AdaptiveAlertDialog(
-        shrinkControls = shrinkControls,
+        mode3D = mode3D,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.share_dialog_title)) },
         text = {
@@ -735,12 +736,12 @@ internal fun ShareTypeDialog(
  * reformatted value fighting the user mid-typing).
  */
 @Composable
-internal fun SettingsDialog(shrinkControls: Boolean, manualAlignStepPercent: Float, onManualAlignStepPercentChosen: (Float) -> Unit, onDismiss: () -> Unit) {
+internal fun SettingsDialog(mode3D: Boolean, manualAlignStepPercent: Float, onManualAlignStepPercentChosen: (Float) -> Unit, onDismiss: () -> Unit) {
     var fieldValue by remember { mutableStateOf(TextFieldValue("%.1f".format(manualAlignStepPercent))) }
     // See StereoIssueCommentDialog's matching comment.
     var caretVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(shrinkControls) {
-        if (!shrinkControls) return@LaunchedEffect
+    LaunchedEffect(mode3D) {
+        if (!mode3D) return@LaunchedEffect
         while (true) {
             delay(500)
             caretVisible = !caretVisible
@@ -751,12 +752,12 @@ internal fun SettingsDialog(shrinkControls: Boolean, manualAlignStepPercent: Flo
         onDismiss()
     }
     AdaptiveAlertDialog(
-        shrinkControls = shrinkControls,
+        mode3D = mode3D,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.image_settings_settings_label)) },
         text = {
             Column {
-                ManualAlignStepSettingRow(fieldValue, shrinkControls, caretVisible, onValueChange = { fieldValue = it })
+                ManualAlignStepSettingRow(fieldValue, mode3D, caretVisible, onValueChange = { fieldValue = it })
             }
         },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.cursor3DClickTarget(onConfirm)) { Text(stringResource(Res.string.ok)) } },
@@ -769,13 +770,13 @@ internal fun SettingsDialog(shrinkControls: Boolean, manualAlignStepPercent: Flo
  *  treatment (and same auto-focus-without-a-click rationale) as StereoIssueCommentDialog's text
  *  field. */
 @Composable
-private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, shrinkControls: Boolean, caretVisible: Boolean, onValueChange: (TextFieldValue) -> Unit) {
+private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, mode3D: Boolean, caretVisible: Boolean, onValueChange: (TextFieldValue) -> Unit) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.image_settings_manual_align_step_label))
         Spacer(Modifier.width(12.dp))
-        if (shrinkControls) {
+        if (mode3D) {
             StereoBlinkingCaretTextField(
                 value = fieldValue,
                 onValueChange = onValueChange,
@@ -794,7 +795,7 @@ private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, shrinkControls
             }
         }
         Spacer(Modifier.width(4.dp))
-        Text("%", style = TextStyle(fontSize = if (shrinkControls) SettingsMenuShrunkFontSize else TextUnit.Unspecified))
+        Text("%", style = TextStyle(fontSize = if (mode3D) SettingsMenuShrunkFontSize else TextUnit.Unspecified))
     }
 }
 
@@ -805,9 +806,9 @@ private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, shrinkControls
  * AdaptiveAlertDialog treatment as [ShareTypeDialog].
  */
 @Composable
-private fun UnsavedAlignedChangesDialog(shrinkControls: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
+private fun UnsavedAlignedChangesDialog(mode3D: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
     AdaptiveAlertDialog(
-        shrinkControls = shrinkControls,
+        mode3D = mode3D,
         onDismissRequest = onCancel,
         title = { Text(stringResource(Res.string.unsaved_align_changes_dialog_title)) },
         text = { Text(stringResource(Res.string.unsaved_align_changes_dialog_message)) },
@@ -878,7 +879,7 @@ private fun CropDrawOverlayHalf(rectPx: Rect, offsetX: Dp) {
  */
 private fun computeDragFraction(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
     halfWidthPx: Float,
     boxHeightPx: Float,
     start: Offset,
@@ -890,7 +891,7 @@ private fun computeDragFraction(
     val bottom = maxOf(start.y, end.y)
     if (right - left < MinRectDragPx || bottom - top < MinRectDragPx) return null
     val halfWidthSrc = bitmap.width / 2
-    val effectiveWidthPx = if (halveLeftRightImages) halfWidthSrc / 2f else halfWidthSrc.toFloat()
+    val effectiveWidthPx = halfWidthSrc * scaleX
     val scale = minOf(halfWidthPx / effectiveWidthPx, boxHeightPx / bitmap.height)
     val dstWidth = effectiveWidthPx * scale
     val dstHeight = bitmap.height * scale
@@ -908,9 +909,9 @@ private fun computeDragFraction(
 
 /** Inverse of [computeDragFraction]'s scale/offset math: converts one already-drawn [IssueRectFraction]
  *  back into left-half-local screen px, so it can be redrawn as an overlay alongside the live drag. */
-private fun issueRectToPx(rect: IssueRectFraction, bitmap: ImageBitmap, halveLeftRightImages: Boolean, halfWidthPx: Float, boxHeightPx: Float): Rect {
+private fun issueRectToPx(rect: IssueRectFraction, bitmap: ImageBitmap, scaleX: Float, halfWidthPx: Float, boxHeightPx: Float): Rect {
     val halfWidthSrc = bitmap.width / 2
-    val effectiveWidthPx = if (halveLeftRightImages) halfWidthSrc / 2f else halfWidthSrc.toFloat()
+    val effectiveWidthPx = halfWidthSrc * scaleX
     val scale = minOf(halfWidthPx / effectiveWidthPx, boxHeightPx / bitmap.height)
     val dstWidth = effectiveWidthPx * scale
     val dstHeight = bitmap.height * scale
@@ -926,7 +927,7 @@ private fun issueRectToPx(rect: IssueRectFraction, bitmap: ImageBitmap, halveLef
  * to an arbitrary box/source size (not just "one eye-half's own box") so ClickAlign's two layouts -
  * the default full [halfWidthPx]-wide box and the comparison layout's quarter-window sub-boxes (see
  * [ClickAlignComparisonLayout]) - can both convert a single click/point through the same math a
- * dragged rectangle already uses. [halveLeftRightImages] applies the same squeeze [StereoHalfImage]
+ * dragged rectangle already uses. [scaleX] applies the same horizontal scale [StereoHalfImage]
  * does, so a point placed in the comparison layout survives round-tripping if the display mode
  * toggles - though in practice this tool is only shown in one mode at a time (see PhotoToolsState).
  */
@@ -936,9 +937,9 @@ private fun pixelToImageFraction(
     boxHeightPx: Float,
     srcWidth: Int,
     srcHeight: Int,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
 ): PointFraction {
-    val effectiveWidthPx = if (halveLeftRightImages) srcWidth / 2f else srcWidth.toFloat()
+    val effectiveWidthPx = srcWidth * scaleX
     val scale = minOf(boxWidthPx / effectiveWidthPx, boxHeightPx / srcHeight)
     val dstWidth = effectiveWidthPx * scale
     val dstHeight = srcHeight * scale
@@ -958,9 +959,9 @@ private fun imageFractionToPixel(
     boxHeightPx: Float,
     srcWidth: Int,
     srcHeight: Int,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
 ): Offset {
-    val effectiveWidthPx = if (halveLeftRightImages) srcWidth / 2f else srcWidth.toFloat()
+    val effectiveWidthPx = srcWidth * scaleX
     val scale = minOf(boxWidthPx / effectiveWidthPx, boxHeightPx / srcHeight)
     val dstWidth = effectiveWidthPx * scale
     val dstHeight = srcHeight * scale
@@ -978,14 +979,14 @@ private fun imageFractionToPixel(
 @Composable
 private fun SpotIssueRectsOverlayIfAny(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
     halfWidthPx: Float,
     boxHeightPx: Float,
     rects: List<IssueRectFraction>,
     liveDragStartPx: Offset?,
     liveDragCurrentPx: Offset?,
 ) {
-    val screenRects = rects.map { issueRectToPx(it, bitmap, halveLeftRightImages, halfWidthPx, boxHeightPx) }
+    val screenRects = rects.map { issueRectToPx(it, bitmap, scaleX, halfWidthPx, boxHeightPx) }
     val liveRect = if (liveDragStartPx != null && liveDragCurrentPx != null) {
         Rect(
             left = minOf(liveDragStartPx.x, liveDragCurrentPx.x),
@@ -1023,10 +1024,9 @@ private fun SpotIssueRectsOverlayHalf(rectsPx: List<Rect>, offsetX: Dp) {
  * source image taller (relative to width) than the window, fitting as one unit would only letterbox
  * the two outer edges, pushing the split off-center from each half's own midpoint.
  *
- * When [halveLeftRightImages] is on, each half is additionally squeezed horizontally by 2 before
- * being fit - a Half-SBS 3D monitor (native window width, hardware unsqueezes each half per eye)
- * needs that squeeze; a Full-SBS monitor (native window width already double, no hardware unsqueeze)
- * wants the toggle off.
+ * Each half's width is multiplied by [scaleX] before being fit - see [imageScaleX]: 0.5 squeezes
+ * a full-width eye for a Half-SBS 3D display (whose hardware unsqueezes each half per eye), 2
+ * stretches a half-width eye back to its real proportions on a display that doesn't unsqueeze.
  *
  * [manualAlignOffsetX]/[manualAlignOffsetY] (fractions of the eye-half's width/height, 0 unless
  * manual-align mode is active - see PhotoToolsState.manualAlignOffsetX/Y) nudge the right half
@@ -1049,7 +1049,7 @@ private fun SpotIssueRectsOverlayHalf(rectsPx: List<Rect>, offsetX: Dp) {
 @Composable
 private fun StereoImage(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
     manualAlignOffsetX: Float = 0f,
     manualAlignOffsetY: Float = 0f,
     cropRect: CropRectFraction? = null,
@@ -1079,10 +1079,10 @@ private fun StereoImage(
     }
     Row(modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f).then(zoomModifier), contentAlignment = Alignment.Center) {
-            StereoHalfImage(bitmap, leftOffset, cropSize, halveLeftRightImages)
+            StereoHalfImage(bitmap, leftOffset, cropSize, scaleX)
         }
         Box(Modifier.fillMaxSize().weight(1f).then(zoomModifier), contentAlignment = Alignment.Center) {
-            StereoHalfImage(bitmap, rightOffset, cropSize, halveLeftRightImages)
+            StereoHalfImage(bitmap, rightOffset, cropSize, scaleX)
         }
     }
 }
@@ -1125,14 +1125,14 @@ private fun clampedPan(pan: Offset, zoom: Float, boxWidth: Float, boxHeight: Flo
 
 /**
  * Crops [bitmap] to the [srcOffset]/[srcSize] region and fits+centers it within this composable's
- * own box (squeezing its width by 2 first when [halveLeftRightImages] is on). Plain [Image] can't
+ * own box (its width multiplied by [scaleX] first, see [imageScaleX]). Plain [Image] can't
  * crop a sub-region of a bitmap (its `contentScale` always maps the whole source), so this draws
  * directly via [Canvas]'s source-rect [drawImage].
  */
 @Composable
-private fun StereoHalfImage(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: IntSize, halveLeftRightImages: Boolean) {
+private fun StereoHalfImage(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: IntSize, scaleX: Float) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val effectiveWidthPx = if (halveLeftRightImages) srcSize.width / 2f else srcSize.width.toFloat()
+        val effectiveWidthPx = srcSize.width * scaleX
         val scale = minOf(size.width / effectiveWidthPx, size.height / srcSize.height)
         val dstWidth = effectiveWidthPx * scale
         val dstHeight = srcSize.height * scale
@@ -1154,7 +1154,7 @@ private val ClickAlignCrosshairArm = 14.dp
 private val ClickAlignCrosshairStroke = 3.dp
 
 /**
- * The "click matching points" tool's layout for half-width display (see CLAUDE.md's Stereo/SBS
+ * The "click matching points" tool's layout in 3D mode (see CLAUDE.md's Stereo/SBS
  * note and PhotoToolsState.clickAlignMode): both physical halves of the window show an *identical*
  * flat side-by-side pair - the left-eye photo, then the right-eye photo - rather than the normal
  * per-eye stereo split, so the user can see and click both images regardless of which half they're
@@ -1163,47 +1163,47 @@ private val ClickAlignCrosshairStroke = 3.dp
  * literally identical, not floating apart.
  */
 @Composable
-private fun ClickAlignComparisonLayout(bitmap: ImageBitmap, halveLeftRightImages: Boolean, zoom: Float = 1f, zoomPan: Offset = Offset.Zero) {
+private fun ClickAlignComparisonLayout(bitmap: ImageBitmap, scaleX: Float, zoom: Float = 1f, zoomPan: Offset = Offset.Zero) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, halveLeftRightImages, zoom, zoomPan) }
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, halveLeftRightImages, zoom, zoomPan) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, scaleX, zoom, zoomPan) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonHalf(bitmap, scaleX, zoom, zoomPan) }
     }
 }
 
 /** [zoom]/[zoomPan] apply to each of the four sub-boxes alike, so both eyes' photos show the same region. */
 @Composable
-private fun ClickAlignComparisonHalf(bitmap: ImageBitmap, halveLeftRightImages: Boolean, zoom: Float, zoomPan: Offset) {
+private fun ClickAlignComparisonHalf(bitmap: ImageBitmap, scaleX: Float, zoom: Float, zoomPan: Offset) {
     val halfWidth = bitmap.width / 2
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f).zoomed(zoom, zoomPan), contentAlignment = Alignment.Center) {
-            StereoHalfImage(bitmap, IntOffset(0, 0), IntSize(halfWidth, bitmap.height), halveLeftRightImages)
+            StereoHalfImage(bitmap, IntOffset(0, 0), IntSize(halfWidth, bitmap.height), scaleX)
         }
         Box(Modifier.fillMaxSize().weight(1f).zoomed(zoom, zoomPan), contentAlignment = Alignment.Center) {
-            StereoHalfImage(bitmap, IntOffset(halfWidth, 0), IntSize(halfWidth, bitmap.height), halveLeftRightImages)
+            StereoHalfImage(bitmap, IntOffset(halfWidth, 0), IntSize(halfWidth, bitmap.height), scaleX)
         }
     }
 }
 
 /**
- * Shift-held preview in half-width display mode (see ClickAlign.Preview.Split's doc): the real
+ * Shift-held preview in 3D mode (see ClickAlign.Preview.Split's doc): the real
  * per-eye split the saved result would actually look like, in place of [ClickAlignComparisonLayout]'s
  * flat comparison view - same layout shape as [StereoImage] but from two already-cropped/aligned
  * bitmaps instead of one combined source with an offset.
  */
 @Composable
-private fun ClickAlignSplitPreview(left: ImageBitmap, right: ImageBitmap, halveLeftRightImages: Boolean) {
+private fun ClickAlignSplitPreview(left: ImageBitmap, right: ImageBitmap, scaleX: Float) {
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-            StereoHalfImage(left, IntOffset(0, 0), IntSize(left.width, left.height), halveLeftRightImages)
+            StereoHalfImage(left, IntOffset(0, 0), IntSize(left.width, left.height), scaleX)
         }
         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-            StereoHalfImage(right, IntOffset(0, 0), IntSize(right.width, right.height), halveLeftRightImages)
+            StereoHalfImage(right, IntOffset(0, 0), IntSize(right.width, right.height), scaleX)
         }
     }
 }
 
 /**
- * Shift-held preview in full-width display mode (see ClickAlign.Preview.Anaglyph's doc): the two
+ * Shift-held preview on a 2D display, 3D mode off (see ClickAlign.Preview.Anaglyph's doc): the two
  * aligned crops combined into one red/cyan image, full-bleed across the *whole* window - not split,
  * not duplicated per half, since an anaglyph is meant to be viewed as one unified image.
  */
@@ -1226,29 +1226,29 @@ private fun ClickAlignAnaglyphPreview(bitmap: ImageBitmap) {
  * Draws a pink crosshair at [leftPoint]/[rightPoint] (see PhotoToolsState.clickAlignLeftPoint/
  * RightPoint), whichever are non-null, in the layout currently showing (see ImageScreen's
  * clickAlignMode branch) - the comparison layout's two-sub-box-per-half shape when
- * [halveLeftRightImages] is on, or the plain per-half shape otherwise. No-op while neither point is
+ * [mode3D] (3D mode) is on, or the plain per-half shape otherwise. No-op while neither point is
  * set yet, same "don't compose an empty overlay" treatment as SpotIssueRectsOverlayIfAny.
  */
 @Composable
 private fun ClickAlignPointsOverlay(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
-    shrinkControls: Boolean,
+    scaleX: Float,
+    mode3D: Boolean,
     leftPoint: PointFraction?,
     rightPoint: PointFraction?,
     zoom: Float = 1f,
     zoomPan: Offset = Offset.Zero,
 ) {
     if (leftPoint == null && rightPoint == null) return
-    if (halveLeftRightImages) {
+    if (mode3D) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, halveLeftRightImages, shrinkControls, leftPoint, rightPoint, zoom, zoomPan) }
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, halveLeftRightImages, shrinkControls, leftPoint, rightPoint, zoom, zoomPan) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, scaleX, mode3D, leftPoint, rightPoint, zoom, zoomPan) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignComparisonCrosshairs(bitmap, scaleX, mode3D, leftPoint, rightPoint, zoom, zoomPan) }
         }
     } else {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
-            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, scaleX, mode3D, zoom, zoomPan) }
+            Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, scaleX, mode3D, zoom, zoomPan) }
         }
     }
 }
@@ -1256,16 +1256,16 @@ private fun ClickAlignPointsOverlay(
 @Composable
 private fun ClickAlignComparisonCrosshairs(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
-    shrinkControls: Boolean,
+    scaleX: Float,
+    mode3D: Boolean,
     leftPoint: PointFraction?,
     rightPoint: PointFraction?,
     zoom: Float,
     zoomPan: Offset,
 ) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
-        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, halveLeftRightImages, shrinkControls, zoom, zoomPan) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(leftPoint, bitmap, scaleX, mode3D, zoom, zoomPan) }
+        Box(Modifier.fillMaxSize().weight(1f)) { ClickAlignCrosshairInBox(rightPoint, bitmap, scaleX, mode3D, zoom, zoomPan) }
     }
 }
 
@@ -1273,15 +1273,15 @@ private fun ClickAlignComparisonCrosshairs(
  * Drawn as a small fixed-size box offset to [point]'s screen position - same idiom as Cursor3D.kt's
  * CursorDot - rather than drawing straight into a full-size Canvas, so [shrinkHorizontally] can
  * squeeze just the crosshair's own width by half around its own center (per the user's ask that it
- * "follow the same rules" as every other control under "shrink controls") without moving where it
+ * "follow the same rules" as every other control under "3D mode") without moving where it
  * points, the same way the cursor dot itself already does.
  */
 @Composable
 private fun ClickAlignCrosshairInBox(
     point: PointFraction?,
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
-    shrinkControls: Boolean,
+    scaleX: Float,
+    mode3D: Boolean,
     zoom: Float = 1f,
     zoomPan: Offset = Offset.Zero,
 ) {
@@ -1293,14 +1293,14 @@ private fun ClickAlignCrosshairInBox(
         val boxHeightPx = with(density) { maxHeight.toPx() }
         val halfWidthSrc = bitmap.width / 2
         // Only the position follows the zoom - the crosshair itself keeps its fixed size.
-        val pos = boxToZoom(imageFractionToPixel(point, boxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, halveLeftRightImages), zoom, zoomPan)
+        val pos = boxToZoom(imageFractionToPixel(point, boxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, scaleX), zoom, zoomPan)
         val xDp = with(density) { pos.x.toDp() }
         val yDp = with(density) { pos.y.toDp() }
         Box(
             Modifier
                 .offset(x = xDp - ClickAlignCrosshairArm, y = yDp - ClickAlignCrosshairArm)
                 .size(ClickAlignCrosshairArm * 2)
-                .shrinkHorizontally(shrinkControls, TransformOrigin.Center),
+                .shrinkHorizontally(mode3D, TransformOrigin.Center),
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val armPx = size.width / 2f
@@ -1328,9 +1328,21 @@ private fun copyEyeCrop(bitmap: ImageBitmap, aligned: Boolean, left: PointFracti
     return origin to IntSize(halfWidth - abs(dx), heightPx - abs(dy))
 }
 
+/**
+ * Horizontal scale applied to each eye-half of a photo/video before fitting it into its half of the
+ * window, from the two display settings: [mode3D] ("3D mode": the display is a Half-SBS 3D
+ * monitor/projector that stretches each half 2x, so the frame must be squeezed 2x) and
+ * [contentFullWidth] ("My content is in full-width images": each eye is stored at its real
+ * proportions; off = half-width/squeezed content, each eye must be stretched 2x). The two multiply:
+ * 3D mode + full width = 0.5, 3D mode + half width = 1 (already squeezed), 2D + full width = 1,
+ * 2D + half width = 2.
+ */
+fun imageScaleX(mode3D: Boolean, contentFullWidth: Boolean): Float =
+    (if (mode3D) 0.5f else 1f) * (if (contentFullWidth) 1f else 2f)
+
 /** Where [StereoHalfImage]'s fit-and-center math puts a [cropSize] region inside a [boxWidth]x[boxHeight] box: (dst top-left, dst size). */
-private fun fitCrop(cropSize: IntSize, boxWidth: Float, boxHeight: Float, halveLeftRightImages: Boolean): Pair<Offset, Size> {
-    val effectiveWidthPx = if (halveLeftRightImages) cropSize.width / 2f else cropSize.width.toFloat()
+private fun fitCrop(cropSize: IntSize, boxWidth: Float, boxHeight: Float, scaleX: Float): Pair<Offset, Size> {
+    val effectiveWidthPx = cropSize.width * scaleX
     val scale = minOf(boxWidth / effectiveWidthPx, boxHeight / cropSize.height)
     val dstWidth = effectiveWidthPx * scale
     val dstHeight = cropSize.height * scale
@@ -1345,9 +1357,9 @@ private fun logicalToEyeFraction(
     origin: IntOffset,
     cropSize: IntSize,
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
 ): PointFraction {
-    val (dstOffset, dstSize) = fitCrop(cropSize, halfWidthPx, boxHeightPx, halveLeftRightImages)
+    val (dstOffset, dstSize) = fitCrop(cropSize, halfWidthPx, boxHeightPx, scaleX)
     val eyeX = origin.x + (pos.x - dstOffset.x) / dstSize.width * cropSize.width
     val eyeY = origin.y + (pos.y - dstOffset.y) / dstSize.height * cropSize.height
     return PointFraction(eyeX / (bitmap.width / 2), eyeY / bitmap.height)
@@ -1364,7 +1376,7 @@ private fun logicalToEyeFraction(
 @Composable
 private fun CopyFromImageView(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
     direction: CopyDirection,
     left: PointFraction,
     right: PointFraction,
@@ -1379,7 +1391,7 @@ private fun CopyFromImageView(
         for (isLeftEye in listOf(true, false)) {
             val isTarget = isLeftEye != direction.targetIsRight
             Box(Modifier.fillMaxSize().weight(1f)) {
-                CopyFromImageHalf(bitmap, halveLeftRightImages, isLeftEye, left, right, aligned, if (isTarget) maskBitmap else null, offset)
+                CopyFromImageHalf(bitmap, scaleX, isLeftEye, left, right, aligned, if (isTarget) maskBitmap else null, offset)
             }
         }
     }
@@ -1388,7 +1400,7 @@ private fun CopyFromImageView(
 @Composable
 private fun CopyFromImageHalf(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
     isLeftEye: Boolean,
     left: PointFraction,
     right: PointFraction,
@@ -1399,7 +1411,7 @@ private fun CopyFromImageHalf(
     val halfWidth = bitmap.width / 2
     val (origin, cropSize) = copyEyeCrop(bitmap, aligned, left, right, isLeftEye)
     Canvas(Modifier.fillMaxSize()) {
-        val (dst, dstSize) = fitCrop(cropSize, size.width, size.height, halveLeftRightImages)
+        val (dst, dstSize) = fitCrop(cropSize, size.width, size.height, scaleX)
         val eyeBaseX = if (isLeftEye) 0 else halfWidth
         drawImage(
             image = bitmap,
@@ -1410,7 +1422,7 @@ private fun CopyFromImageHalf(
             filterQuality = FilterQuality.High,
         )
         if (maskBitmap == null) return@Canvas
-        // Screen px per eye px - differs between X and Y when halveLeftRightImages squeezes.
+        // Screen px per eye px - differs between X and Y when scaleX isn't 1.
         val sx = dstSize.width / cropSize.width
         val sy = dstSize.height / cropSize.height
         val eyeDstSize = IntSize((halfWidth * sx).roundToInt(), (bitmap.height * sy).roundToInt())
@@ -1447,19 +1459,19 @@ private fun CopyFromImageHalf(
  * Outline of the "Copy from image" brush under the cursor, drawn at the same position in both
  * halves (no depth shift: like the click-align crosshairs it marks a spot ON the photo, whose two
  * eye-halves are aligned at that position). An ellipse rather than a circle while
- * [halveLeftRightImages] squeezes the photo, so it matches the area actually painted.
+ * [scaleX] squeezes or stretches the photo, so it matches the area actually painted.
  */
 @Composable
 private fun CopyBrushOutline(
     bitmap: ImageBitmap,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
     brushPos: State<Offset?>,
     radiusFraction: Float,
     left: PointFraction,
     right: PointFraction,
     aligned: Boolean,
     isLeftEye: Boolean,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
 ) {
     val (_, cropSize) = copyEyeCrop(bitmap, aligned, left, right, isLeftEye)
     Row(Modifier.fillMaxSize()) {
@@ -1467,10 +1479,10 @@ private fun CopyBrushOutline(
             Box(Modifier.fillMaxSize().weight(1f)) {
                 Canvas(Modifier.fillMaxSize()) {
                     val pos = brushPos.value ?: return@Canvas
-                    val (_, dstSize) = fitCrop(cropSize, size.width, size.height, halveLeftRightImages)
+                    val (_, dstSize) = fitCrop(cropSize, size.width, size.height, scaleX)
                     val ry = radiusFraction * bitmap.height * dstSize.height / cropSize.height
                     val rx = radiusFraction * bitmap.height * dstSize.width / cropSize.width
-                    val strokeWidth = (if (shrinkControls) 3.dp else 2.dp).toPx()
+                    val strokeWidth = (if (mode3D) 3.dp else 2.dp).toPx()
                     drawOval(Color.Black.copy(alpha = 0.6f), Offset(pos.x - rx, pos.y - ry), Size(rx * 2, ry * 2), style = Stroke(strokeWidth + 2f))
                     drawOval(Color.White, Offset(pos.x - rx, pos.y - ry), Size(rx * 2, ry * 2), style = Stroke(strokeWidth))
                     // Inner ring: the brush's fully opaque core, outside of which it fades to the outer ring.
@@ -1494,28 +1506,28 @@ private fun CopyBrushOutline(
  * arbitrarily-named JPEGs that don't carry the marker.
  */
 @Composable
-private fun RawEditedLabelOverlay(file: File, shrinkControls: Boolean) {
+private fun RawEditedLabelOverlay(file: File, mode3D: Boolean) {
     val label = remember(file) { rawEditedDisplayLabel(file) }
     if (label.isEmpty()) return
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
         val shift = halfWidth * RawEditedLabelShiftPercent
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = -shift / 2, shrinkControls) }
-            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = shift / 2, shrinkControls) }
+            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = -shift / 2, mode3D) }
+            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = shift / 2, mode3D) }
         }
     }
 }
 
 @Composable
-private fun RawEditedLabelHalf(label: String, offsetX: Dp, shrinkControls: Boolean) {
+private fun RawEditedLabelHalf(label: String, offsetX: Dp, mode3D: Boolean) {
     Box(
         modifier = Modifier.fillMaxSize().padding(end = 24.dp, top = 24.dp).offset(x = offsetX),
         contentAlignment = Alignment.TopEnd,
     ) {
         Box(
             modifier = Modifier
-                .shrinkHorizontally(shrinkControls, TransformOrigin(1f, 0f))
+                .shrinkHorizontally(mode3D, TransformOrigin(1f, 0f))
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.Black.copy(alpha = 0.5f))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1544,12 +1556,12 @@ private fun SettingsMenuOverlay(
     favoritesOnly: Boolean,
     excludeStereoIssues: Boolean,
     halveLeftRightImages: Boolean,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     onKeepBestOfEachOnlyChosen: (Boolean) -> Unit,
     onFavoritesOnlyChosen: (Boolean) -> Unit,
     onExcludeStereoIssuesChosen: (Boolean) -> Unit,
     onHalveLeftRightImagesChosen: (Boolean) -> Unit,
-    onShrinkControlsChosen: (Boolean) -> Unit,
+    onMode3DChosen: (Boolean) -> Unit,
     onExitFullscreen: () -> Unit,
     onNextImage: () -> Unit,
     onPreviousImage: () -> Unit,
@@ -1563,14 +1575,14 @@ private fun SettingsMenuOverlay(
     var expanded by remember { mutableStateOf(initialExpanded) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
-        // With 3D mode off (shrinkControls false), only the left half gets a copy, unshifted.
-        val shift = if (shrinkControls) halfWidth * SettingsMenuShiftPercent else 0.dp
+        // With 3D mode off (mode3D false), only the left half gets a copy, unshifted.
+        val shift = if (mode3D) halfWidth * SettingsMenuShiftPercent else 0.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                SettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, shrinkControls, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onShrinkControlsChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                SettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (shrinkControls) SettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, shrinkControls, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onShrinkControlsChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                if (mode3D) SettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
             }
         }
     }
@@ -1585,12 +1597,12 @@ private fun SettingsMenuHalf(
     favoritesOnly: Boolean,
     excludeStereoIssues: Boolean,
     halveLeftRightImages: Boolean,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     onKeepBestOfEachOnlyChosen: (Boolean) -> Unit,
     onFavoritesOnlyChosen: (Boolean) -> Unit,
     onExcludeStereoIssuesChosen: (Boolean) -> Unit,
     onHalveLeftRightImagesChosen: (Boolean) -> Unit,
-    onShrinkControlsChosen: (Boolean) -> Unit,
+    onMode3DChosen: (Boolean) -> Unit,
     onExitFullscreen: () -> Unit,
     onNextImage: () -> Unit,
     onPreviousImage: () -> Unit,
@@ -1605,12 +1617,12 @@ private fun SettingsMenuHalf(
         contentAlignment = Alignment.TopStart,
     ) {
         Column {
-            SettingsMenuGear(shrinkControls, SettingsMenuShiftPercent, onToggleExpanded)
+            SettingsMenuGear(mode3D, SettingsMenuShiftPercent, onToggleExpanded)
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
-                SettingsMenuPanel(shrinkControls, SettingsMenuShiftPercent) {
+                SettingsMenuPanel(mode3D, SettingsMenuShiftPercent) {
                     ViewerMenuRows(
-                        shrinkControls = shrinkControls,
+                        mode3D = mode3D,
                         // Not offered while a playlist plays: its items are always all shown (see
                         // AppViewModel.anyPhotoFilterActive).
                         photoFilters = if (showPhotoFilters) PhotoFilterMenu(
@@ -1619,7 +1631,7 @@ private fun SettingsMenuHalf(
                         ) else null,
                         halveLeftRightImages = halveLeftRightImages,
                         onHalveLeftRightImagesChosen = onHalveLeftRightImagesChosen,
-                        onShrinkControlsChosen = onShrinkControlsChosen,
+                        onMode3DChosen = onMode3DChosen,
                         onOpenSettings = onOpenSettings,
                         onNextImage = onNextImage,
                         onPreviousImage = onPreviousImage,

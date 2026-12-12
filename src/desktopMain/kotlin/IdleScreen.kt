@@ -37,13 +37,13 @@ private const val IdleSpacingHeightFraction = 0.06f
  * Shown on the fullscreen viewer's display (Extend mode, see Main.kt's idle window) while the app
  * itself sits on the Welcome/Gallery screens of another display: the 3D title "SBS 3D Viewer"
  * floating at [IdleTitleShiftPercent] with the app logo below it at [IdleLogoShiftPercent], each
- * duplicated once per eye-half and shifted in opposite directions. Under [shrinkControls] each
+ * duplicated once per eye-half and shifted in opposite directions. Under [mode3D] each
  * eye-half is squeezed by 2 ([SqueezedPerEyeHalf]) so the 3D monitor's stretch restores the proportions.
  */
 @Composable
-fun IdleScreen(shrinkControls: Boolean) {
+fun IdleScreen(mode3D: Boolean) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        SqueezedPerEyeHalf(active = shrinkControls) {
+        SqueezedPerEyeHalf(active = mode3D) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val halfWidth = maxWidth / 2
                 val height = maxHeight

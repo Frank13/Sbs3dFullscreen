@@ -25,11 +25,11 @@ object ClickAlign {
         ManualAlign.saveManualAlign(file, left.x - right.x, left.y - right.y)
 
     /**
-     * The Shift-held live preview (see CLAUDE.md's Stereo/SBS note): in half-width display mode,
+     * The Shift-held live preview (see CLAUDE.md's Stereo/SBS note): in 3D mode ([splitPreview]),
      * [Split] shows what the two eyes will actually look like once cropped to their common overlap
      * - the real per-eye split, in place of the flat left/right comparison layout the click tool
-     * normally shows while picking points. In full-width mode, [Anaglyph] combines the two aligned
-     * crops into one red/cyan image instead - full-width mode already shows the two eyes properly
+     * normally shows while picking points. Otherwise (2D display), [Anaglyph] combines the two aligned
+     * crops into one red/cyan image instead - a 2D display already shows the two eyes properly
      * split (that's the tool's normal layout there), so the anaglyph is the more useful alignment
      * check.
      */
@@ -39,9 +39,9 @@ object ClickAlign {
     }
 
     /** Returns null if the two points coincide (nothing to align) or the file can't be decoded. */
-    fun computePreview(file: File, left: PointFraction, right: PointFraction, halveLeftRightImages: Boolean): Preview? {
+    fun computePreview(file: File, left: PointFraction, right: PointFraction, splitPreview: Boolean): Preview? {
         val (leftCrop, rightCrop) = ManualAlign.computeAlignedCrops(file, left.x - right.x, left.y - right.y) ?: return null
-        return if (halveLeftRightImages) {
+        return if (splitPreview) {
             val preview = Preview.Split(AutoAlign.matToImageBitmap(leftCrop), AutoAlign.matToImageBitmap(rightCrop))
             leftCrop.release()
             rightCrop.release()

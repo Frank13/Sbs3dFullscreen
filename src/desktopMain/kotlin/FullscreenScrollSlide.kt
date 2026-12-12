@@ -20,15 +20,16 @@ import kotlinx.coroutines.withContext
  * [bitmap] into its left/right eye images (off the UI thread, these are big JPEGs) and hands them to
  * the shared ComposableFullscreenScrollStereoImages (PortableFullscreenScroll.kt, synced from
  * Android), which fills each half screen with its eye image and scrolls it over [durationMs].
- * [halveLeftRightImages] is the half-width SBS display mode (each half squeezed 2x, unsqueezed by the
- * 3D monitor), same meaning as in ImageScreen's StereoImage.
+ * [scaleX] is the display's horizontal squeeze only (0.5 in 3D mode, else 1): the playlist item's own
+ * isHalfWidth flag already covers a half-width source (sourceStretchX in the shared composable), so
+ * the global "full-width content" setting must not be applied on top of it.
  */
 @Composable
 fun FullscreenScrollStereoImage(
     bitmap: ImageBitmap,
     photo: PlaylistItem,
     durationMs: Long,
-    halveLeftRightImages: Boolean,
+    scaleX: Float,
     speedLimitPercent: Float,
     onDurationMs: (Long) -> Unit,
 ) {
@@ -42,7 +43,7 @@ fun FullscreenScrollStereoImage(
         photo = photo,
         durationMs = durationMs,
         isPaused = false,
-        displaySqueezeX = if (halveLeftRightImages) 0.5f else 1f,
+        displaySqueezeX = scaleX,
         speedLimitPercent = speedLimitPercent,
         onDurationMs = onDurationMs,
     )

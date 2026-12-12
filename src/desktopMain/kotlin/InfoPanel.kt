@@ -151,7 +151,7 @@ private val WarningColor = Color(0xFFFF9800)
 private val OutlinedColor = Color(0xFF9E9E9E)
 private val IconTextSpacing = 6.dp
 // Buttons/text field lose apparent size when shrinkHorizontally's 0.5x scaleX squeezes the panel/
-// dialog card under "shrink controls" - bumped up only then (see AlignButtonsRow, StereoIssueCommentDialog,
+// dialog card under "3D mode" - bumped up only then (see AlignButtonsRow, StereoIssueCommentDialog,
 // LegendTextDialog) to compensate; full-size controls already read fine unshrunk.
 private val ShrunkControlsFontSize = 18.sp
 
@@ -187,7 +187,7 @@ private fun legendButtonType(summary: Exif3dSummary): LegendButtonType = when {
 @Composable
 fun InfoPanel(
     file: File,
-    shrinkControls: Boolean = false,
+    mode3D: Boolean = false,
     onDialogOpenChanged: (Boolean) -> Unit = {},
     onExifUpdated: () -> Unit = {},
     onExifUpdateFailed: () -> Unit = {},
@@ -198,7 +198,7 @@ fun InfoPanel(
     // playingPlaylist guards.
     showEditTools: Boolean = true,
     // False for the 2D remote control window (see RemoteControlWindow.kt): a single, unshifted
-    // copy instead of one per SBS half. Pass shrinkControls = false with it, so the panel's
+    // copy instead of one per SBS half. Pass mode3D = false with it, so the panel's
     // dialogs are plain 2D windows; outside a Stereo3DCursorHost, cursor3DClickTarget and
     // cursor3DDepthTarget no-op and the native clickables work as usual.
     stereo: Boolean = true,
@@ -320,7 +320,7 @@ fun InfoPanel(
 
     // Reported up so Main.kt's onPreviewKeyEvent stops hijacking Escape/Space/arrow keys/"A" as
     // app-wide shortcuts while any of the dialogs below is open (see ImageScreen's
-    // onDialogShownChanged doc) - under "shrink controls" they render in-scene rather than as a
+    // onDialogShownChanged doc) - under "3D mode" they render in-scene rather than as a
     // separate native window, so those keys would otherwise never reach the dialog itself.
     val anyDialogOpen = showWarningCommentDialog || showWarningEraseDialog || showLegendDialog ||
         showDeleteConfirmDialog || showDeleteRawChoiceDialog
@@ -335,19 +335,19 @@ fun InfoPanel(
     // by the same registry the dialog's own buttons use, an icon happening to sit under/near the
     // dialog card could otherwise still catch a click meant for it.
     if (!anyDialogOpen && !stereo) {
-        InfoPanelHalf(file, summary, offsetX = 0.dp, shrinkControls, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
+        InfoPanelHalf(file, summary, offsetX = 0.dp, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
     } else if (!anyDialogOpen) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val halfWidth = maxWidth / 2
-            // With 3D mode off (shrinkControls false), only the left half gets a copy, unshifted.
-            val shift = if (shrinkControls) halfWidth * InfoPanelShiftPercent else 0.dp
+            // With 3D mode off (mode3D false), only the left half gets a copy, unshifted.
+            val shift = if (mode3D) halfWidth * InfoPanelShiftPercent else 0.dp
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().weight(1f)) {
-                    InfoPanelHalf(file, summary, offsetX = -shift / 2, shrinkControls, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
+                    InfoPanelHalf(file, summary, offsetX = -shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
                 }
                 Box(Modifier.fillMaxSize().weight(1f)) {
-                    if (shrinkControls) {
-                        InfoPanelHalf(file, summary, offsetX = shift / 2, shrinkControls, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
+                    if (mode3D) {
+                        InfoPanelHalf(file, summary, offsetX = shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
                     }
                 }
             }
@@ -356,7 +356,7 @@ fun InfoPanel(
 
     if (showWarningCommentDialog) {
         StereoIssueCommentDialog(
-            shrinkControls = shrinkControls,
+            mode3D = mode3D,
             initialComment = summary?.desc?.warningComment ?: "",
             onDismiss = { showWarningCommentDialog = false },
             onConfirm = { comment ->
@@ -367,7 +367,7 @@ fun InfoPanel(
     }
     if (showWarningEraseDialog) {
         AdaptiveAlertDialog(
-            shrinkControls = shrinkControls,
+            mode3D = mode3D,
             onDismissRequest = { showWarningEraseDialog = false },
             title = { Text(stringResource(Res.string.dialog_title_warning)) },
             text = { Text(stringResource(Res.string.stereo_issue_warning_comment_will_be_erased)) },
@@ -387,7 +387,7 @@ fun InfoPanel(
     }
     if (showLegendDialog) {
         LegendTextDialog(
-            shrinkControls = shrinkControls,
+            mode3D = mode3D,
             initialText = summary?.comment ?: "",
             onDismiss = { showLegendDialog = false },
             onConfirm = { text ->
@@ -398,7 +398,7 @@ fun InfoPanel(
     }
     if (showDeleteConfirmDialog) {
         AdaptiveAlertDialog(
-            shrinkControls = shrinkControls,
+            mode3D = mode3D,
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = { Text(stringResource(Res.string.delete_confirm_dialog_title)) },
             text = { Text(stringResource(Res.string.delete_confirm_dialog_message)) },
@@ -418,7 +418,7 @@ fun InfoPanel(
     }
     if (showDeleteRawChoiceDialog) {
         AdaptiveAlertDialog(
-            shrinkControls = shrinkControls,
+            mode3D = mode3D,
             onDismissRequest = { showDeleteRawChoiceDialog = false },
             title = { Text(stringResource(Res.string.delete_raw_dialog_title)) },
             text = { Text(stringResource(Res.string.delete_raw_dialog_message)) },
@@ -449,31 +449,31 @@ fun InfoPanel(
 }
 
 @Composable
-private fun StereoIssueCommentDialog(shrinkControls: Boolean, initialComment: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun StereoIssueCommentDialog(mode3D: Boolean, initialComment: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var fieldValue by remember(initialComment) { mutableStateOf(TextFieldValue(initialComment)) }
     // Ticked once here, not inside the text() slot below, so both stereo halves - which each
     // invoke that slot independently, see Stereo3DAlertDialog - read the exact same blink phase
     // instead of drifting apart (see StereoBlinkingCaretTextField's doc).
     var caretVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(shrinkControls) {
-        if (!shrinkControls) return@LaunchedEffect
+    LaunchedEffect(mode3D) {
+        if (!mode3D) return@LaunchedEffect
         while (true) {
             delay(500)
             caretVisible = !caretVisible
         }
     }
     AdaptiveAlertDialog(
-        shrinkControls = shrinkControls,
+        mode3D = mode3D,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.stereo_issue_warning_comment_title)) },
         text = {
             // Auto-focused on appear rather than requiring a click - see Stereo3DAlertDialogHalf's
-            // doc: under "shrink controls" a real click/focus gesture can't reliably reach this
+            // doc: under "3D mode" a real click/focus gesture can't reliably reach this
             // TextField (Stereo3DCursorHost consumes pointer events for the registry-routed model
             // every other overlay control uses), so typing has to work without one.
             val focusRequester = remember { FocusRequester() }
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
-            if (shrinkControls) {
+            if (mode3D) {
                 // A plain TextField here would only ever show a caret in whichever of the two
                 // duplicated halves happens to end up with real focus - see
                 // StereoBlinkingCaretTextField's doc.
@@ -513,11 +513,11 @@ private fun StereoIssueCommentDialog(shrinkControls: Boolean, initialComment: St
         },
         confirmButton = {
             val onClick = { onConfirm(fieldValue.text.trim()) }
-            val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
+            val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
             TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) { Text(stringResource(Res.string.ok), fontSize = buttonFontSize) }
         },
         dismissButton = {
-            val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
+            val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
             TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel), fontSize = buttonFontSize) }
         },
     )
@@ -533,31 +533,31 @@ private fun copyTextToClipboard(text: String) {
 }
 
 @Composable
-private fun LegendTextDialog(shrinkControls: Boolean, initialText: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun LegendTextDialog(mode3D: Boolean, initialText: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var fieldValue by remember(initialText) { mutableStateOf(TextFieldValue(initialText)) }
     // Hoisted outside the text() slot (like fieldValue/caretVisible) so both stereo halves show the
     // same checkbox state. Ticked by default, every time the dialog opens.
     var copyToClipboard by remember { mutableStateOf(true) }
     // See StereoIssueCommentDialog's matching comment.
     var caretVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(shrinkControls) {
-        if (!shrinkControls) return@LaunchedEffect
+    LaunchedEffect(mode3D) {
+        if (!mode3D) return@LaunchedEffect
         while (true) {
             delay(500)
             caretVisible = !caretVisible
         }
     }
     AdaptiveAlertDialog(
-        shrinkControls = shrinkControls,
+        mode3D = mode3D,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.enter_the_picture_legend)) },
         text = {
             // See StereoIssueCommentDialog's matching comment.
             val focusRequester = remember { FocusRequester() }
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
-            val fontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
+            val fontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
             Column(Modifier.fillMaxWidth()) {
-                if (shrinkControls) {
+                if (mode3D) {
                     StereoBlinkingCaretTextField(
                         value = fieldValue,
                         onValueChange = { fieldValue = it },
@@ -583,7 +583,7 @@ private fun LegendTextDialog(shrinkControls: Boolean, initialText: String, onDis
                     Modifier
                         .padding(top = 8.dp)
                         .fillMaxWidth()
-                        // Native path (plain AlertDialog window, "shrink controls" off) ...
+                        // Native path (plain AlertDialog window, "3D mode" off) ...
                         .toggleable(value = copyToClipboard, role = Role.Checkbox, onValueChange = { copyToClipboard = it })
                         // ... and the 3D-cursor path (Stereo3DCursorHost consumes the native one).
                         .cursor3DClickTarget(toggleCopy),
@@ -592,7 +592,7 @@ private fun LegendTextDialog(shrinkControls: Boolean, initialText: String, onDis
                     Checkbox(
                         checked = copyToClipboard,
                         onCheckedChange = null,
-                        colors = if (shrinkControls) CheckboxDefaults.colors(uncheckedColor = Color.White) else CheckboxDefaults.colors(),
+                        colors = if (mode3D) CheckboxDefaults.colors(uncheckedColor = Color.White) else CheckboxDefaults.colors(),
                     )
                     Text(
                         stringResource(Res.string.legend_copy_to_clipboard),
@@ -608,11 +608,11 @@ private fun LegendTextDialog(shrinkControls: Boolean, initialText: String, onDis
                 if (copyToClipboard && text.isNotEmpty()) copyTextToClipboard(text)
                 onConfirm(text)
             }
-            val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
+            val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
             TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) { Text(stringResource(Res.string.ok), fontSize = buttonFontSize) }
         },
         dismissButton = {
-            val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
+            val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
             TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel), fontSize = buttonFontSize) }
         },
     )
@@ -623,7 +623,7 @@ private fun InfoPanelHalf(
     file: File,
     summary: Exif3dSummary?,
     offsetX: Dp,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     onToggleFavorite: () -> Unit,
     onWarningToggleRequest: (Boolean) -> Unit,
     onLegendClick: () -> Unit,
@@ -639,7 +639,7 @@ private fun InfoPanelHalf(
     ) {
         Box(
             modifier = Modifier
-                .shrinkHorizontally(shrinkControls, TransformOrigin(0f, 1f))
+                .shrinkHorizontally(mode3D, TransformOrigin(0f, 1f))
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.Black.copy(alpha = 0.5f))
                 .padding(12.dp)
@@ -666,7 +666,7 @@ private fun InfoPanelHalf(
                     // Same card treatment as the info sections above (see InfoCard), so the action
                     // buttons read as their own block, separate from the photo's metadata.
                     InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) {
-                        AlignButtonsRow(shrinkControls, tools, submenus, actions, onDeleteRequest)
+                        AlignButtonsRow(mode3D, tools, submenus, actions, onDeleteRequest)
                     }
                 }
                 InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) { ShadowedText(file.name) }
@@ -685,7 +685,7 @@ private data class ToolSubmenus(
 
 @Composable
 private fun AlignButtonsRow(
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     tools: PhotoToolsUiState,
     submenus: ToolSubmenus,
     actions: PhotoToolActions,
@@ -717,7 +717,7 @@ private fun AlignButtonsRow(
         disabledContainerColor = Color.White.copy(alpha = 0.15f),
         disabledContentColor = Color.White.copy(alpha = 0.6f),
     )
-    val buttonFontSize = if (shrinkControls) ShrunkControlsFontSize else TextUnit.Unspecified
+    val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
     // Tracked so ManualAlignSubmenuPanel can be widened to at least this, rather than only ever
     // hugging its own (often narrower) row text - see its doc.
     val density = LocalDensity.current
@@ -998,20 +998,20 @@ private fun AlignButtonsRow(
         // (outside it) so it's never subject to FlowRow's own line-wrapping.
         if (manualAlignSubmenuExpanded) {
             ManualAlignSubmenuPanel(manualAlignButtonWidth) {
-                ManualAlignSubmenuRow(stringResource(Res.string.align_manual_align_keyboard_option), shrinkControls) {
+                ManualAlignSubmenuRow(stringResource(Res.string.align_manual_align_keyboard_option), mode3D) {
                     onStartManualAlign()
                 }
-                ManualAlignSubmenuRow(stringResource(Res.string.align_manual_align_click_option), shrinkControls) {
+                ManualAlignSubmenuRow(stringResource(Res.string.align_manual_align_click_option), mode3D) {
                     onStartClickAlign()
                 }
             }
         }
         if (copySubmenuExpanded) {
             ManualAlignSubmenuPanel(copyButtonWidth) {
-                ManualAlignSubmenuRow(stringResource(Res.string.copy_from_image_left_to_right_option), shrinkControls) {
+                ManualAlignSubmenuRow(stringResource(Res.string.copy_from_image_left_to_right_option), mode3D) {
                     onStartCopyFromImage(CopyDirection.LEFT_TO_RIGHT)
                 }
-                ManualAlignSubmenuRow(stringResource(Res.string.copy_from_image_right_to_left_option), shrinkControls) {
+                ManualAlignSubmenuRow(stringResource(Res.string.copy_from_image_right_to_left_option), mode3D) {
                     onStartCopyFromImage(CopyDirection.RIGHT_TO_LEFT)
                 }
             }
@@ -1051,7 +1051,7 @@ private val ManualAlignSubmenuShrunkFontSize = 22.sp
  * is nested inside [InfoPanelHalf]'s own already-`shrinkHorizontally`-wrapped Box, so it inherits
  * that squeeze already - adding a second one here would compound to a 0.25x scale instead of 0.5x,
  * reading as visibly narrower than the "Manual Align" button (which only inherits the single
- * ancestor squeeze) under "shrink controls".
+ * ancestor squeeze) under "3D mode".
  */
 @Composable
 private fun ManualAlignSubmenuPanel(minWidth: Dp, content: @Composable () -> Unit) {
@@ -1093,7 +1093,7 @@ private fun ManualAlignSubmenuPanel(minWidth: Dp, content: @Composable () -> Uni
  * modifier's own intrinsic-measurement behavior.
  */
 @Composable
-private fun ManualAlignSubmenuRow(label: String, shrinkControls: Boolean, onClick: () -> Unit) {
+private fun ManualAlignSubmenuRow(label: String, mode3D: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .focusProperties { canFocus = false }
@@ -1107,7 +1107,7 @@ private fun ManualAlignSubmenuRow(label: String, shrinkControls: Boolean, onClic
             style = TextStyle(
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (shrinkControls) ManualAlignSubmenuShrunkFontSize else ManualAlignSubmenuFontSize,
+                fontSize = if (mode3D) ManualAlignSubmenuShrunkFontSize else ManualAlignSubmenuFontSize,
             ),
         )
     }

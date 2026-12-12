@@ -145,9 +145,9 @@ private fun runApp(args: Array<String>) = application {
     remember { WhatsNewTracker.onLaunch() }
     // GA4 user properties, sent with every event so reports can be split by user setup. Kept up to
     // date as these change; declared before the app_launch effect below so that event carries them.
-    LaunchedEffect(viewModel.language, viewModel.shrinkControls, viewModel.screenWatcher.mode, viewModel.screenWatcher.screens.size) {
+    LaunchedEffect(viewModel.language, viewModel.mode3D, viewModel.screenWatcher.mode, viewModel.screenWatcher.screens.size) {
         Analytics.setUserProperty("app_language", viewModel.language ?: "system")
-        Analytics.setUserProperty("shrink_controls", viewModel.shrinkControls.toString())
+        Analytics.setUserProperty("mode_3D", viewModel.mode3D.toString())
         Analytics.setUserProperty(
             "screen_setup",
             viewModel.screenWatcher.mode?.let { "${it.name.lowercase()}_${viewModel.screenWatcher.screens.size}" },
@@ -233,8 +233,8 @@ private fun runApp(args: Array<String>) = application {
     var showImageInfoPanel by remember { mutableStateOf(false) }
 
     // Mirrors ImageScreen's own anyDialogShown (a confirmation dialog, the share picker, the
-    // stereo-issue comment TextField, ...) - under "shrink controls" these render in-scene
-    // rather than as a separate native window (see ShrinkControls.kt), so without this,
+    // stereo-issue comment TextField, ...) - under "3D mode" these render in-scene
+    // rather than as a separate native window (see Mode3D.kt), so without this,
     // onPreviewKeyEvent below would keep hijacking Escape/Space/arrow keys/"A" as app-wide
     // shortcuts instead of letting them reach the dialog's own TextField/buttons.
     var imageDialogShown by remember { mutableStateOf(false) }
@@ -807,8 +807,8 @@ private fun runApp(args: Array<String>) = application {
                                         onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
                                         halveLeftRightImages = viewModel.halveLeftRightImages,
                                         onHalveLeftRightImagesChosen = viewModel::onHalveLeftRightImagesChosen,
-                                        shrinkControls = viewModel.shrinkControls,
-                                        onShrinkControlsChosen = viewModel::onShrinkControlsChosen,
+                                        mode3D = viewModel.mode3D,
+                                        onMode3DChosen = viewModel::onMode3DChosen,
                                         demoMode = viewModel.demoMode,
                                         onDemoModeChosen = viewModel::onDemoModeChosen,
                                         screens = viewModel.screenWatcher.screens,
@@ -1003,7 +1003,7 @@ private fun runApp(args: Array<String>) = application {
                                             // (the remote control window holds the Play button when it's shown).
                                             PlaylistStartScreen(
                                                 showPlayButton = remoteControlBounds == null,
-                                                shrinkControls = viewModel.shrinkControls,
+                                                mode3D = viewModel.mode3D,
                                                 onPlay = viewModel::startPlaylist,
                                             )
                                         } else viewModel.playingPlaylist?.let {
@@ -1013,10 +1013,10 @@ private fun runApp(args: Array<String>) = application {
                                                     viewModel.advanceSlideshow()
                                                 }
                                             }
-                                            PlaylistTitleScreen(it, shrinkControls = viewModel.shrinkControls)
+                                            PlaylistTitleScreen(it, mode3D = viewModel.mode3D)
                                         }
                                         PlaylistSlideKind.END -> PlaylistEndScreen(
-                                            shrinkControls = viewModel.shrinkControls,
+                                            mode3D = viewModel.mode3D,
                                             creditsPlaylist = viewModel.playingPlaylist.takeIf { viewModel.isCreditsRolling },
                                             onCreditsEnded = viewModel::onCreditsEnded,
                                         )
@@ -1028,10 +1028,9 @@ private fun runApp(args: Array<String>) = application {
                                                 PlaylistVideoSlide(
                                                     file = file,
                                                     loop = !viewModel.isAutomatedPlaylist,
-                                                    halveLeftRightImages = viewModel.halveLeftRightImages,
                                                     isHalfWidth = viewModel.currentPlaylistItem?.isHalfWidth == true,
                                                     isMuted = viewModel.currentPlaylistItem?.isMuted == true,
-                                                    shrinkControls = viewModel.shrinkControls,
+                                                    mode3D = viewModel.mode3D,
                                                     audioOutputDeviceId = viewModel.audioOutputDeviceId,
                                                     onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
                                                     onEnded = {
@@ -1091,7 +1090,7 @@ private fun runApp(args: Array<String>) = application {
                                                     onFullscreenScrollDurationMs = { actualScrollDurationMs = it },
                                                     // the comment is hidden while the credits roll over the last photo
                                                     playlistComment = viewModel.currentPlaylistItem.takeIf { !viewModel.isCreditsRolling },
-                                                    shrinkControls = viewModel.shrinkControls,
+                                                    mode3D = viewModel.mode3D,
                                                     manualAlignMode = viewModel.photoTools.manualAlignMode,
                                                     manualAlignOffsetX = viewModel.photoTools.manualAlignOffsetX,
                                                     manualAlignOffsetY = viewModel.photoTools.manualAlignOffsetY,
@@ -1121,7 +1120,7 @@ private fun runApp(args: Array<String>) = application {
                                                     onFavoritesOnlyChosen = viewModel::onFavoritesOnlyChosen,
                                                     onExcludeStereoIssuesChosen = viewModel::onExcludeStereoIssuesChosen,
                                                     onHalveLeftRightImagesChosen = viewModel::onHalveLeftRightImagesChosen,
-                                                    onShrinkControlsChosen = viewModel::onShrinkControlsChosen,
+                                                    onMode3DChosen = viewModel::onMode3DChosen,
                                                     onManualAlignStepPercentChosen = viewModel::onManualAlignStepPercentChosen,
                                                     onExitFullscreen = exitFullscreen,
                                                     onNextImage = viewModel::showNextImage,
@@ -1142,7 +1141,7 @@ private fun runApp(args: Array<String>) = application {
                                         }
                                         // credits rolling over the last photo, after its normal duration (see AppViewModel.isCreditsRolling)
                                         if (viewModel.isCreditsRolling) viewModel.playingPlaylist?.let {
-                                            PlaylistCreditsRoll(it, viewModel.shrinkControls, viewModel::onCreditsEnded)
+                                            PlaylistCreditsRoll(it, viewModel.mode3D, viewModel::onCreditsEnded)
                                         }
                                         }
                                     }
@@ -1151,8 +1150,8 @@ private fun runApp(args: Array<String>) = application {
                                     Screen.VideoView -> viewModel.currentImage?.let { file ->
                                         VideoScreen(
                                             file,
-                                            halveLeftRightImages = viewModel.halveLeftRightImages,
-                                            shrinkControls = viewModel.shrinkControls,
+                                            contentFullWidth = viewModel.halveLeftRightImages,
+                                            mode3D = viewModel.mode3D,
                                             audioOutputDeviceId = viewModel.audioOutputDeviceId,
                                             onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
                                             onExitFullscreen = exitFullscreen,
@@ -1193,7 +1192,7 @@ private fun runApp(args: Array<String>) = application {
                                 }
 
                                 if (isEnteringFullscreen && inViewer) {
-                                    if (enteringOverIdle) IdleScreen(shrinkControls = viewModel.shrinkControls) else FullscreenLoadingOverlay()
+                                    if (enteringOverIdle) IdleScreen(mode3D = viewModel.mode3D) else FullscreenLoadingOverlay()
                                 }
 
                                 if (viewModel.playlistEditor.isCopying) {
@@ -1316,10 +1315,10 @@ private fun runApp(args: Array<String>) = application {
                         // Paused under the viewer (inViewer), keeping its last frame, so leaving the
                         // viewer uncovers the mirror rather than the idle screen.
                         DemoMirrorScreen(source = { appAwtWindow[0] }, active = mirroring) {
-                            IdleScreen(shrinkControls = viewModel.shrinkControls)
+                            IdleScreen(mode3D = viewModel.mode3D)
                         }
                     } else {
-                        IdleScreen(shrinkControls = viewModel.shrinkControls)
+                        IdleScreen(mode3D = viewModel.mode3D)
                     }
                 }
             }

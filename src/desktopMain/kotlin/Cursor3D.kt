@@ -43,7 +43,7 @@ import kotlin.math.hypot
 // in front of the screen, matching a real pointer resting above the photo rather than pinned to
 // the glass. This is only the DEFAULT depth, used when the cursor isn't hovering a registered
 // panel/dialog - see CursorDepthRegistry/cursor3DDepthTarget for the "match the control's own
-// depth while hovering it" override under "shrink controls".
+// depth while hovering it" override under "3D mode".
 private const val CursorShiftPercent = -0.01f
 
 private const val CURSOR_IDLE_HIDE_MS = 2000L
@@ -154,12 +154,12 @@ class CursorTextClickRegistry {
 val LocalCursorTextClickRegistry = compositionLocalOf<CursorTextClickRegistry?> { null }
 
 /**
- * Registry of the real (left-half) screen-space rectangles of every "shrink controls" panel/dialog
+ * Registry of the real (left-half) screen-space rectangles of every "3D mode" panel/dialog
  * currently in composition (the settings menu, Exif3dInfoPanel, Stereo3DAlertDialog's card, ...),
  * each tagged with the depth ([shiftPercent], same sign convention as every other overlay - see
  * CLAUDE.md's "Stereo (SBS) display and depth-shift overlays" note) that panel itself renders at.
  * [Modifier.cursor3DDepthTarget] registers into this; [Stereo3DCursorHost] consults it while
- * [AppViewModel.shrinkControls] is on so the cursor dots render at the SAME depth as whatever
+ * [AppViewModel.mode3D] is on so the cursor dots render at the SAME depth as whatever
  * control they're currently hovering, instead of always floating at the fixed [CursorShiftPercent] -
  * without this a cursor hovering a panel at a different depth than the cursor's own default reads as
  * detached from the control it's about to click. Falls back to [CursorShiftPercent] wherever the
@@ -267,7 +267,7 @@ fun Modifier.cursor3DScrubTarget(onScrub: (Float) -> Unit, onScrubEnd: (Float) -
 /**
  * Marks an overlay text field (currently just [StereoBlinkingCaretTextField]'s decoration box) as a
  * target whose press position should drive caret placement instead of a plain click - a real
- * TextField would place the caret under the pointer itself, but under "shrink controls" every press
+ * TextField would place the caret under the pointer itself, but under "3D mode" every press
  * is consumed by [Stereo3DCursorHost] before it ever reaches the field (see
  * [Modifier.cursor3DClickTarget]'s doc), so without this the field's own caret-from-tap logic never
  * runs at all and the caret silently stays wherever the field's [TextFieldValue.selection] happens
@@ -295,7 +295,7 @@ fun Modifier.cursor3DTextClickTarget(onClick: (Offset) -> Unit): Modifier {
 }
 
 /**
- * Marks a "shrink controls" panel/dialog's own outer container (the settings menu's gear button and
+ * Marks a "3D mode" panel/dialog's own outer container (the settings menu's gear button and
  * its expanded panel, Exif3dInfoPanel's panel Box, Stereo3DAlertDialog's card) as a target whose own
  * depth the 3D cursor should adopt while hovering it - see [CursorDepthRegistry]'s doc for why. Pass
  * the SAME `*ShiftPercent` constant that panel's own duplicated-per-half copies are offset by (e.g.
@@ -385,16 +385,16 @@ fun Stereo3DCursorHost(
     // pointer leaves the window - see ImageScreen's "Copy from image" brush outline, which follows it.
     // overTarget = whether that position hovers a registered click/scrub/text target (a control).
     onCursorMove: (pos: Offset?, overTarget: Boolean) -> Unit = { _, _ -> },
-    // Mirrors AppViewModel.shrinkControls (see ShrinkControls.kt's shrinkHorizontally): when on,
+    // Mirrors AppViewModel.mode3D (see Mode3D.kt's shrinkHorizontally): when on,
     // every other overlay control is squeezed horizontally by 2, so the cursor dots get the same
     // treatment for visual consistency - squeezed around their own center, which just turns the
     // circle into a narrower ellipse without moving where it's pointing.
-    shrinkControls: Boolean = false,
+    mode3D: Boolean = false,
     // Whether CursorDepthRegistry is actually consulted (see its doc below) - defaults to mirroring
-    // shrinkControls (its original, only use case), but ImageScreen.kt overrides this to also apply
+    // mode3D (its original, only use case), but ImageScreen.kt overrides this to also apply
     // while the click-align tool is active, so the cursor matches the 0%-depth image/crosshairs it's
-    // hovering there even when "shrink controls" itself is off.
-    useDepthRegistry: Boolean = shrinkControls,
+    // hovering there even when "3D mode" itself is off.
+    useDepthRegistry: Boolean = mode3D,
     // Draws the cursor dots as a hollow white ring instead of a filled disc - see ImageScreen.kt's
     // alignment tools, where a filled dot would hide the exact image detail being lined up.
     outlineOnly: Boolean = false,
@@ -603,11 +603,11 @@ fun Stereo3DCursorHost(
                 }
                 val pos = cursorPos
                 if (cursorVisible && pos != null && (!hideDotOffTargets || isOverTarget(pos))) {
-                    // Only consulted under "shrink controls" - cursor3DDepthTarget call sites
+                    // Only consulted under "3D mode" - cursor3DDepthTarget call sites
                     // register unconditionally (harmless either way, same rationale as
                     // cursor3DClickTarget's callers), so gating happens here instead.
                     val hoverShiftPercent = (if (useDepthRegistry) depthRegistry.hitTest(pos) else null) ?: CursorShiftPercent
-                    StereoCursorOverlay(pos, halfWidthDp, shrinkControls, hoverShiftPercent, outlineOnly)
+                    StereoCursorOverlay(pos, halfWidthDp, mode3D, hoverShiftPercent, outlineOnly)
                 }
             }
         }
@@ -615,23 +615,23 @@ fun Stereo3DCursorHost(
 }
 
 @Composable
-private fun StereoCursorOverlay(localPos: Offset, halfWidthDp: Dp, shrinkControls: Boolean, shiftPercent: Float, outlineOnly: Boolean) {
+private fun StereoCursorOverlay(localPos: Offset, halfWidthDp: Dp, mode3D: Boolean, shiftPercent: Float, outlineOnly: Boolean) {
     val shift = halfWidthDp * shiftPercent
     val density = LocalDensity.current
     val xDp = with(density) { localPos.x.toDp() }
     val yDp = with(density) { localPos.y.toDp() }
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { CursorDot(xDp - shift / 2, yDp, shrinkControls, outlineOnly) }
-        Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { CursorDot(xDp + shift / 2, yDp, shrinkControls, outlineOnly) }
+        Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { CursorDot(xDp - shift / 2, yDp, mode3D, outlineOnly) }
+        Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { CursorDot(xDp + shift / 2, yDp, mode3D, outlineOnly) }
     }
 }
 
 @Composable
-private fun CursorDot(xDp: Dp, yDp: Dp, shrinkControls: Boolean, outlineOnly: Boolean) {
+private fun CursorDot(xDp: Dp, yDp: Dp, mode3D: Boolean, outlineOnly: Boolean) {
     val base = Modifier
         .offset(x = xDp - CursorRadius, y = yDp - CursorRadius)
         .size(CursorRadius * 2)
-        .shrinkHorizontally(shrinkControls, TransformOrigin.Center)
+        .shrinkHorizontally(mode3D, TransformOrigin.Center)
         .clip(CircleShape)
     Box(
         if (outlineOnly) {

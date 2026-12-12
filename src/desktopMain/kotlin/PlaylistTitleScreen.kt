@@ -33,14 +33,14 @@ private const val TitleIconHeightFraction = 0.1f
  * by CameraSync3D's beamer secondary display and SIDE_BY_SIDE mode) plus the app icon in the
  * bottom-right corner of each eye-half (at screen depth, 0% shift) and a blinking keyboard hint,
  * since this app has no touch/Play button - Space/Right starts the slideshow (see Main.kt).
- * Under [shrinkControls] (AppViewModel.shrinkControls) the texts and icon are squeezed horizontally
- * by 2 around each eye-half's own center, like every other overlay (see ShrinkControls.kt).
+ * Under [mode3D] (AppViewModel.mode3D) the texts and icon are squeezed horizontally
+ * by 2 around each eye-half's own center, like every other overlay (see Mode3D.kt).
  */
 @Composable
-fun PlaylistTitleScreen(playlist: Playlist, shrinkControls: Boolean = false) {
+fun PlaylistTitleScreen(playlist: Playlist, mode3D: Boolean = false) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        Stereo3DCursorHost(shrinkControls = shrinkControls) {
-            SqueezedPerEyeHalf(active = shrinkControls) {
+        Stereo3DCursorHost(mode3D = mode3D) {
+            SqueezedPerEyeHalf(active = mode3D) {
                 ComposablePortableTitleSlide(
                     title = playlist.name,
                     subtitle = playlist.subtitle,
@@ -50,7 +50,7 @@ fun PlaylistTitleScreen(playlist: Playlist, shrinkControls: Boolean = false) {
                     subtitleStyle = playlist.subtitleStyle,
                 )
             }
-            TitleSlideIconOverlay(stereo = true, shrinkControls = shrinkControls)
+            TitleSlideIconOverlay(stereo = true, mode3D = mode3D)
         }
     }
 }
@@ -102,12 +102,12 @@ fun SqueezedPerEyeHalf(active: Boolean, content: @Composable () -> Unit) {
 /**
  * The app icon in the bottom-right corner of the title slide. [stereo] duplicates it once per eye-half
  * (at screen depth, 0% shift), as on the real slide; otherwise it is drawn once, as in the single-eye
- * style-editor preview. [shrinkControls] squeezes each stereo copy horizontally by 2 toward its half's right edge, so it stays in the corner.
+ * style-editor preview. [mode3D] squeezes each stereo copy horizontally by 2 toward its half's right edge, so it stays in the corner.
  */
 @Composable
-fun TitleSlideIconOverlay(stereo: Boolean = false, shrinkControls: Boolean = false) {
+fun TitleSlideIconOverlay(stereo: Boolean = false, mode3D: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Under shrinkControls the squeeze toward the half's right edge (below) halves this padding on
+        // Under mode3D the squeeze toward the half's right edge (below) halves this padding on
         // purpose: the 3D monitor then doubles horizontal widths, so it ends up equal to the bottom one.
         val horizontalPadding = maxHeight * TitleIconPaddingFraction
         val verticalPadding = maxHeight * TitleIconPaddingFraction
@@ -125,7 +125,7 @@ fun TitleSlideIconOverlay(stereo: Boolean = false, shrinkControls: Boolean = fal
             Row(Modifier.fillMaxSize()) {
                 repeat(2) { // left and right eye halves
                     Box(
-                        Modifier.fillMaxSize().weight(1f).shrinkHorizontally(shrinkControls, TransformOrigin(1f, 0.5f)),
+                        Modifier.fillMaxSize().weight(1f).shrinkHorizontally(mode3D, TransformOrigin(1f, 0.5f)),
                         contentAlignment = Alignment.BottomEnd,
                     ) { icon() }
                 }

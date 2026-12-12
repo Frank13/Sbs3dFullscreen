@@ -14,14 +14,14 @@ import kotlinx.coroutines.delay
  * The playlist credits rolling in stereo (shared ComposableCreditsRollStereo, each eye-half shifted by
  * Playlist.creditsZPercent), over the last photo or on the end slide - see AppViewModel.isCreditsRolling.
  * [onEnded] is called once every view (each eye, each squeezed copy) has completely rolled. Under
- * [shrinkControls] the credits are squeezed by 2 per eye-half like the title slide (see [SqueezedPerEyeHalf]).
+ * [mode3D] the credits are squeezed by 2 per eye-half like the title slide (see [SqueezedPerEyeHalf]).
  */
 @Composable
-fun PlaylistCreditsRoll(playlist: Playlist, shrinkControls: Boolean, onEnded: () -> Unit) {
+fun PlaylistCreditsRoll(playlist: Playlist, mode3D: Boolean, onEnded: () -> Unit) {
     val currentOnEnded by rememberUpdatedState(onEnded)
     // end of the roll, as reported by the views: the credits end when the longest one has completely rolled
     var endAtMs by remember { mutableLongStateOf(0L) }
-    SqueezedPerEyeHalf(active = shrinkControls) {
+    SqueezedPerEyeHalf(active = mode3D) {
         ComposableCreditsRollStereo(
             credits = playlist.credits,
             style = playlist.creditsStyle,

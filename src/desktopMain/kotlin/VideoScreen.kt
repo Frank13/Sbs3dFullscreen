@@ -183,10 +183,9 @@ private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDev
 @Composable
 private fun VideoPlayerSurface(
     state: VideoPlayerState,
-    halveLeftRightImages: Boolean,
     isHalfWidth: Boolean,
     isMuted: Boolean,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     onExitFullscreen: () -> Unit,
@@ -199,7 +198,7 @@ private fun VideoPlayerSurface(
     // RemoteControlWindow.kt), which lives outside this screen. Runs after
     // rememberVideoPlayerState's DisposableEffect has filled state.audioDevices.
     LaunchedEffect(state) { onAudioDevicesKnown(state.audioDevices) }
-    Stereo3DCursorHost(shrinkControls = shrinkControls) {
+    Stereo3DCursorHost(mode3D = mode3D) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val halfWidthDp = maxWidth / 2
             Box(
@@ -209,18 +208,18 @@ private fun VideoPlayerSurface(
                 contentAlignment = Alignment.Center
             ) {
                 state.frameBitmap?.let { bitmap ->
-                    VideoFrame(bitmap, halveLeftRightImages, isHalfWidth)
+                    VideoFrame(bitmap, mode3D, isHalfWidth)
                 }
             }
             VideoFailedToast(visible = state.playbackFailed && state.frameBitmap == null)
             if (LocalCursorVisible.current) {
                 StereoVideoControls(
                     state.paused, state.onTogglePause, state.progress, state.dragProgress,
-                    state.onScrub, state.onScrubEnd, halfWidthDp, shrinkControls, isMuted,
+                    state.onScrub, state.onScrubEnd, halfWidthDp, mode3D, isMuted,
                 )
             }
             if (showSettingsMenu) VideoSettingsMenuOverlay(
-                shrinkControls, onExitFullscreen, onNextImage, onPreviousImage,
+                mode3D, onExitFullscreen, onNextImage, onPreviousImage,
                 audioDevices = state.audioDevices,
                 audioOutputDeviceId = audioOutputDeviceId,
                 onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
@@ -231,16 +230,16 @@ private fun VideoPlayerSurface(
 
 /**
  * Standalone video playback (file-association double-click, or a video picked directly) - always
- * loops. There's no per-item [isHalfWidth][PlaylistItem.isHalfWidth] flag outside a playlist (a
- * directly-opened file is always treated as normal/full-width, same convention as ImageScreen's
- * standalone photo viewing), so only [halveLeftRightImages] (the output monitor's own squeeze
- * requirement) can apply here.
+ * loops. There's no per-item [isHalfWidth][PlaylistItem.isHalfWidth] flag outside a playlist, so
+ * the global "My content is in full-width images" setting ([contentFullWidth]) says whether the
+ * source is half-width, same as ImageScreen's photo viewing; 3D mode ([mode3D]) says
+ * whether the display needs a squeezed frame - see [VideoFrameHalf].
  */
 @Composable
 fun VideoScreen(
     file: File,
-    halveLeftRightImages: Boolean,
-    shrinkControls: Boolean,
+    contentFullWidth: Boolean,
+    mode3D: Boolean,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     onExitFullscreen: () -> Unit,
@@ -249,10 +248,9 @@ fun VideoScreen(
 ) {
     VideoPlayerSurface(
         rememberVideoPlayerState(file, repeat = true, audioOutputDeviceId = audioOutputDeviceId),
-        halveLeftRightImages = halveLeftRightImages,
-        isHalfWidth = false,
+        isHalfWidth = !contentFullWidth,
         isMuted = false,
-        shrinkControls = shrinkControls,
+        mode3D = mode3D,
         audioOutputDeviceId = audioOutputDeviceId,
         onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
         onExitFullscreen = onExitFullscreen,
@@ -270,17 +268,16 @@ fun VideoScreen(
  * [VideoSettingsMenuOverlay]) - ImageScreen's photo slides already have them, so a video slide
  * should let the user skip past it with the mouse too, not just the keyboard.
  *
- * [halveLeftRightImages] (output: does the monitor need a squeezed frame) and [isHalfWidth] (input:
- * is this particular item's source already squeezed) are independent - see [VideoFrame].
+ * [mode3D] (3D mode, output: does the display need a squeezed frame) and [isHalfWidth]
+ * (input: is this particular item's source already squeezed) are independent - see [VideoFrame].
  */
 @Composable
 fun PlaylistVideoSlide(
     file: File,
     loop: Boolean,
-    halveLeftRightImages: Boolean,
     isHalfWidth: Boolean,
     isMuted: Boolean,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     onEnded: () -> Unit,
@@ -292,10 +289,9 @@ fun PlaylistVideoSlide(
 ) {
     VideoPlayerSurface(
         rememberVideoPlayerState(file, repeat = loop, audioOutputDeviceId = audioOutputDeviceId, isMuted = isMuted, onEnded = onEnded),
-        halveLeftRightImages = halveLeftRightImages,
         isHalfWidth = isHalfWidth,
         isMuted = isMuted,
-        shrinkControls = shrinkControls,
+        mode3D = mode3D,
         audioOutputDeviceId = audioOutputDeviceId,
         onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
         onExitFullscreen = onExitFullscreen,
@@ -316,14 +312,14 @@ fun PlaylistVideoSlide(
  * middle, half of it being the wrong eye's content bleeding into the other half's box.
  */
 @Composable
-private fun VideoFrame(bitmap: ImageBitmap, halveLeftRightImages: Boolean, isHalfWidth: Boolean) {
+private fun VideoFrame(bitmap: ImageBitmap, squeezeOutput: Boolean, isHalfWidth: Boolean) {
     val halfWidth = bitmap.width / 2
     Row(modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-            VideoFrameHalf(bitmap, IntOffset(0, 0), IntSize(halfWidth, bitmap.height), halveLeftRightImages, isHalfWidth)
+            VideoFrameHalf(bitmap, IntOffset(0, 0), IntSize(halfWidth, bitmap.height), squeezeOutput, isHalfWidth)
         }
         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-            VideoFrameHalf(bitmap, IntOffset(halfWidth, 0), IntSize(halfWidth, bitmap.height), halveLeftRightImages, isHalfWidth)
+            VideoFrameHalf(bitmap, IntOffset(halfWidth, 0), IntSize(halfWidth, bitmap.height), squeezeOutput, isHalfWidth)
         }
     }
 }
@@ -335,8 +331,8 @@ private fun VideoFrame(bitmap: ImageBitmap, halveLeftRightImages: Boolean, isHal
  *
  * - [isHalfWidth] (input): this item's source frame is itself squeezed/half-width and needs a 2x
  *   horizontal stretch to look right - see [PlaylistItem.isHalfWidth].
- * - [halveLeftRightImages] (output): the monitor wants a 2x-squeezed frame (its own hardware
- *   unsqueezes per eye) - see `AppViewModel.halveLeftRightImages`.
+ * - [squeezeOutput] (output): 3D mode - the display wants a 2x-squeezed frame (its own hardware
+ *   unsqueezes per eye) - see `AppViewModel.mode3D`.
  *
  * The two stack multiplicatively rather than needing separate cases: an already-squeezed source
  * fed to a monitor that also wants squeezed input needs no further scaling at all (the factors
@@ -344,10 +340,10 @@ private fun VideoFrame(bitmap: ImageBitmap, halveLeftRightImages: Boolean, isHal
  * combination.
  */
 @Composable
-private fun VideoFrameHalf(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: IntSize, halveLeftRightImages: Boolean, isHalfWidth: Boolean) {
+private fun VideoFrameHalf(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: IntSize, squeezeOutput: Boolean, isHalfWidth: Boolean) {
     Canvas(modifier = Modifier.fillMaxSize()) {
         val inputFactor = if (isHalfWidth) 2f else 1f
-        val outputFactor = if (halveLeftRightImages) 0.5f else 1f
+        val outputFactor = if (squeezeOutput) 0.5f else 1f
         val effectiveWidthPx = srcSize.width * inputFactor * outputFactor
         val scale = minOf(size.width / effectiveWidthPx, size.height / srcSize.height)
         val dstWidth = effectiveWidthPx * scale
@@ -367,8 +363,8 @@ private fun VideoFrameHalf(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: I
  * Play/pause button plus playback-position bar, duplicated on both halves and offset by
  * [ProgressBarShiftPercent] so they read correctly in 3D - same left/right-duplication technique
  * as InfoPanel/Stereo3DCursorHost. Only shown while [LocalCursorVisible] is true, i.e. in sync
- * with the auto-hiding 3D cursor. Under [shrinkControls] the bar is squeezed by 2 around its own
- * center (see ShrinkControls.kt) - centered rather than start-anchored like the settings gear,
+ * with the auto-hiding 3D cursor. Under [mode3D] the bar is squeezed by 2 around its own
+ * center (see Mode3D.kt) - centered rather than start-anchored like the settings gear,
  * since it's a centered full-width element, so it stays centered once the monitor unsqueezes it.
  */
 @Composable
@@ -380,16 +376,16 @@ private fun StereoVideoControls(
     onScrub: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit,
     halfWidthDp: Dp,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     isMuted: Boolean,
 ) {
     val shift = halfWidthDp * ProgressBarShiftPercent
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f)) {
-            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, shrinkControls, isMuted, offsetX = -shift / 2)
+            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, mode3D, isMuted, offsetX = -shift / 2)
         }
         Box(Modifier.fillMaxSize().weight(1f)) {
-            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, shrinkControls, isMuted, offsetX = shift / 2)
+            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, mode3D, isMuted, offsetX = shift / 2)
         }
     }
 }
@@ -402,7 +398,7 @@ private fun VideoControlsHalf(
     dragProgress: Float?,
     onScrub: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     isMuted: Boolean,
     offsetX: Dp,
 ) {
@@ -417,7 +413,7 @@ private fun VideoControlsHalf(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .shrinkHorizontally(shrinkControls, TransformOrigin.Center)
+                .shrinkHorizontally(mode3D, TransformOrigin.Center)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.Black.copy(alpha = 0.5f))
                 .padding(12.dp)
@@ -507,7 +503,7 @@ private fun VideoControlsHalf(
  */
 @Composable
 private fun VideoSettingsMenuOverlay(
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)?,
     onPreviousImage: (() -> Unit)?,
@@ -519,14 +515,14 @@ private fun VideoSettingsMenuOverlay(
     var audioOutputExpanded by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
-        // With 3D mode off (shrinkControls false), only the left half gets a copy, unshifted.
-        val shift = if (shrinkControls) halfWidth * VideoSettingsMenuShiftPercent else 0.dp
+        // With 3D mode off (mode3D false), only the left half gets a copy, unshifted.
+        val shift = if (mode3D) halfWidth * VideoSettingsMenuShiftPercent else 0.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, shrinkControls, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (shrinkControls) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, shrinkControls, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                if (mode3D) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
         }
     }
@@ -537,7 +533,7 @@ private fun VideoSettingsMenuHalf(
     offsetX: Dp,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)?,
     onPreviousImage: (() -> Unit)?,
@@ -552,12 +548,12 @@ private fun VideoSettingsMenuHalf(
         contentAlignment = Alignment.TopStart,
     ) {
         Column {
-            SettingsMenuGear(shrinkControls, VideoSettingsMenuShiftPercent, onToggleExpanded)
+            SettingsMenuGear(mode3D, VideoSettingsMenuShiftPercent, onToggleExpanded)
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
-                SettingsMenuPanel(shrinkControls, VideoSettingsMenuShiftPercent) {
+                SettingsMenuPanel(mode3D, VideoSettingsMenuShiftPercent) {
                     ViewerMenuRows(
-                        shrinkControls = shrinkControls,
+                        mode3D = mode3D,
                         onNextImage = onNextImage,
                         onPreviousImage = onPreviousImage,
                         audioOutput = AudioOutputMenu(audioDevices, audioOutputDeviceId, audioOutputExpanded, onToggleAudioOutputExpanded, onAudioOutputDeviceChosen),

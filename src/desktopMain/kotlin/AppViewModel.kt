@@ -72,7 +72,8 @@ private val halveLeftRightImagesPref = BooleanPref("halveLeftRightImages", true)
 private val keepBestOfEachOnlyPref = BooleanPref("keepBestOfEachOnly", false)
 private val favoritesOnlyPref = BooleanPref("favoritesOnly", false)
 private val excludeStereoIssuesPref = BooleanPref("excludeStereoIssues", false)
-private val shrinkControlsPref = BooleanPref("shrinkControls", false)
+// Renamed from "shrinkControls": an older build's saved choice is still read from that key.
+private val mode3DPref = BooleanPref("mode3D", true, legacyKey = "shrinkControls")
 private val useNewOpenCv5Pref = BooleanPref("useNewOpenCv5", false)
 private val demoModePref = BooleanPref("demoMode", false)
 private val audioOutputDeviceIdPref = StringPref("audioOutputDeviceId", "")
@@ -143,25 +144,23 @@ class AppViewModel(
     // keepBestOfEachOnly: it's a durable viewing preference, not tied to the current session.
     var excludeStereoIssues by mutableStateOf(excludeStereoIssuesPref.load())
         private set
-    // Toggled from ImageScreen's settings menu: when true, the combined L+R photo is squeezed
-    // horizontally by 2 before display, matching the input a Half-SBS 3D monitor expects (each eye
-    // half already at full native resolution in the source file, so the whole frame must be
-    // squeezed to the monitor's native width for its own hardware to unsqueeze per eye) - see
-    // ImageScreen.kt's StereoImage. Persisted
-    // (halveLeftRightImagesPref above) since it depends on the user's monitor, not the
-    // current viewing session, and defaults to on to match the common Half-SBS setup.
+    // "My content is in full-width images" (settings menus): true = each eye-half of the user's
+    // photos/videos is stored at its real proportions (Full-SBS); false = half-width (squeezed)
+    // content. Combined with mode3D (3D mode, the display side) by ImageScreen.kt's
+    // imageScaleX into the horizontal scale actually applied: in 3D mode full-width content is
+    // squeezed 2x, in 2D half-width content is stretched 2x. Persisted
+    // (halveLeftRightImagesPref above) and defaults to on, the common case.
     var halveLeftRightImages by mutableStateOf(halveLeftRightImagesPref.load())
         private set
     // Toggled from ImageScreen's settings menu: when true, every UI control overlay (the settings
     // menu icon/panel, the raw/edited label, the info panel, and every confirmation dialog) is
     // squeezed horizontally by 2 and, for dialogs, duplicated per half - the same treatment
-    // halveLeftRightImages gives the photo itself. A Half-SBS 3D monitor's hardware unsqueezes the
+    // full-width photos get. A Half-SBS 3D monitor's hardware unsqueezes the
     // whole frame per eye, so without this, controls that aren't part of the photo would read
-    // stretched 2x wide - see ShrinkControls.kt. Persisted (shrinkControlsPref above) for the
+    // stretched 2x wide - see Mode3D.kt. Persisted (mode3DPref above) for the
     // same reason as halveLeftRightImages: it depends on the user's monitor, not the current
-    // viewing session. Defaults to off since it's a new opt-in control, unlike
-    // halveLeftRightImages which defaults on to match the common Half-SBS setup.
-    var shrinkControls by mutableStateOf(shrinkControlsPref.load())
+    // viewing session. Defaults on, like halveLeftRightImages, to match the common Half-SBS setup.
+    var mode3D by mutableStateOf(mode3DPref.load())
         private set
     // Welcome settings' "Demo mode" (persisted, off by default): offers the "Duplicate on 3D
     // screen" switch on the Welcome screen when the viewer's 3D display is another screen.
@@ -322,9 +321,9 @@ class AppViewModel(
         halveLeftRightImagesPref.save(value)
     }
 
-    fun onShrinkControlsChosen(value: Boolean) {
-        shrinkControls = value
-        shrinkControlsPref.save(value)
+    fun onMode3DChosen(value: Boolean) {
+        mode3D = value
+        mode3DPref.save(value)
     }
 
     fun onDemoModeChosen(value: Boolean) {
@@ -789,7 +788,7 @@ class AppViewModel(
         val left = photoTools.clickAlignLeftPoint
         val right = photoTools.clickAlignRightPoint
         if (file == null || left == null || right == null) return
-        val attempt = withContext(Dispatchers.IO) { tryReadPhoto { ClickAlign.computePreview(file, left, right, halveLeftRightImages) } }
+        val attempt = withContext(Dispatchers.IO) { tryReadPhoto { ClickAlign.computePreview(file, left, right, splitPreview = mode3D) } }
         photoTools.applyClickAlignPreview(attempt.value)
         if (attempt.readFailed) {
             // Ends the Shift-held state so ClickAlignPreviewHintToast ("computing preview...")

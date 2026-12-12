@@ -101,8 +101,8 @@ class StoreScreenshotTest {
                 onOpenAbout = {},
                 halveLeftRightImages = true,
                 onHalveLeftRightImagesChosen = {},
-                shrinkControls = false,
-                onShrinkControlsChosen = {},
+                mode3D = false,
+                onMode3DChosen = {},
                 // Forced on: the test doesn't run inside the MSIX package, but Store users do.
                 initialShowDesktopShortcutButton = true,
                 isVlcInstalled = { true },
@@ -135,7 +135,7 @@ class StoreScreenshotTest {
     fun imageScreens() {
         // Uses the first photo of samplePlaylist() (a real sample JPEG, not a placeholder bitmap)
         // decoded through ImageScreen's normal disk-decode path - settleMillis gives that async
-        // decode (see ImageDecodeCache) time to finish before capture. showInfoPanel/shrinkControls/
+        // decode (see ImageDecodeCache) time to finish before capture. showInfoPanel/mode3D/
         // initialMenuExpanded are plain state passed straight into ImageScreen, matching how
         // AppViewModel would drive them in the real app, rather than simulating menu clicks.
         val firstPhotoFile = File(URI(samplePlaylist().photos.first().imageUriString))
@@ -144,7 +144,7 @@ class StoreScreenshotTest {
             ImageScreen(
                 file = firstPhotoFile,
                 showInfoPanel = true,
-                shrinkControls = true,
+                mode3D = true,
                 initialMenuExpanded = false,
             )
         }
@@ -153,7 +153,7 @@ class StoreScreenshotTest {
                 file = secondPhotoFile,
                 showInfoPanel = false,
                 halveLeftRightImages = false,
-                shrinkControls = false,
+                mode3D = false,
                 initialMenuExpanded = true,
             )
         }

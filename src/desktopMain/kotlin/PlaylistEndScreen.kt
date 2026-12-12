@@ -36,21 +36,21 @@ private const val EndLabelHeightFraction = 0.2f
  * The slideshow's end slide: the shared stereo visual (ComposablePortableEndSlide, also used by
  * CameraSync3D's beamer secondary display and SIDE_BY_SIDE mode) plus the app icon in each corner
  * of each half (like CameraSync3D's ComposableEndLogosHalf), since this app has no touch/tap-for-buttons -
- * Space/Right replays from the title slide, Escape exits (see Main.kt). Under [shrinkControls]
- * (AppViewModel.shrinkControls) the label and icons are squeezed horizontally by 2 per eye-half,
+ * Space/Right replays from the title slide, Escape exits (see Main.kt). Under [mode3D]
+ * (AppViewModel.mode3D) the label and icons are squeezed horizontally by 2 per eye-half,
  * like the title slide (see [SqueezedPerEyeHalf]).
  * While [creditsPlaylist] is set (credits placed on the end slide, see AppViewModel.isCreditsRolling), its
  * credits roll on black first; the "the end" animation starts once [onCreditsEnded] cleared it.
  */
 @Composable
-fun PlaylistEndScreen(shrinkControls: Boolean = false, creditsPlaylist: Playlist? = null, onCreditsEnded: () -> Unit = {}) {
+fun PlaylistEndScreen(mode3D: Boolean = false, creditsPlaylist: Playlist? = null, onCreditsEnded: () -> Unit = {}) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        Stereo3DCursorHost(shrinkControls = shrinkControls) {
+        Stereo3DCursorHost(mode3D = mode3D) {
             if (creditsPlaylist != null) {
-                PlaylistCreditsRoll(creditsPlaylist, shrinkControls, onCreditsEnded)
+                PlaylistCreditsRoll(creditsPlaylist, mode3D, onCreditsEnded)
                 return@Stereo3DCursorHost
             }
-            SqueezedPerEyeHalf(active = shrinkControls) {
+            SqueezedPerEyeHalf(active = mode3D) {
                 ComposablePortableEndSlide(
                     endLabel = stringResource(Res.string.playlist_end_label),
                     labelHeightFraction = EndLabelHeightFraction,
@@ -58,7 +58,7 @@ fun PlaylistEndScreen(shrinkControls: Boolean = false, creditsPlaylist: Playlist
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val halfWidth = maxWidth / 2
                     // 5% of the height on every side. Horizontally it is squeezed by 2 along with the icons
-                    // under shrinkControls (SqueezedPerEyeHalf), so it still looks equal to the vertical one
+                    // under mode3D (SqueezedPerEyeHalf), so it still looks equal to the vertical one
                     // once the 3D monitor doubles widths again.
                     val iconPadding = maxHeight * EndIconPaddingFraction
                     // app icon in each corner of each half, each corner at a different depth shift

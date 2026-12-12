@@ -62,11 +62,11 @@ import kotlin.math.roundToInt
  * (laid out at full, pre-squeeze width - a graphicsLayer scale is a paint-time transform only, it
  * never affects measurement).
  */
-const val ShrinkControlsScaleX = 0.5f
+const val Mode3DScaleX = 0.5f
 
 /**
  * Squeezes this composable's rendered width by 2 around [origin] when [active] - the actual
- * squeeze behind AppViewModel.shrinkControls, shared by every control it touches (the settings
+ * squeeze behind AppViewModel.mode3D, shared by every control it touches (the settings
  * menu, the raw/edited label, the info panel, and - via [Stereo3DAlertDialog] - every dialog box).
  * [origin] should match whichever corner/edge the control is visually pinned to (e.g. a
  * TopStart-anchored control wants `TransformOrigin(0f, 0f)`) so that edge stays fixed as the
@@ -74,27 +74,27 @@ const val ShrinkControlsScaleX = 0.5f
  * visibly sliding the control around. A no-op (not even a graphicsLayer allocated) when inactive.
  */
 fun Modifier.shrinkHorizontally(active: Boolean, origin: TransformOrigin): Modifier =
-    if (active) this.graphicsLayer { scaleX = ShrinkControlsScaleX; scaleY = 1f; transformOrigin = origin } else this
+    if (active) this.graphicsLayer { scaleX = Mode3DScaleX; scaleY = 1f; transformOrigin = origin } else this
 
 /**
  * Renders [title]/[text]/[confirmButton]/[dismissButton] as a plain material3 [AlertDialog] when
- * [shrinkControls] is off (unchanged, existing behavior), or as [Stereo3DAlertDialog] when it's on.
+ * [mode3D] is off (unchanged, existing behavior), or as [Stereo3DAlertDialog] when it's on.
  * A plain AlertDialog opens as its own native OS window - a single copy that only appears in one
  * eye on a Half-SBS 3D monitor, the same "single overlay reads as pinned to one eye" problem
- * CLAUDE.md describes for every other overlay in this app - so under "shrink controls" every
+ * CLAUDE.md describes for every other overlay in this app - so under "3D mode" every
  * ImageScreen/InfoPanel confirmation dialog goes through this instead, keeping each dialog's own
  * title/text/buttons content shared between both renderings.
  */
 @Composable
 fun AdaptiveAlertDialog(
-    shrinkControls: Boolean,
+    mode3D: Boolean,
     onDismissRequest: () -> Unit,
     title: @Composable () -> Unit,
     text: @Composable () -> Unit = {},
     confirmButton: @Composable () -> Unit,
     dismissButton: @Composable (() -> Unit)? = null,
 ) {
-    if (shrinkControls) {
+    if (mode3D) {
         Stereo3DAlertDialog(onDismissRequest = onDismissRequest, title = title, text = text, confirmButton = confirmButton, dismissButton = dismissButton)
     } else {
         AlertDialog(
@@ -109,7 +109,7 @@ fun AdaptiveAlertDialog(
 
 /**
  * In-scene stand-in for material3's AlertDialog, used by [AdaptiveAlertDialog] instead of it under
- * "shrink controls": duplicated per half (like every other overlay - see CLAUDE.md's "Stereo (SBS)
+ * "3D mode": duplicated per half (like every other overlay - see CLAUDE.md's "Stereo (SBS)
  * display and depth-shift overlays" note) and squeezed horizontally by 2 via [shrinkHorizontally],
  * same treatment as the rest of the shrunk controls. Centered rather than pinned to a corner, so
  * unlike those it doesn't need a depth shift or a non-center [TransformOrigin].
@@ -267,18 +267,18 @@ fun StereoBlinkingCaretTextField(
             Box(
                 Modifier
                     .background(Color.White, RoundedCornerShape(4.dp))
-                    // See Modifier.cursor3DTextClickTarget's doc: under "shrink controls" a real
+                    // See Modifier.cursor3DTextClickTarget's doc: under "3D mode" a real
                     // press never reaches this field to place the caret under it, so this resolves
                     // it by hand from the press position + this instance's own TextLayoutResult.
                     .cursor3DTextClickTarget { localOffset ->
                         val layout = layoutResultGetter?.invoke() ?: return@cursor3DTextClickTarget
                         // localOffset is in window/screen space, i.e. already squeezed by
-                        // ShrinkControlsScaleX (this field is only ever composed inside a
+                        // Mode3DScaleX (this field is only ever composed inside a
                         // shrinkHorizontally(active = true, ...) ancestor - see the doc above and
                         // every call site) - divide back out before comparing against layout's own
                         // pre-squeeze coordinate space. Only X is squeezed (shrinkHorizontally
                         // leaves scaleY at 1f), so Y needs no such correction.
-                        val unscaledX = localOffset.x / ShrinkControlsScaleX
+                        val unscaledX = localOffset.x / Mode3DScaleX
                         val textLocal = Offset(
                             (unscaledX - with(density) { horizontalPadding.toPx() }).coerceIn(0f, layout.size.width.toFloat()),
                             (localOffset.y - with(density) { verticalPadding.toPx() }).coerceIn(0f, layout.size.height.toFloat()),

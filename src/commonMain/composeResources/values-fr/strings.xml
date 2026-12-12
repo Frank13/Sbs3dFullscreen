@@ -112,7 +112,8 @@
     <string name="image_settings_favorites_only_toggle_label">N'afficher que les favoris</string>
     <string name="image_settings_exclude_stereo_issues_toggle_label">Exclure les photos avec un problème stéréo</string>
     <string name="image_settings_halve_left_right_toggle_label">Mon contenu est en images pleine largeur</string>
-    <string name="image_settings_shrink_controls_toggle_label">Mode 3D</string>
+    <string name="image_settings_3D_mode_toggle_label">Mode 3D</string>
+    <string name="image_settings_3D_mode_help">Désactivez-le si vous regardez vos playlists, images ou vidéos sur un écran 2D</string>
     <string name="image_settings_settings_label">Paramètres</string>
     <string name="image_settings_manual_align_step_label">Pas d'alignement manuel</string>
     <string name="image_settings_exit_fullscreen_label">Quitter le plein écran (Échap)</string>
@@ -264,6 +265,7 @@
     <!-- v1.5.1 -->
     <string name="whats_new_v151_item_1">Confirmation avant de retirer une musique du diaporama</string>
     <string name="welcome_settings_demo_mode_label">Mode démo</string>
+    <string name="welcome_settings_demo_mode_help">Affiche un bouton en surimpression qui duplique l'écran 2D sur l'écran 3D, pour présenter les fonctionnalités de SBS 3D Viewer sur un vidéoprojecteur 3D</string>
     <string name="welcome_duplicate_on_3d_screen_label">Dupliquer sur l'écran 3D</string>
     <string name="duplicate_on_3d_screen_stop_label">Arrêter la duplication sur l'écran 3D</string>
 </resources>

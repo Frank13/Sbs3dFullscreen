@@ -8,14 +8,22 @@ private val appPrefs: Preferences = Preferences.userNodeForPackage(AppViewModel:
 /**
  * Generic get/set wrapper around java.util.prefs.Preferences - replaces the seven near-identical
  * `private object FooPreference { ... }` blocks AppViewModel.kt used to carry (one per persisted
- * setting: halveLeftRightImages, keepBestOfEachOnly, shrinkControls, manualAlignStepPercent,
+ * setting: halveLeftRightImages, keepBestOfEachOnly, mode3D, manualAlignStepPercent,
  * audioOutputDeviceId, shareType, shareDestination). Each call site keeps the exact same key
  * string/default it used before, so a settings file written by an older build still loads
  * correctly under this consolidated version.
  */
-class BooleanPref(private val key: String, private val default: Boolean) {
-    fun load(): Boolean = appPrefs.getBoolean(key, default)
-    fun save(value: Boolean) = appPrefs.putBoolean(key, value)
+class BooleanPref(private val key: String, private val default: Boolean, private val legacyKey: String? = null) {
+    // A renamed setting ([legacyKey] = its old key) keeps the value saved under the old key until
+    // it's saved again under the new one; the old key is then dropped.
+    fun load(): Boolean {
+        val legacyValue = legacyKey?.let { appPrefs.get(it, null) }?.toBooleanStrictOrNull()
+        return appPrefs.getBoolean(key, legacyValue ?: default)
+    }
+    fun save(value: Boolean) {
+        appPrefs.putBoolean(key, value)
+        legacyKey?.let { appPrefs.remove(it) }
+    }
 }
 
 /** Same shape as [BooleanPref], for a Float-valued setting (today: manualAlignStepPercent). */

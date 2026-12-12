@@ -31,9 +31,11 @@ import androidx.compose.ui.draw.clip
 import sbs3dViewer.resources.image_settings_audio_output_label
 import sbs3dViewer.resources.image_settings_halve_left_right_toggle_label
 import sbs3dViewer.resources.image_settings_settings_label
-import sbs3dViewer.resources.image_settings_shrink_controls_toggle_label
+import sbs3dViewer.resources.image_settings_3D_mode_help
+import sbs3dViewer.resources.image_settings_3D_mode_toggle_label
 import sbs3dViewer.resources.welcome_settings_audio_unavailable
 import sbs3dViewer.resources.welcome_settings_language_label
+import sbs3dViewer.resources.welcome_settings_demo_mode_help
 import sbs3dViewer.resources.welcome_settings_demo_mode_label
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,8 +94,8 @@ fun WelcomeScreen(
     onAudioOutputDeviceChosen: (String) -> Unit,
     halveLeftRightImages: Boolean,
     onHalveLeftRightImagesChosen: (Boolean) -> Unit,
-    shrinkControls: Boolean,
-    onShrinkControlsChosen: (Boolean) -> Unit,
+    mode3D: Boolean,
+    onMode3DChosen: (Boolean) -> Unit,
     demoMode: Boolean = false,
     onDemoModeChosen: (Boolean) -> Unit = {},
     screens: List<ConnectedScreen> = emptyList(),
@@ -204,8 +206,8 @@ fun WelcomeScreen(
                 onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
                 halveLeftRightImages = halveLeftRightImages,
                 onHalveLeftRightImagesChosen = onHalveLeftRightImagesChosen,
-                shrinkControls = shrinkControls,
-                onShrinkControlsChosen = onShrinkControlsChosen,
+                mode3D = mode3D,
+                onMode3DChosen = onMode3DChosen,
                 demoMode = demoMode,
                 onDemoModeChosen = onDemoModeChosen,
                 screens = screens,
@@ -281,7 +283,7 @@ private fun SettingsSection(icon: ImageVector, title: String, content: @Composab
 
 /**
  * Opened by the welcome screen's gear:app-wide language, OpenCV, display (halve left & right
- * images, shrink controls - same persisted AppViewModel values as ImageScreen's settings menu
+ * images, 3D mode - same persisted AppViewModel values as ImageScreen's settings menu
  * toggles), audio output settings and the list of connected screens (see ScreenWatcher).
  */
 @Composable
@@ -294,8 +296,8 @@ private fun WelcomeSettingsDialog(
     onAudioOutputDeviceChosen: (String) -> Unit,
     halveLeftRightImages: Boolean,
     onHalveLeftRightImagesChosen: (Boolean) -> Unit,
-    shrinkControls: Boolean,
-    onShrinkControlsChosen: (Boolean) -> Unit,
+    mode3D: Boolean,
+    onMode3DChosen: (Boolean) -> Unit,
     demoMode: Boolean,
     onDemoModeChosen: (Boolean) -> Unit,
     screens: List<ConnectedScreen>,
@@ -342,13 +344,25 @@ private fun WelcomeSettingsDialog(
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.image_settings_shrink_controls_toggle_label), modifier = Modifier.weight(1f))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(Res.string.image_settings_3D_mode_toggle_label))
+                            Text(
+                                stringResource(Res.string.image_settings_3D_mode_help),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         Spacer(Modifier.width(8.dp))
-                        Switch(checked = shrinkControls, onCheckedChange = { trackMenuItem("welcome_shrink_controls"); onShrinkControlsChosen(it) })
+                        Switch(checked = mode3D, onCheckedChange = { trackMenuItem("welcome_3D_mode"); onMode3DChosen(it) })
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.welcome_settings_demo_mode_label), modifier = Modifier.weight(1f))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(Res.string.welcome_settings_demo_mode_label))
+                            Text(
+                                stringResource(Res.string.welcome_settings_demo_mode_help),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         Spacer(Modifier.width(8.dp))
                         Switch(checked = demoMode, onCheckedChange = { trackMenuItem("welcome_demo_mode"); onDemoModeChosen(it) })
                     }
