@@ -111,7 +111,7 @@
     <string name="image_settings_keep_best_of_each_toggle_label">Keep only the best version of each photo</string>
     <string name="image_settings_favorites_only_toggle_label">Show only favorites</string>
     <string name="image_settings_exclude_stereo_issues_toggle_label">Exclude photos with a stereo issue</string>
-    <string name="image_settings_halve_left_right_toggle_label">Halve left &amp; right images</string>
+    <string name="image_settings_halve_left_right_toggle_label">My content is in full-width images</string>
     <string name="image_settings_shrink_controls_toggle_label">3D mode</string>
     <string name="image_settings_settings_label">Settings</string>
     <string name="image_settings_manual_align_step_label">Manual align step</string>

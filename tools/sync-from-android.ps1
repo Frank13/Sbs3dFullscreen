@@ -61,6 +61,7 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\common\ui_components\ScreenWith3dotMenuAndSnackbar.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\common\ui_components\AnimatedSnackbarHost.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\common\ui_components\snackbar.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\common\ui_components\Text3D.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PlaylistScreenStrings.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PlaylistFieldsComposables.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PlaylistItemRow.kt"; SourceSet = "commonMain" }
