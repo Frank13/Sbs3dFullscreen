@@ -487,6 +487,7 @@ internal fun textStyleEditorStrings() = TextStyleEditorStrings(
     underline = stringResource(Res.string.text_style_underline),
     colorOptionsSection = stringResource(Res.string.text_style_color_options_section),
     textColor = stringResource(Res.string.text_style_text_color),
+    background = stringResource(Res.string.text_style_background),
     backgroundOpacity = stringResource(Res.string.text_style_background_opacity),
     backgroundColor = stringResource(Res.string.text_style_background_color),
     shadow = stringResource(Res.string.text_style_shadow),

@@ -79,6 +79,7 @@
     <string name="soundtrack_title">Musique</string>
     <string name="subtitle">Sous-titre du diaporama</string>
     <string name="subtitle_z" formatted="false">Décalage de profondeur du sous-titre en % de la largeur de l'écran : une valeur positive éloigne le sous-titre derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
+    <string name="text_style_background">Ajouter un fond au texte</string>
     <string name="text_style_background_color">Couleur du fond</string>
     <string name="text_style_background_opacity">Opacité du fond</string>
     <string name="text_style_bold">Gras</string>
@@ -101,7 +102,7 @@
     <string name="text_style_position_section">Position du bloc de texte</string>
     <string name="text_style_preview">Aperçu</string>
     <string name="text_style_right_percent">Droite (%)</string>
-    <string name="text_style_shadow">Ombre</string>
+    <string name="text_style_shadow">Ajouter une ombre au texte</string>
     <string name="text_style_shadow_color">Couleur de l'ombre</string>
     <string name="text_style_shadow_depth" formatted="false">Profondeur de l'ombre (% de la taille de police)</string>
     <string name="text_style_subtitle_style">Style du sous-titre</string>

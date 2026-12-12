@@ -46,6 +46,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,9 @@ import kotlinx.coroutines.launch
 /** Which of the playlist's texts (title-slide title/subtitle, credits, an item's comment) a given [ComposableEditTextStyleIcon] instance edits. */
 enum class TextStyleTarget { TITLE, SUBTITLE, CREDITS, COMMENT }
 
+/** Background opacity set when ticking "add a text background" on a style that never had one */
+private const val DEFAULT_BACKGROUND_OPACITY_PERCENT = 60f
+
 private val PRESET_COLORS = listOf(
     "#FFFFFF", "#000000", "#FFEB3B", "#F44336", "#00E5FF", "#4CAF50", "#2196F3", "#FF9800",
 )
@@ -84,6 +88,7 @@ data class TextStyleEditorStrings(
     val underline: String,
     val colorOptionsSection: String,
     val textColor: String,
+    val background: String,
     val backgroundOpacity: String,
     val backgroundColor: String,
     val shadow: String,
@@ -431,21 +436,23 @@ private fun ComposableTextStyleFields(style: TextStyleConfig, strings: TextStyle
         SectionCard(strings.colorOptionsSection) {
             ComposableColorPicker(strings.textColor, style.colorHex) { onChange(style.copy(colorHex = it)) }
 
-            LabeledSlider(strings.backgroundOpacity, style.backgroundOpacityPercent, 0f..100f, unit = "%") {
-                onChange(style.copy(backgroundOpacityPercent = it))
+            // no background box = 0% opacity: unticking sets it to 0, ticking again restores the last opacity used
+            val hasBackground = style.backgroundOpacityPercent > 0f
+            var lastBackgroundOpacity by remember {
+                mutableFloatStateOf(if (hasBackground) style.backgroundOpacityPercent else DEFAULT_BACKGROUND_OPACITY_PERCENT)
             }
-            ComposableColorPicker(strings.backgroundColor, style.backgroundColorHex) { onChange(style.copy(backgroundColorHex = it)) }
+            LabeledCheckbox(strings.background, hasBackground) { checked ->
+                onChange(style.copy(backgroundOpacityPercent = if (checked) lastBackgroundOpacity else 0f))
+            }
+            if (hasBackground) {
+                LabeledSlider(strings.backgroundOpacity, style.backgroundOpacityPercent, 1f..100f, unit = "%") {
+                    lastBackgroundOpacity = it
+                    onChange(style.copy(backgroundOpacityPercent = it))
+                }
+                ComposableColorPicker(strings.backgroundColor, style.backgroundColorHex) { onChange(style.copy(backgroundColorHex = it)) }
+            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(top = 8.dp)
-                    .fillMaxWidth()
-                    .toggleable(value = style.shadow, role = Role.Checkbox, onValueChange = { onChange(style.copy(shadow = it)) }),
-            ) {
-                Checkbox(checked = style.shadow, onCheckedChange = null)
-                Text(strings.shadow, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
-            }
+            LabeledCheckbox(strings.shadow, style.shadow) { onChange(style.copy(shadow = it)) }
             if (style.shadow) {
                 LabeledSlider(strings.shadowDepthPercent, style.shadowDepthPercent, 1f..30f, unit = "%") {
                     onChange(style.copy(shadowDepthPercent = it))
@@ -462,6 +469,21 @@ private fun ComposableTextStyleFields(style: TextStyleConfig, strings: TextStyle
                 LabeledSlider(strings.bottomPercent, style.bottomPercent, 0f..100f, unit = "%") { onChange(style.copy(bottomPercent = it)) }
             }
         }
+    }
+}
+
+/** Tick box with its [label], the whole row being clickable */
+@Composable
+private fun LabeledCheckbox(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
