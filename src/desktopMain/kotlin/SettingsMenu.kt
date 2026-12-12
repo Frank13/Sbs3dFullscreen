@@ -59,6 +59,7 @@ import sbs3dViewer.resources.image_settings_settings_label
 import sbs3dViewer.resources.image_settings_share_label
 import sbs3dViewer.resources.image_settings_3D_mode_toggle_label
 import sbs3dViewer.resources.image_settings_useful_shortcuts_title
+import sbs3dViewer.resources.image_settings_2d_3d_settings_title
 
 /**
  * Building blocks shared by ImageScreen's and VideoScreen's settings ("burger") menus - both put a
@@ -296,11 +297,17 @@ fun ViewerMenuRows(
                 SettingsMenuToggleRow(stringResource(Res.string.image_settings_exclude_stereo_issues_toggle_label), f.excludeStereoIssues, mode3D) { trackMenuItem("exclude_stereo_issues"); f.onExcludeStereoIssuesChosen(it) }
             }
         }
-        onHalveLeftRightImagesChosen?.let { cb ->
-            SettingsMenuToggleRow(stringResource(Res.string.image_settings_halve_left_right_toggle_label), halveLeftRightImages, mode3D) { trackMenuItem("halve_left_right"); cb(it) }
-        }
-        onMode3DChosen?.let { cb ->
-            SettingsMenuToggleRow(stringResource(Res.string.image_settings_3D_mode_toggle_label), mode3D, mode3D) { trackMenuItem("3D_mode"); cb(it) }
+        // Grouped in a "2D-3D settings" tile (followed by a wider gap): together they set the
+        // horizontal scale of each eye-half (content width x display mode, see imageScaleX).
+        if (onHalveLeftRightImagesChosen != null || onMode3DChosen != null) {
+            SettingsMenuTile(stringResource(Res.string.image_settings_2d_3d_settings_title), mode3D, Modifier.padding(bottom = 8.dp)) {
+                onHalveLeftRightImagesChosen?.let { cb ->
+                    SettingsMenuToggleRow(stringResource(Res.string.image_settings_halve_left_right_toggle_label), halveLeftRightImages, mode3D) { trackMenuItem("halve_left_right"); cb(it) }
+                }
+                onMode3DChosen?.let { cb ->
+                    SettingsMenuToggleRow(stringResource(Res.string.image_settings_3D_mode_toggle_label), mode3D, mode3D) { trackMenuItem("3D_mode"); cb(it) }
+                }
+            }
         }
         onOpenSettings?.let { cb ->
             SettingsMenuItemRow(stringResource(Res.string.image_settings_settings_label), mode3D) { trackMenuItem("settings"); cb() }

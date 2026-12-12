@@ -108,6 +108,7 @@
     <string name="image_settings_menu_content_description">Menu</string>
     <string name="image_settings_image_filters_title">Filtres d'images</string>
     <string name="image_settings_useful_shortcuts_title">Raccourcis utiles</string>
+    <string name="image_settings_2d_3d_settings_title">Réglages 2D-3D</string>
     <string name="image_settings_keep_best_of_each_toggle_label">Ne garder que la meilleure version de chaque photo</string>
     <string name="image_settings_favorites_only_toggle_label">N'afficher que les favoris</string>
     <string name="image_settings_exclude_stereo_issues_toggle_label">Exclure les photos avec un problème stéréo</string>
