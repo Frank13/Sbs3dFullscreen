@@ -210,6 +210,7 @@ class StoreScreenshotTest {
                 onModifyCreditsPlacement = { true },
                 onModifyIsCommentTts = { true },
                 onModifyTtsLanguage = { true },
+                onModifyEmbedFonts = { true },
                 onReorderPhotos = {},
                 onDelete = { true },
                 onOpenPlaylistItem = {},

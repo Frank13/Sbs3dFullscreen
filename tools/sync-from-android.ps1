@@ -53,6 +53,7 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\PlaylistItem.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\PlaylistStorage.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\TextStyleConfig.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_playlists\domain\PlaylistFonts.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\AutoAlignCore.kt"; SourceSet = "commonMain" }
     # Portable Compose UI shared with the playlist editor screen (PlaylistScreen.kt on desktop /
     # PlaylistFragment.kt on Android). See PortablePlaylistUiAtoms.kt's header comment for why these

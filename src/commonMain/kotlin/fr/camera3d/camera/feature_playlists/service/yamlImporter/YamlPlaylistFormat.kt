@@ -6,6 +6,7 @@ package fr.camera3d.camera.feature_playlists.service.yamlImporter
 import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.Playlist
+import fr.camera3d.camera.feature_playlists.domain.PlaylistFonts
 import fr.camera3d.camera.feature_playlists.domain.TextFontFamily
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 import tools.jackson.databind.JsonNode
@@ -56,7 +57,8 @@ fun yamlDoubleQuoted(s: String) : String =
  * YAML definition for a title/subtitle/credits text style. All fields are nullable: a missing field
  * means "inherit the built-in default" (TextStyleConfig.TITLE_DEFAULT / SUBTITLE_DEFAULT / CREDITS_DEFAULT).
  */
-data class YamlTextStyleV1(val fontFamily : String? = null,
+data class YamlTextStyleV1(val font : String? = null, // generic family keyword (TextFontFamily.keyword), e.g. "serif"
+                           val fontFamily : String? = null, // legacy, read-only: TextFontFamily name, e.g. "SERIF"
                            val fontSizePercent : Float? = null, // % of slide height
                            val fontSizeSp : Float? = null, // legacy, read-only: converted to a % on import
                            val bold : Boolean? = null,
@@ -76,7 +78,9 @@ data class YamlTextStyleV1(val fontFamily : String? = null,
 fun YamlTextStyleV1?.toTextStyleConfig(default: TextStyleConfig) : TextStyleConfig {
     if (this == null) return default
     return TextStyleConfig(
-        fontFamily = fontFamily?.let { runCatching { TextFontFamily.valueOf(it) }.getOrNull() } ?: default.fontFamily,
+        fontFamily = font?.let { TextFontFamily.fromKeyword(it) }
+            ?: fontFamily?.let { runCatching { TextFontFamily.valueOf(it) }.getOrNull() }
+            ?: default.fontFamily,
         // legacy sp -> % assuming a ~360dp slide height (24sp ~ 6.7%)
         fontSizePercent = fontSizePercent ?: fontSizeSp?.let { it / 3.6f } ?: default.fontSizePercent,
         bold = bold ?: default.bold,
@@ -101,7 +105,7 @@ fun YamlTextStyleV1?.toTextStyleConfig(default: TextStyleConfig) : TextStyleConf
  * line, to nest the block in a list item (e.g. a photo's commentStyle).
  */
 fun TextStyleConfig.toYamlBlock(blockName: String, default: TextStyleConfig, indent: String = "") : String {
-    val fields = (if (fontFamily != default.fontFamily) {"$indent  fontFamily : \"${fontFamily.name}\"\n"} else {""}) +
+    val fields = (if (fontFamily != default.fontFamily) {"$indent  font : \"${fontFamily.keyword}\"\n"} else {""}) +
             (if (fontSizePercent != default.fontSizePercent) {"$indent  fontSizePercent : $fontSizePercent\n"} else {""}) +
             (if (bold != default.bold) {"$indent  bold : $bold\n"} else {""}) +
             (if (italic != default.italic) {"$indent  italic : $italic\n"} else {""}) +
@@ -141,6 +145,7 @@ data class YamlPlaylistV1(val formatVersion : Float,
                           val creditsPlacement : String = "", // CreditsPlacement name, "" means END_SLIDE
                           val isCommentTts : Boolean = false, // photo comments read aloud during the slideshow
                           val ttsLanguage : String = "", // BCP 47 tag of the text-to-speech voice, "" for the device language
+                          val embedFonts : Boolean = false, // font files copied into the playlist folder, see PlaylistFonts
                           val photos : List<YamlPlaylistItemV1> = listOf() // list of the playlist photos
 )
 
@@ -183,6 +188,7 @@ private fun JsonNode.toYamlPlaylistV1(): YamlPlaylistV1 {
         creditsPlacement = stringOrNull("creditsPlacement") ?: d.creditsPlacement,
         isCommentTts = booleanOrNull("isCommentTts") ?: d.isCommentTts,
         ttsLanguage = stringOrNull("ttsLanguage") ?: d.ttsLanguage,
+        embedFonts = booleanOrNull("embedFonts") ?: d.embedFonts,
         photos = prop("photos")?.takeIf { it.isArray }?.values()?.map { it.toYamlPlaylistItemV1() } ?: d.photos,
     )
 }
@@ -209,6 +215,7 @@ private fun JsonNode.toYamlPlaylistItemV1(): YamlPlaylistItemV1 {
 private fun JsonNode.toYamlTextStyleV1(): YamlTextStyleV1? {
     if (!isObject) return null
     return YamlTextStyleV1(
+        font = stringOrNull("font"),
         fontFamily = stringOrNull("fontFamily"),
         fontSizePercent = floatOrNull("fontSizePercent"),
         fontSizeSp = floatOrNull("fontSizeSp"),
@@ -274,6 +281,15 @@ fun PlaylistToYAML(p: Playlist) : String{
             if (p.creditsPlacement != CreditsPlacement.END_SLIDE) {"creditsPlacement : \"${p.creditsPlacement.name}\"\n"} else {""} +
             if (p.isCommentTts) {"isCommentTts : true\n"} else {""} +
             if (p.ttsLanguage != "") {"ttsLanguage : ${yamlDoubleQuoted(p.ttsLanguage)}\n"} else {""} +
+            // embeddedFonts lists the fonts saved in the playlist folder, by the name the styles' "font" uses
+            // ("serif"... for the bundled fonts, the real name for an imported one), with the file of each variant
+            // used (regular/bold/italic/boldItalic). Recomputed from the styles on each save and not read back
+            // yet: it is the table imported fonts will be declared in
+            if (p.embedFonts) {"embedFonts : true\nembeddedFonts :\n" +
+                    PlaylistFonts.embeddedFonts(p).joinToString("") { font ->
+                        "- name : ${yamlDoubleQuoted(font.name)}\n" +
+                                font.files.joinToString("") { "  ${it.variantKey} : ${yamlDoubleQuoted(it.filename)}\n" }
+                    }} else {""} +
             if (p.photos.isNotEmpty()) {"photos :\n"} else {""}
     val items = p.photos.map {"- filename : ${yamlDoubleQuoted(it.filename)}\n" + // WARNING 1+ space after ":" is important
             "  comment : ${yamlDoubleQuoted(it.comment)}\n" +

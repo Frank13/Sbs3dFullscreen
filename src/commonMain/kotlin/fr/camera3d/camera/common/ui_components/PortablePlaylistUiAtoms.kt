@@ -56,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -384,4 +386,14 @@ fun EditParameterComposable(
             )
         }
     }
+}
+
+/**
+ * Color of the section titles of the playlist editors: the theme's primary purple, lightened on a dark
+ * background where the plain purple is hard to read on black.
+ */
+@Composable
+fun sectionTitleColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    return if (colors.background.luminance() < 0.5f) lerp(colors.primary, Color.White, 0.35f) else colors.primary
 }

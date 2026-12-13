@@ -65,4 +65,6 @@ data class PlaylistScreenStrings(
     val ttsLanguage: String,
     // platform-specific: label of the "" (default) text-to-speech language
     val ttsLanguageDefault: String,
+    val embedFonts: String,
+    val embedFontsDocumentation: String,
 )

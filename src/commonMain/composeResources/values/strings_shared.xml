@@ -38,6 +38,8 @@
     <string name="edit_subtitle">Edit subtitle</string>
     <string name="edit_video">Edit playlist video</string>
     <string name="edit_z_altitude_percent">Edit depth effect</string>
+    <string name="embed_fonts">Save the fonts in the playlist folder</string>
+    <string name="embed_fonts_documentation">copies the font files used by the titles, credits and comments</string>
     <string name="error_while_saving_playlist">Error while saving playlist: %1$s</string>
     <string name="error_z_must_be_a_float">Error: depth effect must be a floating point number</string>
     <string name="fullscreen_scroll">Force fullscreen by scrolling</string>

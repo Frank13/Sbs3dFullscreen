@@ -55,6 +55,7 @@ data class Playlist(
     val creditsPlacement : CreditsPlacement = CreditsPlacement.END_SLIDE,
     val isCommentTts : Boolean = false, // true: the photo comments are read aloud (text-to-speech) during the slideshow
     val ttsLanguage : String = "", // BCP 47 language tag of the text-to-speech voice (e.g. "fr-FR"), "" for the device language
+    val embedFonts : Boolean = false, // true: the font files its texts use are copied into the playlist folder and used to display it, see PlaylistFonts
     var photos : List<PlaylistItem> = listOf(), // list of playlists
     // true when an index file exists but couldn't be read or parsed, so this Playlist is only a disk-scan
     // fallback (see loadPlaylist) missing all the index metadata (comments, videos, soundtrack, styles...).
@@ -170,7 +171,7 @@ data class Playlist(
                 credits = p.credits, creditsZPercent = p.creditsZ,
                 creditsStyle = p.creditsStyle.toTextStyleConfig(TextStyleConfig.CREDITS_DEFAULT),
                 creditsPlacement = p.creditsPlacement.toCreditsPlacement(),
-                isCommentTts = p.isCommentTts, ttsLanguage = p.ttsLanguage, photos = items)
+                isCommentTts = p.isCommentTts, ttsLanguage = p.ttsLanguage, embedFonts = p.embedFonts, photos = items)
         }
 
         /**

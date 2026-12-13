@@ -38,6 +38,8 @@
     <string name="edit_subtitle">Modifier le sous-titre</string>
     <string name="edit_video">Éditer cette vidéo du diaporama</string>
     <string name="edit_z_altitude_percent">Modifier l'effet de profondeur</string>
+    <string name="embed_fonts">Enregistrer les polices dans le dossier du diaporama</string>
+    <string name="embed_fonts_documentation">copie les fichiers des polices utilisées par les titres, le générique et les commentaires</string>
     <string name="error_while_saving_playlist">Erreur lors de l'enregistrement du diaporama : %1$s</string>
     <string name="error_z_must_be_a_float">Erreur : l'effet de profondeur doit être un nombre décimal</string>
     <string name="fullscreen_scroll">Forcer le plein écran en faisant défiler</string>

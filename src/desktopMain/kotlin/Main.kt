@@ -41,6 +41,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import fr.camera3d.camera.feature_playlists.domain.isVideoFilename
+import fr.camera3d.camera.feature_playlists.ui.LocalPlaylistFonts
 import fr.camera3d.camera.feature_playlists.ui.fullscreenScrollDurationMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -806,7 +807,10 @@ private fun runApp(args: Array<String>) = application {
                     }
                 }
 
-                CompositionLocalProvider(LocalAppLocale provides viewModel.language) {
+                // the fonts embedded in the folder of the playlist being played or edited (Playlist.embedFonts)
+                val playlistFonts = rememberPlaylistFonts(viewModel.playingPlaylist ?: viewModel.playlistEditor.editing,
+                    viewModel.playlistEditor.embeddedFontsVersion)
+                CompositionLocalProvider(LocalAppLocale provides viewModel.language, LocalPlaylistFonts provides playlistFonts) {
                     // stringResource() re-reads Locale.getDefault() when it's newly composed,
                     // so the subtree must be recreated (via key()) whenever the language changes.
                     key(viewModel.language) {
@@ -969,6 +973,7 @@ private fun runApp(args: Array<String>) = application {
                                             onModifyCreditsPlacement = viewModel::modifyCreditsPlacement,
                                             onModifyIsCommentTts = viewModel::modifyIsCommentTts,
                                             onModifyTtsLanguage = viewModel::modifyTtsLanguage,
+                                            onModifyEmbedFonts = viewModel::modifyEmbedFonts,
                                             onReorderPhotos = viewModel::applyPhotosReorder,
                                             onDelete = viewModel::deletePlaylist,
                                             onOpenPlaylistItem = { index -> viewModel.openPlaylistItem(index) },

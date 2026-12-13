@@ -1,4 +1,5 @@
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
@@ -77,6 +78,11 @@ class PlaylistEditorState(
 
     // The playlist currently open in the PlaylistEdit screen (name/photos/etc.), null otherwise.
     var editing by mutableStateOf<Playlist?>(null)
+        private set
+
+    // Incremented whenever font files are copied into or deleted from a playlist folder (see
+    // Playlist.embedFonts), so that rememberPlaylistFonts reloads them.
+    var embeddedFontsVersion by mutableIntStateOf(0)
         private set
 
     // Index into editing.photos of the photo open in the PlaylistItem screen, null otherwise.
@@ -657,6 +663,15 @@ class PlaylistEditorState(
         return true
     }
 
+    /**
+     * Ticks/unticks "save the fonts in the playlist folder": the font files the playlist uses are then
+     * copied into its folder, or deleted from it (see PlaylistEmbeddedFonts.sync, run by [save]).
+     */
+    fun modifyEmbedFonts(newValue: Boolean): Boolean {
+        save((editing ?: return false).copy(embedFonts = newValue))
+        return true
+    }
+
     fun modifyCreditsPlacement(newValue: CreditsPlacement): Boolean {
         save((editing ?: return false).copy(creditsPlacement = newValue))
         return true
@@ -747,6 +762,8 @@ class PlaylistEditorState(
         enqueue("save") {
             persist(updated)
             afterWrite()
+            // a style, subtitle or comment change can change the fonts the playlist uses
+            if (PlaylistEmbeddedFonts.sync(updated)) onUi { embeddedFontsVersion++ }
             if (updated.indexUnreadable) {
                 // persist() just moved the unreadable index aside: the banner can now offer it.
                 val recovery = computeIndexRecovery(updated.copy(indexUnreadable = false))

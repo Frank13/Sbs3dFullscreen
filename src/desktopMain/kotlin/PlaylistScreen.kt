@@ -102,6 +102,7 @@ fun PlaylistScreen(
     onModifyCreditsPlacement: (CreditsPlacement) -> Boolean,
     onModifyIsCommentTts: (Boolean) -> Boolean,
     onModifyTtsLanguage: (String) -> Boolean,
+    onModifyEmbedFonts: (Boolean) -> Boolean,
     onReorderPhotos: (List<PlaylistItem>) -> Unit,
     onDelete: () -> Boolean,
     onOpenPlaylistItem: (Int) -> Unit,
@@ -180,6 +181,8 @@ fun PlaylistScreen(
         commentTtsDocumentation = stringResource(Res.string.comment_tts_documentation),
         ttsLanguage = stringResource(Res.string.tts_language),
         ttsLanguageDefault = stringResource(Res.string.tts_language_default),
+        embedFonts = stringResource(Res.string.embed_fonts),
+        embedFontsDocumentation = stringResource(Res.string.embed_fonts_documentation),
     )
 
     val textStyleEditorStrings = textStyleEditorStrings()
@@ -232,6 +235,11 @@ fun PlaylistScreen(
             }
         },
         onRemoveSoundtrackItem = onRemoveSoundtrackItem,
+        onModifyEmbedFonts = { checked ->
+            onModifyEmbedFonts(checked).also { saved ->
+                if (saved) Analytics.logEvent("playlist_embed_fonts_saved", mapOf("enabled" to checked.toString()))
+            }
+        },
     )
 
     PortablePlaylistScreen(

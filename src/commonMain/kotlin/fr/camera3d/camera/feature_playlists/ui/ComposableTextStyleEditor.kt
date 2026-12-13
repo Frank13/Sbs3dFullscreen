@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.common.ui_components.PortableOkCancelDialog
+import fr.camera3d.camera.common.ui_components.sectionTitleColor
 import fr.camera3d.camera.feature_playlists.domain.TextFontFamily
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 import kotlinx.coroutines.Job
@@ -492,7 +493,7 @@ private fun LabeledCheckbox(label: String, checked: Boolean, onCheckedChange: (B
 private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = sectionTitleColor())
             content()
         }
     }

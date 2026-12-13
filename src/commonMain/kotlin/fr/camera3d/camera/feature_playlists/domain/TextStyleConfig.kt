@@ -3,7 +3,18 @@ package fr.camera3d.camera.feature_playlists.domain
 // SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
 // Must stay free of android.* / desktop-only imports. Sync via tools/sync-from-android.ps1.
 
-enum class TextFontFamily { DEFAULT, SERIF, SANS_SERIF, MONOSPACE, CURSIVE }
+/**
+ * Generic font family of a text. [keyword] is how the playlist index names it (CSS-like, e.g.
+ * `font : "serif"`): a custom font will be named the same way, by its own name (e.g. "Lobster").
+ */
+enum class TextFontFamily(val keyword: String) {
+    DEFAULT("default"), SERIF("serif"), SANS_SERIF("sans-serif"), MONOSPACE("monospace"), CURSIVE("cursive");
+
+    companion object {
+        /** The family named [keyword] in the index, null if it isn't a generic family keyword */
+        fun fromKeyword(keyword: String): TextFontFamily? = entries.firstOrNull { it.keyword.equals(keyword.trim(), ignoreCase = true) }
+    }
+}
 
 /**
  * Style + on-screen bounding-box position for a piece of slide text (title, subtitle or credits).

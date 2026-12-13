@@ -13,8 +13,8 @@ val localProperties = Properties().apply {
 }
 
 plugins {
-    kotlin("multiplatform") version "2.4.21"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+    kotlin("multiplatform") version "2.5.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
     id("org.jetbrains.compose") version "1.13.0"
     // Older Compose releases auto-apply Hot Reload 1.2.0, which triggers two Gradle 9.9 deprecation
     // warnings (Configuration.setVisible + HotReloadUsageType attribute). 1.3.0 fixes both; drop

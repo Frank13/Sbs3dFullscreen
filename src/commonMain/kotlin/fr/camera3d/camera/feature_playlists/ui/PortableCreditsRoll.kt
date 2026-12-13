@@ -127,7 +127,7 @@ fun ComposableCreditsRollView(credits: String, style: TextStyleConfig, speedPerc
         val boxWidth = (slideWidth * (1f - (style.leftPercent + style.rightPercent) / 100f)).coerceAtLeast(1f)
         val boxHeight = (slideHeight * (1f - (style.topPercent + style.bottomPercent) / 100f)).coerceAtLeast(1f)
         // font size is a % of slide height, see ComposableStyledPositionedText
-        val textStyle = style.toComposeTextStyle(with(density) { (slideHeight * style.fontSizePercent / 100f).toSp() })
+        val textStyle = style.toComposeTextStyle(with(density) { (slideHeight * style.fontSizePercent / 100f).toSp() }, LocalPlaylistFonts.current)
         val layout = remember(credits, textStyle, boxWidth) {
             textMeasurer.measure(credits, textStyle, constraints = Constraints.fixedWidth(boxWidth.roundToInt()))
         }

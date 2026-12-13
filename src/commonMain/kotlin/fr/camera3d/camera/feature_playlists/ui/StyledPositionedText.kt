@@ -5,7 +5,8 @@ package fr.camera3d.camera.feature_playlists.ui
 // top/left/right-% bounding box (CSS `position: absolute` convention: box width is
 // `100% - left% - right%`). Used by every title-slide render path (Side-by-Side, Beamer,
 // Anaglyph) and by the style editor's live preview, so all of them share one positioning
-// implementation. Deliberately has no android.* imports (parses colors by hand instead of
+// implementation. Also swaps the system font families for a playlist's embedded ones
+// (LocalPlaylistFonts). Deliberately has no android.* imports (parses colors by hand instead of
 // androidx.core.graphics.toColorInt) so it stays portable. Sync via tools/sync-from-android.ps1.
 
 import androidx.compose.foundation.background
@@ -17,10 +18,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.common.ui_components.Text3D
+import fr.camera3d.camera.feature_playlists.domain.PlaylistFonts
 import fr.camera3d.camera.feature_playlists.domain.TextFontFamily
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 
@@ -49,8 +53,37 @@ fun parseHexColor(hex: String, fallback: Color): Color {
     }
 }
 
-fun TextStyleConfig.toComposeTextStyle(fontSize: TextUnit): TextStyle {
-    val family = when (fontFamily) {
+/**
+ * Font families loaded from the font files embedded in the displayed playlist's folder (see
+ * Playlist.embedFonts / [PlaylistFonts]), used instead of the system ones. Provided by each platform
+ * around the playlist display (slideshow, editor previews), empty (system fonts) everywhere else.
+ */
+val LocalPlaylistFonts = staticCompositionLocalOf<Map<TextFontFamily, FontFamily>> { emptyMap() }
+
+/**
+ * Builds the [LocalPlaylistFonts] map of a playlist folder: [isPresent] tells whether a font file is in
+ * the folder and [loadFont] turns it into a platform Font (Android/desktop Font(File, ...)), or null if
+ * it cannot be read. A family whose regular file is missing or unreadable keeps the system font.
+ */
+fun buildPlaylistFontFamilies(
+    isPresent: (filename: String) -> Boolean,
+    loadFont: (filename: String, weight: FontWeight, style: FontStyle) -> Font?,
+): Map<TextFontFamily, FontFamily> = TextFontFamily.entries.mapNotNull { family ->
+    val files = PlaylistFonts.presentFiles(family, isPresent) // regular file first
+    val fonts = files.mapNotNull { f ->
+        loadFont(f.filename, if (f.bold) FontWeight.Bold else FontWeight.Normal, if (f.italic) FontStyle.Italic else FontStyle.Normal)
+    }
+    // without its regular font, plain text would be drawn with a bold/italic face: keep the system font
+    if (fonts.none { it.weight == FontWeight.Normal && it.style == FontStyle.Normal }) null
+    else family to FontFamily(fonts)
+}.toMap()
+
+/**
+ * @param embeddedFonts the playlist's embedded font families ([LocalPlaylistFonts]), used instead of the
+ * system family when they have one
+ */
+fun TextStyleConfig.toComposeTextStyle(fontSize: TextUnit, embeddedFonts: Map<TextFontFamily, FontFamily> = emptyMap()): TextStyle {
+    val family = embeddedFonts[fontFamily] ?: when (fontFamily) {
         TextFontFamily.DEFAULT -> FontFamily.Default
         TextFontFamily.SERIF -> FontFamily.Serif
         TextFontFamily.SANS_SERIF -> FontFamily.SansSerif
@@ -119,7 +152,7 @@ fun ComposableStyledPositionedText(
                 .then(if (style.backgroundOpacityPercent > 0f) Modifier.background(backgroundColor) else Modifier),
             contentAlignment = Alignment.TopCenter,
         ) {
-            content(style.toComposeTextStyle(fontSize), Modifier.fillMaxWidth())
+            content(style.toComposeTextStyle(fontSize, LocalPlaylistFonts.current), Modifier.fillMaxWidth())
         }
     }
 }

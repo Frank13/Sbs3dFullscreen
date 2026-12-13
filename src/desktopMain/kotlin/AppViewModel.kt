@@ -1080,6 +1080,7 @@ class AppViewModel(
     fun modifyIsCommentTts(newValue: Boolean): Boolean = playlistEditor.modifyIsCommentTts(newValue)
 
     fun modifyTtsLanguage(newValue: String): Boolean = playlistEditor.modifyTtsLanguage(newValue)
+    fun modifyEmbedFonts(newValue: Boolean): Boolean = playlistEditor.modifyEmbedFonts(newValue)
 
     /** Applies a fully-reordered photo list (e.g. after drag-and-drop) and saves to disk. */
     fun applyPhotosReorder(newPhotos: List<PlaylistItem>) {

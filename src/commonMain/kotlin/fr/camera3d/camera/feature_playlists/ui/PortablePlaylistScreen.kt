@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,6 +55,7 @@ import fr.camera3d.camera.common.ui_components.PortableOkCancelDialog
 import fr.camera3d.camera.common.ui_components.PortableParameterComposable
 import fr.camera3d.camera.common.ui_components.ScreenWith3dotMenuAndSnackbar
 import fr.camera3d.camera.common.ui_components.SwitchParameterComposable
+import fr.camera3d.camera.common.ui_components.sectionTitleColor
 import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
 import fr.camera3d.camera.feature_playlists.domain.Playlist
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
@@ -87,6 +91,7 @@ class PlaylistScreenCallbacks(
     val onModifyIsCommentTts: (Boolean) -> Boolean = { true },
     val onModifyTtsLanguage: (String) -> Boolean = { true },
     val onRemoveSoundtrackItem: (Int) -> Unit = {},
+    val onModifyEmbedFonts: (Boolean) -> Boolean = { true },
 )
 
 /**
@@ -276,6 +281,7 @@ fun PortablePlaylistScreen(
                                 ComposableEditCreditsPlacement(playlist.creditsPlacement, enabled = playlist.credits.isNotBlank(),
                                     callbacks.onModifyCreditsPlacement, strings = strings)
                             }
+                            ComposableEmbedFontsCheckbox(playlist.embedFonts, callbacks.onModifyEmbedFonts, strings)
                         }
                     }
                     item {
@@ -336,7 +342,7 @@ fun PortablePlaylistScreen(
                         Text(
                             strings.sectionPhotos,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = sectionTitleColor(),
                             modifier = Modifier.padding(start = 12.dp, top = 8.dp)
                         )
                     }
@@ -422,13 +428,32 @@ fun ComposableEditTtsLanguage(ttsLanguage: String, enabled: Boolean, onModifyTts
 }
 
 /**
+ * "Save the fonts in the playlist folder" tick box (Playlist.embedFonts), with its explanation
+ */
+@Composable
+private fun ComposableEmbedFontsCheckbox(embedFonts: Boolean, onModifyEmbedFonts: (Boolean) -> Boolean, strings: PlaylistScreenStrings) {
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(value = embedFonts, role = Role.Checkbox, onValueChange = { onModifyEmbedFonts(it) }),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = embedFonts, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+            Text(strings.embedFonts, style = MaterialTheme.typography.bodyLarge)
+        }
+        PortableDocumentationComposable(documentation = strings.embedFontsDocumentation)
+    }
+}
+
+/**
  * Card grouping related playlist settings under a header (same look as the text style editor sections)
  */
 @Composable
 private fun PlaylistSectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = sectionTitleColor())
             content()
         }
     }
