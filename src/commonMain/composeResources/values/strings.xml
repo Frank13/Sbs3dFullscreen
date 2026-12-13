@@ -269,4 +269,8 @@
     <string name="welcome_settings_demo_mode_help">Mirrors the 2D screen onto the 3D screen with the Tab key, to demonstrate SBS 3D Viewer's features on a 3D projector</string>
     <string name="welcome_demo_tab_hint">Demo mode: press Tab to show this screen on the 3D screen</string>
     <string name="welcome_demo_tab_stop_hint">Demo mode: press Tab to stop showing this screen on the 3D screen</string>
+    <!-- v1.6.0 -->
+    <string name="whats_new_v160_item_1">Shadows and backgrounds for playlist texts</string>
+    <string name="whats_new_v160_item_2">Zoom with Ctrl + mouse wheel while aligning photos</string>
+    <string name="whats_new_v160_item_3">Redesigned viewer menu with a 3D mode switch</string>
 </resources>

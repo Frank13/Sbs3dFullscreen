@@ -13,17 +13,9 @@ private val appPrefs: Preferences = Preferences.userNodeForPackage(AppViewModel:
  * string/default it used before, so a settings file written by an older build still loads
  * correctly under this consolidated version.
  */
-class BooleanPref(private val key: String, private val default: Boolean, private val legacyKey: String? = null) {
-    // A renamed setting ([legacyKey] = its old key) keeps the value saved under the old key until
-    // it's saved again under the new one; the old key is then dropped.
-    fun load(): Boolean {
-        val legacyValue = legacyKey?.let { appPrefs.get(it, null) }?.toBooleanStrictOrNull()
-        return appPrefs.getBoolean(key, legacyValue ?: default)
-    }
-    fun save(value: Boolean) {
-        appPrefs.putBoolean(key, value)
-        legacyKey?.let { appPrefs.remove(it) }
-    }
+class BooleanPref(private val key: String, private val default: Boolean) {
+    fun load(): Boolean = appPrefs.getBoolean(key, default)
+    fun save(value: Boolean) = appPrefs.putBoolean(key, value)
 }
 
 /** Same shape as [BooleanPref], for a Float-valued setting (today: manualAlignStepPercent). */

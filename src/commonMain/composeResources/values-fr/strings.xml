@@ -269,4 +269,8 @@
     <string name="welcome_settings_demo_mode_help">Duplique l'écran 2D sur l'écran 3D avec la touche Tab, pour présenter les fonctionnalités de SBS 3D Viewer sur un vidéoprojecteur 3D</string>
     <string name="welcome_demo_tab_hint">Mode démo : appuyez sur Tab pour afficher cet écran sur l'écran 3D</string>
     <string name="welcome_demo_tab_stop_hint">Mode démo : appuyez sur Tab pour ne plus afficher cet écran sur l'écran 3D</string>
+    <!-- v1.6.0 -->
+    <string name="whats_new_v160_item_1">Ombres et fonds pour les textes des diaporamas</string>
+    <string name="whats_new_v160_item_2">Zoom avec Ctrl + molette pendant l'alignement des photos</string>
+    <string name="whats_new_v160_item_3">Menu de la visionneuse repensé, avec un bouton mode 3D</string>
 </resources>
