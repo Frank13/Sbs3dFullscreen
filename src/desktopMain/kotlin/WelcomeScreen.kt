@@ -37,6 +37,7 @@ import sbs3dViewer.resources.welcome_settings_audio_unavailable
 import sbs3dViewer.resources.welcome_settings_language_label
 import sbs3dViewer.resources.welcome_settings_demo_mode_help
 import sbs3dViewer.resources.welcome_settings_demo_mode_label
+import sbs3dViewer.resources.welcome_settings_demo_mode_needs_two_screens
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -374,6 +375,13 @@ private fun WelcomeSettingsDialog(
                                 stringResource(Res.string.welcome_settings_demo_mode_help),
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            if (screens.size < 2) {
+                                Text(
+                                    stringResource(Res.string.welcome_settings_demo_mode_needs_two_screens),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
                         Switch(checked = demoMode, onCheckedChange = { trackMenuItem("welcome_demo_mode"); onDemoModeChosen(it) })
