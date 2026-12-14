@@ -42,7 +42,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import sbs3dViewer.resources.menu_spm_window_infinity
+import sbs3dViewer.resources.menu_spm_window_near
+import sbs3dViewer.resources.menu_spm_window_unchanged
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.image_settings_menu_content_description
 import sbs3dViewer.resources.image_settings_audio_output_label
@@ -253,6 +258,19 @@ class PhotoFilterMenu(
     val onFavoritesOnlyChosen: (Boolean) -> Unit,
     val onExcludeStereoIssuesChosen: (Boolean) -> Unit,
 )
+
+/**
+ * The auto-align tools' stereo-window choices (shared strings, same as CameraSync3D's menu), in display
+ * order - used by both the Welcome settings and the viewer's Settings popup (ImageScreen.kt's SettingsDialog).
+ */
+val AlignWindowChoices: List<Pair<SpmWindowMode, StringResource>> = listOf(
+    SpmWindowMode.NEAR_AT_WINDOW to Res.string.menu_spm_window_near,
+    SpmWindowMode.INFINITY_AT_1_30 to Res.string.menu_spm_window_infinity,
+    SpmWindowMode.UNCHANGED to Res.string.menu_spm_window_unchanged,
+)
+
+/** The stereo-window tile of the viewer's Settings popup (where Correct Zoom / auto align put the window, see AppViewModel.alignWindowMode). */
+class AlignWindowMenu(val mode: SpmWindowMode, val onChosen: (SpmWindowMode) -> Unit)
 
 /** The "Audio output" row of a [ViewerMenuRows], expanding in place into its device list. */
 class AudioOutputMenu(

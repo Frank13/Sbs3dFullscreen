@@ -38,6 +38,8 @@
     <string name="exif_updated">EXIF mis à jour</string>
     <string name="opencv5_toggle_label">Utiliser OpenCV 5 (SIFT) pour l'alignement auto</string>
     <string name="align_auto_align_button">Alignement auto</string>
+    <string name="align_auto_align_vertical_option">Alignement auto vertical</string>
+    <string name="align_auto_align_homography_option">Alignement auto par homographie</string>
     <string name="align_correct_zoom_button">Corriger le zoom</string>
     <string name="align_manual_align_button">Alignement manuel</string>
     <string name="align_manual_align_keyboard_option">Clavier</string>
@@ -62,7 +64,7 @@
     <string name="delete_completely_button">Supprimer entièrement</string>
     <string name="align_finished_success">Alignement appliqué</string>
     <string name="align_finished_failed">Échec de l'alignement — pas assez de points communs trouvés</string>
-    <string name="correct_zoom_finished_success">Correction du zoom appliquée — zoom : %1$s%%, rotation : %2$s°</string>
+    <string name="correct_zoom_finished_success">Correction du zoom appliquée — zoom : %1$s%, rotation : %2$s°</string>
     <string name="save_finished_success">Enregistré</string>
     <string name="save_finished_exif_lost">Enregistré, mais les métadonnées d'origine n'ont pas pu être copiées : %1$s</string>
     <string name="save_finished_failed">Échec de l'enregistrement</string>

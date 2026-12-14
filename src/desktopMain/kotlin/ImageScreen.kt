@@ -1,5 +1,6 @@
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import sbs3dViewer.resources.menu_spm_window_title
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -179,6 +182,8 @@ fun ImageScreen(
     onExcludeStereoIssuesChosen: (Boolean) -> Unit = {},
     onHalveLeftRightImagesChosen: (Boolean) -> Unit = {},
     onMode3DChosen: (Boolean) -> Unit = {},
+    // The Settings popup's stereo-window tile (null = not offered, e.g. while a playlist plays).
+    alignWindow: AlignWindowMenu? = null,
     onManualAlignStepPercentChosen: (Float) -> Unit = {},
     onExitFullscreen: () -> Unit = {},
     onNextImage: () -> Unit = {},
@@ -671,6 +676,7 @@ fun ImageScreen(
                         mode3D = mode3D,
                         manualAlignStepPercent = manualAlignStepPercent,
                         onManualAlignStepPercentChosen = onManualAlignStepPercentChosen,
+                        alignWindow = alignWindow,
                         onDismiss = { showSettingsDialog = false },
                     )
                 }
@@ -736,8 +742,16 @@ internal fun ShareTypeDialog(
  * reformatted value fighting the user mid-typing).
  */
 @Composable
-internal fun SettingsDialog(mode3D: Boolean, manualAlignStepPercent: Float, onManualAlignStepPercentChosen: (Float) -> Unit, onDismiss: () -> Unit) {
+internal fun SettingsDialog(
+    mode3D: Boolean,
+    manualAlignStepPercent: Float,
+    onManualAlignStepPercentChosen: (Float) -> Unit,
+    alignWindow: AlignWindowMenu? = null,
+    onDismiss: () -> Unit,
+) {
     var fieldValue by remember { mutableStateOf(TextFieldValue("%.1f".format(manualAlignStepPercent))) }
+    // Applied on OK like the step field, so Cancel really cancels.
+    var windowMode by remember { mutableStateOf(alignWindow?.mode) }
     // See StereoIssueCommentDialog's matching comment.
     var caretVisible by remember { mutableStateOf(true) }
     LaunchedEffect(mode3D) {
@@ -749,6 +763,11 @@ internal fun SettingsDialog(mode3D: Boolean, manualAlignStepPercent: Float, onMa
     }
     val onConfirm = {
         fieldValue.text.replace(',', '.').toFloatOrNull()?.let { trackMenuItem("manual_align_step_confirm"); onManualAlignStepPercentChosen(it) }
+        val chosenWindowMode = windowMode
+        if (alignWindow != null && chosenWindowMode != null && chosenWindowMode != alignWindow.mode) {
+            trackMenuItem("align_window_mode")
+            alignWindow.onChosen(chosenWindowMode)
+        }
         onDismiss()
     }
     AdaptiveAlertDialog(
@@ -758,11 +777,43 @@ internal fun SettingsDialog(mode3D: Boolean, manualAlignStepPercent: Float, onMa
         text = {
             Column {
                 ManualAlignStepSettingRow(fieldValue, mode3D, caretVisible, onValueChange = { fieldValue = it })
+                if (alignWindow != null) {
+                    Spacer(Modifier.height(16.dp))
+                    // Same choices as the Welcome settings' tile.
+                    SettingsDialogTile(stringResource(Res.string.menu_spm_window_title)) {
+                        AlignWindowChoices.forEach { (mode, label) ->
+                            SettingsRadioRow(stringResource(label), selected = windowMode == mode) { windowMode = mode }
+                        }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.cursor3DClickTarget(onConfirm)) { Text(stringResource(Res.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel)) } },
     )
+}
+
+/**
+ * A titled, rounded group of rows in [SettingsDialog]. Its title, border and tint all derive from the
+ * dialog's own content color (LocalContentColor) rather than a fixed theme color, so it stays legible
+ * both in the dark 3D popup (Stereo3DAlertDialog) and in the remote control's light 2D one.
+ */
+@Composable
+private fun SettingsDialogTile(title: String, content: @Composable () -> Unit) {
+    val contentColor = LocalContentColor.current
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(1.dp, contentColor.copy(alpha = 0.35f), shape)
+            .background(contentColor.copy(alpha = 0.08f))
+            .padding(12.dp),
+    ) {
+        Text(title, color = contentColor, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        content()
+    }
 }
 
 /** One row of [SettingsDialog]: AppViewModel.manualAlignStepPercent, edited as free text rather

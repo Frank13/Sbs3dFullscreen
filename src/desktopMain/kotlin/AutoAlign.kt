@@ -1,32 +1,41 @@
 import androidx.compose.ui.graphics.ImageBitmap
+import fr.camera3d.camera.feature_edit.autoalign.DEFAULT_FOCAL_35MM
+import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import fr.camera3d.camera.feature_edit.autoalign.autoAlignSpmMats
 import fr.camera3d.camera.feature_edit.autoalign.computeValidCropRect
+import fr.camera3d.camera.feature_edit.autoalign.computeWindowCrop
+import fr.camera3d.camera.feature_edit.autoalign.windowShiftFor
+import fr.camera3d.camera.feature_edit.autoalign.computeZoomRotationCrop
 import fr.camera3d.camera.feature_edit.autoalign.detectFeaturesFromColorMats
 import fr.camera3d.camera.feature_edit.autoalign.estimateMatrix
 import fr.camera3d.camera.feature_edit.autoalign.extractParametersFromMatrix
+import fr.camera3d.camera.feature_edit.autoalign.findRightToLeftHomographyFromFeatures
+import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
+import fr.camera3d.camera.feature_edit.autoalign.nearFarAfterHomography
+import fr.camera3d.camera.feature_edit.autoalign.nearFarAfterTransforms
 import fr.camera3d.camera.shared.nextAvailableSuffixedFilename
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.opencv.core.Core
 import org.opencv.core.CvException
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
-import org.opencv.core.MatOfDMatch
-import org.opencv.core.MatOfPoint2f
-import org.opencv.core.Point
 import org.opencv.core.Rect
 import org.opencv.core.Size
-import org.opencv.features.DescriptorMatcher
-import org.opencv.geometry.Geometry
 import org.opencv.imgcodecs.Imgcodecs
 import org.opencv.imgproc.Imgproc
 import java.io.File
 import java.io.IOException
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
 
-/** Which of CameraSync3D's two stereo auto-align algorithms to run - see AutoAlign.kt's header. */
-enum class AlignKind { AFFINE, HOMOGRAPHY }
+/** A feature match (left point, right point) in pixels, as the shared autoalign core passes them around. */
+private typealias MatchPair = Pair<Pair<Double, Double>, Pair<Double, Double>>
+
+/**
+ * Which of CameraSync3D's stereo auto-align algorithms to run - see AutoAlign.kt's header.
+ * AFFINE = "Correct Zoom Issues"; HOMOGRAPHY and VERTICAL = the "Auto Align" dropdown's two choices
+ * ("Homography auto align" / "Vertical auto align"). VERTICAL is the shared SPM-like solver
+ * (SpmAlignCore.kt's autoAlignSpmMats): it only cancels the vertical disparity, leaving depth untouched.
+ */
+enum class AlignKind { AFFINE, HOMOGRAPHY, VERTICAL }
 
 /**
  * The result of any align/crop/spot-issues/keep-half save (see [AutoAlign.writeAlignedResult]):
@@ -52,12 +61,15 @@ data class SavedFile(val file: File, val exifError: String? = null)
  * catch drift, tools/sync-from-android.ps1 hashes the live Android files and compares them
  * against the SOURCE_HASH values below; it warns if they no longer match, meaning the Android
  * side changed and this file needs to be hand-updated (and the hash refreshed) to match.
- * SOURCE_HASH autoalign2d.kt: E1148DB47C4DF7543124B4C4992F68954EFA07997A989DA34754BBBBDB8BDD7D
- * SOURCE_HASH autoalignByHomography.kt: E0E973F2CD1149017E5C7B0CC4835774D5EC0A5768BBE59CF2E71E50C9520294
+ * SOURCE_HASH autoalign2d.kt: D57D5ECD45E00C1A2C980114A46D400F2CF282B67EDD2FC8C94CCB5E5C8BAB35
+ *   (its zoom + rotation + crop geometry now lives in the shared AutoAlignCore.kt's computeZoomRotationCrop,
+ *   which [alignAndCrop] calls too - only the Bitmap/Mat plumbing is ported by hand.)
+ * SOURCE_HASH autoalignByHomography.kt: 87EBF6434654A93616AEA7D7E4FAFF32CE63C5B2627277EF407D112977120793
  *   (Android 7507da2 "phantogram v2" only extracted findRightToLeftHomography/homographyParamsOf out of
  *   autoAlignHomography - same matching, RANSAC and crop math - so the port below didn't need to change.
- *   Android 796dc26 only added the inlier mask (explicit 3.0 = the default RANSAC threshold) to compute
- *   HomographyParams.nearFar for its "infinity disparity" message, which this app doesn't show - no port needed.)
+ *   Android 796dc26 added the inlier mask (explicit 3.0 = the default RANSAC threshold) to compute
+ *   HomographyParams.nearFar for its "infinity disparity" message; its matching + findHomography then moved
+ *   to the shared AutoAlignCore.kt's findRightToLeftHomographyFromFeatures, which the port below calls too.)
  */
 object AutoAlign {
     @Volatile
@@ -189,8 +201,17 @@ object AutoAlign {
      * rotation in degrees between the two eyes, alongside the recombined preview - surfaced so the
      * "Correct Zoom" toast can report what was actually detected/corrected. Null for
      * [AlignKind.HOMOGRAPHY], which doesn't decompose its warp into a single scale+rotation pair.
+     * [nearFar]: both kinds' near/infinity horizontal disparities after alignment, in pixels of an
+     * aligned eye-half [eyeWidth] pixels wide (null if no inlier match was available) - for the
+     * "infinity disparity" toast, same as CameraSync3D's.
      */
-    data class AutoAlignResult(val bitmap: ImageBitmap, val zoomScale: Float?, val rotationDegrees: Float?)
+    data class AutoAlignResult(
+        val bitmap: ImageBitmap,
+        val zoomScale: Float?,
+        val rotationDegrees: Float?,
+        val nearFar: NearFarDisparity? = null,
+        val eyeWidth: Int = 0,
+    )
 
     /**
      * Splits [file]'s side-by-side stereo photo into left/right, auto-aligns them per [kind], and
@@ -199,12 +220,18 @@ object AutoAlign {
      * same-named toggle (more distinctive on low-texture/repetitive scenes, at the cost of extra
      * CPU time). The affine fit (AutoAlignCore's estimateMatrix) stays RANSAC either way, since
      * estimateAffinePartial2D doesn't support USAC; the homography fit below uses USAC_MAGSAC.
+     * [windowMode] places the stereo window afterwards, for every [kind] - see [placeWindow].
      */
-    fun autoAlign(file: File, kind: AlignKind, useNewOpenCv5: Boolean = false): AutoAlignResult? {
-        val outcome = computeAligned(file, kind, useNewOpenCv5) ?: return null
+    fun autoAlign(
+        file: File,
+        kind: AlignKind,
+        useNewOpenCv5: Boolean = false,
+        windowMode: SpmWindowMode = SpmWindowMode.INFINITY_AT_1_30,
+    ): AutoAlignResult? {
+        val outcome = computeAligned(file, kind, useNewOpenCv5, windowMode) ?: return null
         val bitmap = matToImageBitmap(outcome.mat)
         outcome.mat.release()
-        return AutoAlignResult(bitmap, outcome.zoomScale, outcome.rotationDegrees)
+        return AutoAlignResult(bitmap, outcome.zoomScale, outcome.rotationDegrees, outcome.nearFar, outcome.eyeWidth)
     }
 
     /**
@@ -214,8 +241,13 @@ object AutoAlign {
      * filename next to it, copying [file]'s entire EXIF metadata across. Returns null if alignment
      * itself failed; see [SavedFile] for what a non-null result guarantees.
      */
-    fun saveAligned(file: File, kind: AlignKind, useNewOpenCv5: Boolean = false): SavedFile? {
-        val outcome = computeAligned(file, kind, useNewOpenCv5) ?: return null
+    fun saveAligned(
+        file: File,
+        kind: AlignKind,
+        useNewOpenCv5: Boolean = false,
+        windowMode: SpmWindowMode = SpmWindowMode.INFINITY_AT_1_30,
+    ): SavedFile? {
+        val outcome = computeAligned(file, kind, useNewOpenCv5, windowMode) ?: return null
         val saved = writeAlignedResult(file, outcome.mat)
         outcome.mat.release()
         return saved
@@ -302,14 +334,33 @@ object AutoAlign {
         return File(parent, filenameNew)
     }
 
-    /** [computeAligned]'s result: the recombined Mat plus [AlignKind.AFFINE]'s detected zoom/rotation (null for HOMOGRAPHY). */
-    private data class ComputedAlignment(val mat: Mat, val zoomScale: Float?, val rotationDegrees: Float?)
+    /**
+     * [computeAligned]'s result: the recombined Mat plus [AlignKind.AFFINE]'s detected zoom/rotation
+     * (null for HOMOGRAPHY) and the near/infinity disparities - see [AutoAlignResult].
+     */
+    private data class ComputedAlignment(
+        val mat: Mat,
+        val zoomScale: Float?,
+        val rotationDegrees: Float?,
+        val nearFar: NearFarDisparity?,
+        val eyeWidth: Int,
+    )
 
-    /** One [when] branch's aligned left/right pair, plus [AlignKind.AFFINE]'s zoom/rotation (null for HOMOGRAPHY). */
-    private data class AlignedPair(val left: Mat, val right: Mat, val zoomScale: Float? = null, val rotationDegrees: Float? = null)
+    /** One [when] branch's aligned left/right pair, plus [AlignKind.AFFINE]'s zoom/rotation (null for HOMOGRAPHY) and its near/infinity disparities. */
+    private data class AlignedPair(
+        val left: Mat,
+        val right: Mat,
+        val zoomScale: Float? = null,
+        val rotationDegrees: Float? = null,
+        val nearFar: NearFarDisparity? = null,
+    )
 
-    /** Splits [file] into left/right Mats, aligns them per [kind], and hconcats the result back together. */
-    private fun computeAligned(file: File, kind: AlignKind, useNewOpenCv5: Boolean): ComputedAlignment? {
+
+    /**
+     * Splits [file] into left/right Mats, aligns them per [kind], places the stereo window per
+     * [windowMode], and hconcats the result back together.
+     */
+    private fun computeAligned(file: File, kind: AlignKind, useNewOpenCv5: Boolean, windowMode: SpmWindowMode): ComputedAlignment? {
         val fullMat = fileToMat(file)
         val w = fullMat.width()
         val h = fullMat.height()
@@ -319,96 +370,118 @@ object AutoAlign {
         fullMat.release()
 
         try {
-            val (leftFeatures, rightFeatures) = detectFeaturesFromColorMats(leftMat, rightMat, useNewOpenCv5)
-            val (kp1, des1) = leftFeatures
-            val (kp2, des2) = rightFeatures
-            if (des1.empty() || des2.empty()) {
-                kp1.release(); des1.release(); kp2.release(); des2.release()
-                return null
-            }
-
             val alignedPair = when (kind) {
-                AlignKind.AFFINE -> {
-                    val m = estimateMatrix(kp1, des1, kp2, des2, useNewOpenCv5)
-                    kp1.release(); des1.release(); kp2.release(); des2.release()
-                    if (m == null) return null
-                    val (scale, rotation) = extractParametersFromMatrix(m)
-                    m.release()
-                    val (left, right) = alignAndCrop(leftMat, rightMat, scale, rotation)
-                    AlignedPair(left, right, zoomScale = scale, rotationDegrees = rotation)
-                }
-                AlignKind.HOMOGRAPHY -> {
-                    val (left, right) = alignAndCropHomography(leftMat, rightMat, kp1, des1, kp2, des2, useNewOpenCv5)
-                        ?: return null
-                    AlignedPair(left, right)
-                }
-            }
+                // The shared SPM solver places the window itself.
+                AlignKind.VERTICAL -> alignVertical(file, leftMat, rightMat, windowMode)
+                AlignKind.AFFINE, AlignKind.HOMOGRAPHY ->
+                    alignByFeatures(leftMat, rightMat, kind, useNewOpenCv5)?.let { placeWindow(it, windowMode) }
+            } ?: return null
 
+            val eyeWidth = alignedPair.left.width()
             val combined = Mat()
             Core.hconcat(listOf(alignedPair.left, alignedPair.right), combined)
             alignedPair.left.release()
             alignedPair.right.release()
-            return ComputedAlignment(combined, alignedPair.zoomScale, alignedPair.rotationDegrees)
+            return ComputedAlignment(combined, alignedPair.zoomScale, alignedPair.rotationDegrees, alignedPair.nearFar, eyeWidth)
         } finally {
             leftMat.release()
             rightMat.release()
         }
     }
 
+    /** [AlignKind.AFFINE]/[AlignKind.HOMOGRAPHY]: ORB (or SIFT with [useNewOpenCv5]) features, then each kind's own fit + crop. */
+    private fun alignByFeatures(leftMat: Mat, rightMat: Mat, kind: AlignKind, useNewOpenCv5: Boolean): AlignedPair? {
+        val (leftFeatures, rightFeatures) = detectFeaturesFromColorMats(leftMat, rightMat, useNewOpenCv5)
+        val (kp1, des1) = leftFeatures
+        val (kp2, des2) = rightFeatures
+        if (des1.empty() || des2.empty()) {
+            kp1.release(); des1.release(); kp2.release(); des2.release()
+            return null
+        }
+        return if (kind == AlignKind.AFFINE) {
+            val inlierPairs = ArrayList<MatchPair>()
+            val m = estimateMatrix(kp1, des1, kp2, des2, useNewOpenCv5, inlierPairs)
+            kp1.release(); des1.release(); kp2.release(); des2.release()
+            if (m == null) return null
+            val (scale, rotation) = extractParametersFromMatrix(m)
+            m.release()
+            alignAndCrop(leftMat, rightMat, scale, rotation, inlierPairs)
+        } else {
+            alignAndCropHomography(leftMat, rightMat, kp1, des1, kp2, des2, useNewOpenCv5)
+        }
+    }
+
+    /**
+     * Stereo window placement for [AlignKind.AFFINE]/[AlignKind.HOMOGRAPHY], same as CameraSync3D's
+     * Auto 1/Auto 2 (its autoalignWindow.kt): the shared windowShiftFor/computeWindowCrop
+     * (SpmAlignCore.kt) turn [pair]'s own near/infinity disparities and [windowMode] into a shift done by
+     * cropping opposite sides of the two eyes (no black border). [alignVertical] doesn't need it: the
+     * shared autoAlignSpmMats places its window itself. Left as is when nothing was measured.
+     */
+    private fun placeWindow(pair: AlignedPair, windowMode: SpmWindowMode): AlignedPair {
+        val nearFar = pair.nearFar ?: return pair
+        val w = minOf(pair.left.width(), pair.right.width())
+        val h = minOf(pair.left.height(), pair.right.height())
+        val crop = computeWindowCrop(windowShiftFor(nearFar, w, windowMode), w) ?: return pair
+        val left = Mat(pair.left, Rect(crop.leftX, 0, crop.width, h)).clone()
+        val right = Mat(pair.right, Rect(crop.rightX, 0, crop.width, h)).clone()
+        pair.left.release()
+        pair.right.release()
+        return pair.copy(left = left, right = right, nearFar = crop.shifted(nearFar))
+    }
+
+    /**
+     * [AlignKind.VERTICAL]: the shared SPM-like solver (its own SIFT matching, so it ignores the
+     * OpenCV 5 toggle), with the stereo window placed
+     * per [windowMode] and [file]'s EXIF 35mm focal length for the perspective corrections, same as
+     * CameraSync3D's alignSpmCurrentImage. The returned disparities are the output images' own
+     * (after the window shift), in pixels of the aligned eye-half.
+     */
+    private fun alignVertical(file: File, leftMat: Mat, rightMat: Mat, windowMode: SpmWindowMode): AlignedPair? {
+        val (mats, r) = autoAlignSpmMats(leftMat, rightMat, windowMode, focal35mmOf(file)) ?: return null
+        return AlignedPair(mats.first, mats.second, nearFar = NearFarDisparity(r.near, r.infinity, r.inliers))
+    }
+
+    /**
+     * [file]'s FocalLengthIn35mmFilm EXIF tag, or [DEFAULT_FOCAL_35MM] when it's missing (MPO, no
+     * EXIF) or unreadable - never throws: the pixels were already read, so a metadata hiccup (e.g. an
+     * online-only OneDrive file) only costs the perspective corrections their exact focal length.
+     */
+    private fun focal35mmOf(file: File): Float =
+        try {
+            Exif.getExifFocalLengthIn35mmFilm(file)?.takeIf { it > 0 }?.toFloat()
+        } catch (e: Exception) {
+            null
+        } ?: DEFAULT_FOCAL_35MM
+
     /**
      * Aligns left/right by reducing the bigger one (zoom + rotation) and cropping the other -
-     * re-derivation of Android's autoAlign2d (feature_edit/autoalign/autoalign2d.kt) in Mat/Rect
-     * terms instead of Bitmap, since that function itself is Bitmap-saturated and wasn't synced.
+     * Mat/Rect counterpart of Android's autoAlign2d (feature_edit/autoalign/autoalign2d.kt), which
+     * is Bitmap-saturated and wasn't synced; the geometry itself is the shared
+     * computeZoomRotationCrop. [inlierPairs] (estimateMatrix's inlier matches, original pixels) are
+     * mapped through that very same rotation + crop to measure the near/infinity disparities of the
+     * result with the shared nearFarAfterTransforms.
      */
-    private fun alignAndCrop(leftMat: Mat, rightMat: Mat, scale: Float, rotation: Float): Pair<Mat, Mat> {
-        val applyToLeft = scale >= 1f
-        val reduceFactor = if (applyToLeft) 1.0 / scale.toDouble() else scale.toDouble()
-        val angle = if (applyToLeft) -rotation.toDouble() else rotation.toDouble()
+    private fun alignAndCrop(leftMat: Mat, rightMat: Mat, scale: Float, rotation: Float, inlierPairs: List<MatchPair>): AlignedPair {
+        val crop = computeZoomRotationCrop(leftMat.width(), leftMat.height(), rightMat.width(), rightMat.height(), scale, rotation)
+        val srcMat = if (crop.applyToLeft) leftMat else rightMat
 
-        val srcMat = if (applyToLeft) leftMat else rightMat
-        val w = srcMat.width().toDouble()
-        val h = srcMat.height().toDouble()
-
-        val rotMat = Geometry.getRotationMatrix2D(Point(w / 2, h / 2), angle, reduceFactor)
+        val rotMat = crop.rotationMat()
         val dstMat = Mat(srcMat.size(), srcMat.type())
         Imgproc.warpAffine(srcMat, dstMat, rotMat, srcMat.size())
         rotMat.release()
 
-        // Largest axis-aligned inscribed rectangle in the rotated content - see autoalign2d.kt's
-        // autoAlign2d for the derivation of this formula.
-        val thetaRad = abs(Math.toRadians(angle))
-        val cosT = cos(thetaRad)
-        val sinT = sin(thetaRad)
-        val cos2T = cos(2 * thetaRad)
-
-        val cropW: Int
-        val cropH: Int
-        if (cos2T > 0.001 &&
-            reduceFactor * (w * cosT - h * sinT) / cos2T > 0 &&
-            reduceFactor * (h * cosT - w * sinT) / cos2T > 0
-        ) {
-            cropW = (reduceFactor * (w * cosT - h * sinT) / cos2T).toInt()
-            cropH = (reduceFactor * (h * cosT - w * sinT) / cos2T).toInt()
-        } else {
-            val r = reduceFactor * minOf(w, h) / sqrt(2.0)
-            cropW = r.toInt()
-            cropH = r.toInt()
-        }
-
-        val cropX = ((w - cropW) / 2).toInt().coerceAtLeast(0)
-        val cropY = ((h - cropH) / 2).toInt().coerceAtLeast(0)
-        val finalCropW = minOf(cropW, srcMat.width() - cropX).coerceAtLeast(1)
-        val finalCropH = minOf(cropH, srcMat.height() - cropY).coerceAtLeast(1)
-
-        val croppedTransformed = Mat(dstMat, Rect(cropX, cropY, finalCropW, finalCropH)).clone()
+        val croppedTransformed = Mat(dstMat, crop.transformedCrop).clone()
         dstMat.release()
+        val otherMat = if (crop.applyToLeft) rightMat else leftMat
+        val croppedOther = Mat(otherMat, crop.otherCrop).clone()
 
-        val otherMat = if (applyToLeft) rightMat else leftMat
-        val otherCropX = ((otherMat.width() - finalCropW) / 2).coerceAtLeast(0)
-        val otherCropY = ((otherMat.height() - finalCropH) / 2).coerceAtLeast(0)
-        val croppedOther = Mat(otherMat, Rect(otherCropX, otherCropY, finalCropW, finalCropH)).clone()
-
-        return if (applyToLeft) Pair(croppedTransformed, croppedOther) else Pair(croppedOther, croppedTransformed)
+        val nearFar = nearFarAfterTransforms(crop.leftToOut, crop.rightToOut, inlierPairs)
+        return if (crop.applyToLeft) {
+            AlignedPair(croppedTransformed, croppedOther, scale, rotation, nearFar)
+        } else {
+            AlignedPair(croppedOther, croppedTransformed, scale, rotation, nearFar)
+        }
     }
 
     /**
@@ -417,7 +490,8 @@ object AutoAlign {
      * like [alignAndCrop]), then crops both to the region [computeValidCropRect] guarantees is
      * valid - re-derivation of Android's autoAlignHomography
      * (feature_edit/autoalign/autoalignByHomography.kt) in Mat/Rect terms instead of Bitmap, since
-     * that function itself is Bitmap-saturated and wasn't synced. Releases kp1/des1/kp2/des2.
+     * that function itself is Bitmap-saturated and wasn't synced. The matching + findHomography
+     * step is the shared findRightToLeftHomographyFromFeatures, which releases kp1/des1/kp2/des2.
      */
     private fun alignAndCropHomography(
         leftMat: Mat,
@@ -427,37 +501,12 @@ object AutoAlign {
         kp2: org.opencv.core.MatOfKeyPoint,
         des2: Mat,
         useNewOpenCv5: Boolean,
-    ): Pair<Mat, Mat>? {
-        val matcher = DescriptorMatcher.create(if (useNewOpenCv5) DescriptorMatcher.FLANNBASED else DescriptorMatcher.BRUTEFORCE_HAMMING)
-        val matches = MatOfDMatch()
-        matcher.match(des1, des2, matches)
-        val goodMatches = matches.toList().sortedBy { it.distance }.let { if (it.size > 200) it.take(200) else it }
-        matches.release()
-
-        if (goodMatches.size < 4) {
-            kp1.release(); des1.release(); kp2.release(); des2.release()
-            return null
-        }
-
-        val listKp1 = kp1.toList()
-        val listKp2 = kp2.toList()
-        val pts1List = ArrayList<Point>()
-        val pts2List = ArrayList<Point>()
-        for (match in goodMatches) {
-            pts1List.add(listKp1[match.queryIdx].pt)
-            pts2List.add(listKp2[match.trainIdx].pt)
-        }
-        kp1.release(); des1.release(); kp2.release(); des2.release()
-
-        val pts1 = MatOfPoint2f().apply { fromList(pts1List) }
-        val pts2 = MatOfPoint2f().apply { fromList(pts2List) }
+    ): AlignedPair? {
+        val inlierPairs = ArrayList<MatchPair>()
         // H maps right -> left coordinate system.
-        val H = Geometry.findHomography(pts2, pts1, if (useNewOpenCv5) Geometry.USAC_MAGSAC else Geometry.RANSAC)
-        pts1.release(); pts2.release()
-        if (H == null || H.empty()) {
-            H?.release()
-            return null
-        }
+        val H = findRightToLeftHomographyFromFeatures(kp1, des1, kp2, des2, useNewOpenCv5, inlierPairs) ?: return null
+        // The crop below shifts both eyes by the same amount, so it doesn't change the disparities.
+        val nearFar = nearFarAfterHomography(DoubleArray(9).also { H.get(0, 0, it) }, inlierPairs)
 
         val w = leftMat.width().toDouble()
         val h = leftMat.height().toDouble()
@@ -476,9 +525,9 @@ object AutoAlign {
             val croppedLeft = Mat(leftMat, Rect(cx, cy, cw, ch)).clone()
             val croppedRight = Mat(warpedRight, Rect(cx, cy, cw, ch)).clone()
             warpedRight.release()
-            Pair(croppedLeft, croppedRight)
+            AlignedPair(croppedLeft, croppedRight, nearFar = nearFar)
         } else {
-            Pair(leftMat.clone(), warpedRight)
+            AlignedPair(leftMat.clone(), warpedRight, nearFar = nearFar)
         }
     }
 }

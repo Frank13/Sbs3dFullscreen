@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.camera3d.camera.feature_edit.autoalign.disparityPercentText
 import fr.camera3d.camera.shared.Desc3d
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -81,8 +82,11 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.align_auto_align_button
+import sbs3dViewer.resources.align_auto_align_homography_option
+import sbs3dViewer.resources.align_auto_align_vertical_option
 import sbs3dViewer.resources.align_correct_zoom_button
 import sbs3dViewer.resources.align_finished_failed
+import sbs3dViewer.resources.toast_infinity_disparity
 import sbs3dViewer.resources.align_finished_success
 import sbs3dViewer.resources.align_manual_align_button
 import sbs3dViewer.resources.align_manual_align_click_option
@@ -281,30 +285,21 @@ fun InfoPanel(
     // the legend button only ports the "type the legend text directly" path (EnterLegendScreen).
     var showLegendDialog by remember(file) { mutableStateOf(false) }
 
-    // Whether AlignButtonsRow's "Manual Align" button is expanded into its two sub-choices
-    // (keyboard nudge vs. click matching points) - hoisted here (rather than remembered separately
-    // inside each duplicated InfoPanelHalf) so both halves agree on whether it's open, same idiom
-    // as VideoScreen.kt's audioOutputExpanded nested-submenu precedent. Collapsed automatically by
-    // onStartManualAlignFromSubmenu/onStartClickAlignFromSubmenu below the moment either choice is
-    // picked, so it never reopens already-expanded next time the tool is started fresh.
-    var manualAlignSubmenuExpanded by remember(file) { mutableStateOf(false) }
-    // Same hoisting for the "Copy from image" button's two directions. Opening one submenu closes
-    // the other so only one dropdown is ever shown under the row.
-    var copySubmenuExpanded by remember(file) { mutableStateOf(false) }
-    val onManualAlignSubmenuToggle: () -> Unit = {
-        manualAlignSubmenuExpanded = !manualAlignSubmenuExpanded
-        copySubmenuExpanded = false
-    }
-    val onCopySubmenuToggle: () -> Unit = {
-        copySubmenuExpanded = !copySubmenuExpanded
-        manualAlignSubmenuExpanded = false
-    }
+    // Which of AlignButtonsRow's dropdown buttons ("Auto Align": vertical vs. homography, "Manual
+    // Align": keyboard nudge vs. click matching points, "Copy from image": its two directions) is
+    // expanded, if any - hoisted here (rather than remembered separately inside each duplicated
+    // InfoPanelHalf) so both halves agree on what's open, same idiom as VideoScreen.kt's
+    // audioOutputExpanded nested-submenu precedent. A single value, so opening one dropdown closes
+    // the others and only one is ever shown under the row. Collapsed by halfActions below the
+    // moment a choice is picked, so it never reopens already-expanded next time.
+    var openSubmenu by remember(file) { mutableStateOf<ToolSubmenu?>(null) }
     val halfActions = actions.copy(
-        onStartManualAlign = { manualAlignSubmenuExpanded = false; actions.onStartManualAlign() },
-        onStartClickAlign = { manualAlignSubmenuExpanded = false; actions.onStartClickAlign() },
-        onStartCopyFromImage = { copySubmenuExpanded = false; actions.onStartCopyFromImage(it) },
+        onAutoAlign = { openSubmenu = null; actions.onAutoAlign(it) },
+        onStartManualAlign = { openSubmenu = null; actions.onStartManualAlign() },
+        onStartClickAlign = { openSubmenu = null; actions.onStartClickAlign() },
+        onStartCopyFromImage = { openSubmenu = null; actions.onStartCopyFromImage(it) },
     )
-    val submenus = ToolSubmenus(manualAlignSubmenuExpanded, onManualAlignSubmenuToggle, copySubmenuExpanded, onCopySubmenuToggle)
+    val submenus = ToolSubmenus(openSubmenu) { openSubmenu = if (openSubmenu == it) null else it }
 
     // An unedited stereo pair (GalleryScreen.kt's rawEditedLabel == "raw") gets a 3-way delete
     // choice (keep left eye as 2D / keep right eye as 2D / delete completely) instead of a plain
@@ -675,12 +670,13 @@ private fun InfoPanelHalf(
     }
 }
 
-/** Open/closed state of AlignButtonsRow's two dropdown buttons ("Manual Align" and "Copy from image"), hoisted in InfoPanel. */
+/** AlignButtonsRow's dropdown buttons. */
+private enum class ToolSubmenu { AUTO_ALIGN, MANUAL_ALIGN, COPY }
+
+/** Which of AlignButtonsRow's dropdowns is open ([open], null = none) and how to toggle one, hoisted in InfoPanel. */
 private data class ToolSubmenus(
-    val manualAlignExpanded: Boolean,
-    val onManualAlignToggle: () -> Unit,
-    val copyExpanded: Boolean,
-    val onCopyToggle: () -> Unit,
+    val open: ToolSubmenu?,
+    val onToggle: (ToolSubmenu) -> Unit,
 )
 
 @Composable
@@ -695,10 +691,13 @@ private fun AlignButtonsRow(
         spotIssuesMode, hasSpotIssueRects, clickAlignMode, hasClickAlignPoints) = tools
     val copyFromImageMode = tools.copyFromImageMode
     val hasCopyPainting = tools.hasCopyPainting
-    val manualAlignSubmenuExpanded = submenus.manualAlignExpanded
-    val onManualAlignSubmenuToggle = submenus.onManualAlignToggle
-    val copySubmenuExpanded = submenus.copyExpanded
-    val onCopySubmenuToggle = submenus.onCopyToggle
+    val openSubmenu = submenus.open
+    val autoAlignSubmenuExpanded = openSubmenu == ToolSubmenu.AUTO_ALIGN
+    val manualAlignSubmenuExpanded = openSubmenu == ToolSubmenu.MANUAL_ALIGN
+    val copySubmenuExpanded = openSubmenu == ToolSubmenu.COPY
+    val onAutoAlignSubmenuToggle = { submenus.onToggle(ToolSubmenu.AUTO_ALIGN) }
+    val onManualAlignSubmenuToggle = { submenus.onToggle(ToolSubmenu.MANUAL_ALIGN) }
+    val onCopySubmenuToggle = { submenus.onToggle(ToolSubmenu.COPY) }
     // Material3's default disabled Button colors (a low-alpha tint of MaterialTheme's onSurface,
     // meant for a light/dark *theme surface* background) go nearly invisible against this panel's
     // own Color.Black.copy(alpha = 0.5f) background - MaterialTheme here is the default light
@@ -721,18 +720,21 @@ private fun AlignButtonsRow(
     // Tracked so ManualAlignSubmenuPanel can be widened to at least this, rather than only ever
     // hugging its own (often narrower) row text - see its doc.
     val density = LocalDensity.current
+    var autoAlignButtonWidth by remember { mutableStateOf(0.dp) }
     var manualAlignButtonWidth by remember { mutableStateOf(0.dp) }
     var copyButtonWidth by remember { mutableStateOf(0.dp) }
     // The "no tool active" buttons (Auto Align/Correct Zoom/Manual Align/Crop/Spot stereo
-    // issues/Delete) all additionally hide while the "Manual Align" submenu is expanded - the row
-    // would otherwise show a confusing mix of the submenu's own two choices sitting alongside a
-    // handful of unrelated buttons, all styled identically. The submenu toggle button itself stays
-    // visible (it isn't gated by this) so the user can click it again to collapse. They also hide
+    // issues/Delete) all additionally hide while a dropdown ("Auto Align", "Manual Align", "Copy
+    // from image") is expanded - the row would otherwise show a confusing mix of the submenu's own
+    // two choices sitting alongside a handful of unrelated buttons, all styled identically. The open
+    // dropdown's own toggle button stays visible so the user can click it again to collapse. They also hide
     // once [hasAlignedPreview] is true (an auto-align/correct-zoom result is pending review) -
     // that state gets its own Cancel/Save pair below, same "only the two relevant buttons" idiom as
     // clickAlignMode/cropMode/spotIssuesMode/manualAlignMode.
     val noToolActive = !manualAlignMode && !cropMode && !spotIssuesMode && !clickAlignMode && !copyFromImageMode && !hasAlignedPreview
-    val hideOtherButtons = noToolActive && !manualAlignSubmenuExpanded && !copySubmenuExpanded
+    val hideOtherButtons = noToolActive && openSubmenu == null
+    // A dropdown's toggle button shows while no tool is active and no *other* dropdown is open.
+    fun showsSubmenuButton(submenu: ToolSubmenu) = noToolActive && (openSubmenu == null || openSubmenu == submenu) && !tools.photoUnreadable
     // Gates the buttons that start an edit tool (not Delete) - see PhotoToolsUiState.photoUnreadable.
     val showEditToolButtons = hideOtherButtons && !tools.photoUnreadable
     Column {
@@ -751,18 +753,29 @@ private fun AlignButtonsRow(
             // canFocus = false for the same reason as the favorite icon above: this HUD can be
             // toggled closed by pressing Shift/Ctrl again, so a click stealing keyboard focus would
             // break Escape/arrow key handling on Main.kt's root Box as soon as it does.
-            if (showEditToolButtons) {
-                // Disabled for the whole duration of a running auto-align/correct-zoom/save task
-                // (see AppViewModel.isAligning) so a click can't re-trigger or overlap it.
+            // "Auto Align" is a dropdown of two algorithms (vertical-only SPM-like vs. homography) -
+            // same affordance as "Manual Align" below. Disabled for the whole duration of a running
+            // auto-align/correct-zoom/save task (see AppViewModel.isAligning) so a click can't
+            // re-trigger or overlap it.
+            if (showsSubmenuButton(ToolSubmenu.AUTO_ALIGN)) {
                 Button(
-                    onClick = onAutoAlign,
+                    onClick = onAutoAlignSubmenuToggle,
                     enabled = !isAligning,
                     colors = panelButtonColors,
                     modifier = Modifier.focusProperties { canFocus = false }
-                        .cursor3DClickTarget { if (!isAligning) onAutoAlign() },
+                        .cursor3DClickTarget { if (!isAligning) onAutoAlignSubmenuToggle() }
+                        .onSizeChanged { autoAlignButtonWidth = with(density) { it.width.toDp() } },
                 ) {
-                    Text(stringResource(Res.string.align_auto_align_button), fontSize = buttonFontSize)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(Res.string.align_auto_align_button), fontSize = buttonFontSize)
+                        Icon(
+                            imageVector = if (autoAlignSubmenuExpanded) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown,
+                            contentDescription = null,
+                        )
+                    }
                 }
+            }
+            if (showEditToolButtons) {
                 Button(
                     onClick = onCorrectZoom,
                     enabled = !isAligning,
@@ -777,7 +790,7 @@ private fun AlignButtonsRow(
             // choices - keyboard nudge vs. click matching points (see ClickAlign.kt) - rather than
             // starting a tool directly. The chevron (flipped while open) is the same "this expands"
             // affordance a standard dropdown uses, so it doesn't read as just another action button.
-            if (noToolActive && !copySubmenuExpanded && !tools.photoUnreadable) {
+            if (showsSubmenuButton(ToolSubmenu.MANUAL_ALIGN)) {
                 Button(
                     onClick = onManualAlignSubmenuToggle,
                     enabled = !isAligning,
@@ -903,7 +916,7 @@ private fun AlignButtonsRow(
         }
         // "Copy from image" opens its own dropdown (left to right / right to left), same affordance
         // and same "other buttons hide while it's open" behavior as "Manual Align" above.
-        if (noToolActive && !manualAlignSubmenuExpanded && !tools.photoUnreadable) {
+        if (showsSubmenuButton(ToolSubmenu.COPY)) {
             Button(
                 onClick = onCopySubmenuToggle,
                 enabled = !isAligning,
@@ -996,6 +1009,16 @@ private fun AlignButtonsRow(
         // The real dropdown itself - see ManualAlignSubmenuPanel's doc for why this doesn't just
         // reuse SettingsMenuPanel/SettingsMenuItemRow verbatim. Rendered right below the FlowRow
         // (outside it) so it's never subject to FlowRow's own line-wrapping.
+        if (autoAlignSubmenuExpanded) {
+            ManualAlignSubmenuPanel(autoAlignButtonWidth) {
+                ManualAlignSubmenuRow(stringResource(Res.string.align_auto_align_vertical_option), mode3D) {
+                    if (!isAligning) onAutoAlign(AlignKind.VERTICAL)
+                }
+                ManualAlignSubmenuRow(stringResource(Res.string.align_auto_align_homography_option), mode3D) {
+                    if (!isAligning) onAutoAlign(AlignKind.HOMOGRAPHY)
+                }
+            }
+        }
         if (manualAlignSubmenuExpanded) {
             ManualAlignSubmenuPanel(manualAlignButtonWidth) {
                 ManualAlignSubmenuRow(stringResource(Res.string.align_manual_align_keyboard_option), mode3D) {
@@ -1455,7 +1478,25 @@ fun AlignResultToast(toast: AlignToast?, shiftPercent: Float = InfoPanelShiftPer
         } else {
             stringResource(Res.string.align_finished_success)
         }
-        Text(message, color = if (toast?.success == true) Color.White else WarningColor, fontSize = 18.sp)
+        val nearFar = toast?.nearFar
+        val eyeWidth = toast?.eyeWidth ?: 0
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(message, color = if (toast?.success == true) Color.White else WarningColor, fontSize = 18.sp)
+            // Same message (shared string + formatter) as CameraSync3D's auto-align toast.
+            if (toast?.success == true && nearFar != null && eyeWidth > 0) {
+                Text(
+                    stringResource(
+                        Res.string.toast_infinity_disparity,
+                        disparityPercentText(nearFar.far, eyeWidth),
+                        disparityPercentText(nearFar.near, eyeWidth),
+                        // global disparity = depth range from the nearest point to infinity
+                        disparityPercentText(nearFar.far - nearFar.near, eyeWidth),
+                    ),
+                    color = Color.White,
+                    fontSize = 18.sp,
+                )
+            }
+        }
     }
 }
 

@@ -1,6 +1,8 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
+import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.Playlist
@@ -35,6 +37,8 @@ internal val VideoExtensions = setOf("mp4", "mov", "mkv", "avi")
  * see AutoAlign.AutoAlignResult - so AlignResultToast can report what was actually detected.
  * [readFailed] marks a failure where the photo itself couldn't be read/decoded (see
  * AppViewModel.tryReadPhoto), so the toast doesn't misreport it as "not enough matching features".
+ * [nearFar]/[eyeWidth]: both kinds' near/infinity disparities after alignment (pixels of an aligned
+ * eye-half [eyeWidth] wide), shown as % of the width - see AutoAlign.AutoAlignResult.
  */
 data class AlignToast(
     val success: Boolean,
@@ -42,6 +46,8 @@ data class AlignToast(
     val zoomScale: Float? = null,
     val rotationDegrees: Float? = null,
     val readFailed: Boolean = false,
+    val nearFar: NearFarDisparity? = null,
+    val eyeWidth: Int = 0,
 )
 
 /**
@@ -74,6 +80,8 @@ private val favoritesOnlyPref = BooleanPref("favoritesOnly", false)
 private val excludeStereoIssuesPref = BooleanPref("excludeStereoIssues", false)
 private val mode3DPref = BooleanPref("mode3D", true)
 private val useNewOpenCv5Pref = BooleanPref("useNewOpenCv5", false)
+// Default = CameraSync3D's own default for its SPM mode.
+private val alignWindowModePref = EnumPref("alignWindowMode", SpmWindowMode.INFINITY_AT_1_30, SpmWindowMode::valueOf)
 private val demoModePref = BooleanPref("demoMode", false)
 private val audioOutputDeviceIdPref = StringPref("audioOutputDeviceId", "")
 
@@ -122,6 +130,10 @@ class AppViewModel(
     // Mirrors CameraSync3D's useNewOpenCv5 toggle: SIFT+USAC_MAGSAC instead of ORB+RANSAC for
     // auto-align. Persisted (useNewOpenCv5Pref above) so the choice survives app restarts.
     var useNewOpenCv5 by mutableStateOf(useNewOpenCv5Pref.load())
+        private set
+    // Where Correct Zoom / Vertical / Homography auto align put the stereo window (Welcome settings):
+    // infinity at 1/30 of the width, the nearest point at the window, or not moved - see AutoAlign.placeWindow.
+    var alignWindowMode by mutableStateOf(alignWindowModePref.load())
         private set
     // Toggled from ImageScreen's settings menu: when true, showNextImage/showPreviousImage/
     // advanceSlideshow skip over any photo that isn't the highest raw/edited version in its group
@@ -295,6 +307,11 @@ class AppViewModel(
     fun onUseNewOpenCv5Chosen(value: Boolean) {
         useNewOpenCv5 = value
         useNewOpenCv5Pref.save(value)
+    }
+
+    fun onAlignWindowModeChosen(value: SpmWindowMode) {
+        alignWindowMode = value
+        alignWindowModePref.save(value)
     }
 
     fun onKeepBestOfEachOnlyChosen(value: Boolean) {
@@ -602,6 +619,8 @@ class AppViewModel(
             zoomScale = result?.zoomScale,
             rotationDegrees = result?.rotationDegrees,
             readFailed = readFailed,
+            nearFar = result?.nearFar,
+            eyeWidth = result?.eyeWidth ?: 0,
         )
     }
 
@@ -870,7 +889,7 @@ class AppViewModel(
         if (!canEditPhotos) return
         isAligning = true
         try {
-            val attempt = withContext(Dispatchers.IO) { tryReadPhoto { AutoAlign.autoAlign(file, kind, useNewOpenCv5) } }
+            val attempt = withContext(Dispatchers.IO) { tryReadPhoto { AutoAlign.autoAlign(file, kind, useNewOpenCv5, alignWindowMode) } }
             applyAlignedPreview(attempt.value, kind, readFailed = attempt.readFailed)
         } finally {
             isAligning = false
@@ -888,12 +907,17 @@ class AppViewModel(
     suspend fun performSaveAligned() {
         if (isAligning) return
         val kind = photoTools.pendingAlignKind
-        val mode = if (kind == AlignKind.HOMOGRAPHY) "auto_align" else "correct_zoom_issues"
+        // "auto_align" kept for the homography kind so its history stays comparable.
+        val mode = when (kind) {
+            AlignKind.HOMOGRAPHY -> "auto_align"
+            AlignKind.VERTICAL -> "vertical_auto_align"
+            AlignKind.AFFINE, null -> "correct_zoom_issues"
+        }
         // The preview is only dropped on success: confirmSaveAlignedAndNavigate relies on it still
         // being there to detect a failed save (and the user can retry).
         runSave("align_save", mapOf("mode" to mode), afterAttempt = {
             if (saveToast?.success == true) photoTools.resetAll()
-        }) { file -> kind?.let { AutoAlign.saveAligned(file, it, useNewOpenCv5) } }
+        }) { file -> kind?.let { AutoAlign.saveAligned(file, it, useNewOpenCv5, alignWindowMode) } }
     }
 
     /** Which eye-half to keep as a standalone 2D photo when deleting an unedited stereo pair - see [performDeleteCurrentImage]. */

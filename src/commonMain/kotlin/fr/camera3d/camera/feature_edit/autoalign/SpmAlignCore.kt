@@ -82,6 +82,8 @@ enum class SpmWindowMode {
     INFINITY_AT_1_30,
     /** The nearest point is at the stereo window (zero disparity). */
     NEAR_AT_WINDOW,
+    /** The window is not moved: the disparities stay as the alignment left them. */
+    UNCHANGED,
 }
 
 /** Near and infinity horizontal disparities (dx = xR - xL) of [count] matched points. */
@@ -332,6 +334,7 @@ fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, windowMode: SpmWindowMode, foc
     val shift = when (windowMode) {
         SpmWindowMode.INFINITY_AT_1_30 -> solution.nearFar.far - workW / 30
         SpmWindowMode.NEAR_AT_WINDOW -> solution.nearFar.near
+        SpmWindowMode.UNCHANGED -> 0.0
     }
     val hRight = multiply3x3(translation3x3(-shift, 0.0), solution.hRight)
 
@@ -378,10 +381,62 @@ fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, windowMode: SpmWindowMode, foc
  * from the inlier matches (left point, right point) in pixels.
  */
 fun nearFarAfterHomography(h: DoubleArray, inlierPairs: List<Pair<Pair<Double, Double>, Pair<Double, Double>>>): NearFarDisparity? =
+    nearFarAfterTransforms(identity3x3(), h, inlierPairs)
+
+/**
+ * Near / infinity disparities of a pair whose left / right images were transformed by [hLeft] / [hRight]
+ * (3x3 row-major, each mapping that image's original pixels to the aligned output pixels, crop included),
+ * from the inlier matches (left point, right point) in original pixels. Works for any alignment
+ * (homography, zoom + rotation + crop, ...): only the horizontal output positions are compared.
+ */
+fun nearFarAfterTransforms(hLeft: DoubleArray, hRight: DoubleArray,
+                           inlierPairs: List<Pair<Pair<Double, Double>, Pair<Double, Double>>>): NearFarDisparity? =
     computeNearFarDisparity(inlierPairs.map { (l, r) ->
-        val (x, _, wh) = apply3x3(h, r.first, r.second)
-        x / wh - l.first
+        val (xr, _, wr) = apply3x3(hRight, r.first, r.second)
+        val (xl, _, wl) = apply3x3(hLeft, l.first, l.second)
+        xr / wr - xl / wl
     })
+
+/**
+ * Horizontal shift (pixels) that places the stereo window of an aligned pair [width] pixels wide with
+ * near / infinity disparities [nearFar], per [windowMode] - same targets as [autoAlignSpmMats]:
+ * infinity at 1/30 of the width, the nearest point at zero disparity, or no shift ([SpmWindowMode.UNCHANGED]). Every disparity dx becomes
+ * dx - shift once [computeWindowCrop] is applied. Used by the zoom + rotation and homography
+ * alignments (the SPM-like one places its window itself).
+ */
+fun windowShiftFor(nearFar: NearFarDisparity, width: Int, windowMode: SpmWindowMode): Double =
+    when (windowMode) {
+        SpmWindowMode.INFINITY_AT_1_30 -> nearFar.far - width / 30.0
+        SpmWindowMode.NEAR_AT_WINDOW -> nearFar.near
+        SpmWindowMode.UNCHANGED -> 0.0
+    }
+
+/**
+ * Columns kept in each eye to apply a window shift: [leftX] / [rightX] = first column kept in the
+ * left / right image, [width] = kept width (same for both), [shift] = the applied shift in pixels.
+ */
+class WindowCrop(val leftX: Int, val rightX: Int, val width: Int, val shift: Int) {
+    /** [nearFar] after this crop. */
+    fun shifted(nearFar: NearFarDisparity): NearFarDisparity = nearFar.copy(near = nearFar.near - shift, far = nearFar.far - shift)
+}
+
+/**
+ * Applies a window shift of [shiftPixels] to an aligned pair [width] pixels wide by cropping, instead
+ * of translating the right image: no black border appears. The right image loses its first s columns
+ * (s > 0) or the left image its first -s columns (s < 0), both keep the same width, so every
+ * disparity dx = xR - xL becomes dx - s.
+ * @return null when there is nothing to do (s = 0) or when the shift would remove half the width or
+ * more (a bad measurement, not a real scene)
+ */
+fun computeWindowCrop(shiftPixels: Double, width: Int): WindowCrop? {
+    val s = shiftPixels.roundToLong().toInt()
+    if (s == 0 || abs(s) >= width / 2) return null
+    return WindowCrop(leftX = if (s < 0) -s else 0, rightX = if (s > 0) s else 0, width = width - abs(s), shift = s)
+}
+
+/** A disparity of [pixels] in an image [width] pixels wide, as a "1.2%" text (current locale), for the infinity disparity toast. */
+fun disparityPercentText(pixels: Double, width: Int): String =
+    String.format(java.util.Locale.getDefault(), "%.1f%%", pixels * 100.0 / width)
 
 /** SIFT matches (ratio test, one match per right keypoint) between the images, in working pixels (x [scale]). */
 private fun detectSpmMatches(leftMat: Mat, rightMat: Mat, scale: Double): List<Pair<Pair<Double, Double>, Pair<Double, Double>>> {

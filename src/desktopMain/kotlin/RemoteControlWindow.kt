@@ -247,6 +247,10 @@ private fun RemoteMenuPanel(
             mode3D = false,
             manualAlignStepPercent = viewModel.manualAlignStepPercent,
             onManualAlignStepPercentChosen = viewModel::onManualAlignStepPercentChosen,
+            // Not while a playlist plays, like the align tools it applies to.
+            alignWindow = if (viewModel.playingPlaylist == null) {
+                AlignWindowMenu(viewModel.alignWindowMode, viewModel::onAlignWindowModeChosen)
+            } else null,
             onDismiss = { showSettingsDialog = false },
         )
     }

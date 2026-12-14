@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,8 @@ import sbs3dViewer.resources.file_dialog_title
 import sbs3dViewer.resources.gallery_dialog_title
 import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.opencv5_toggle_label
+import sbs3dViewer.resources.menu_spm_window_title
+import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import sbs3dViewer.resources.open_gallery_button
 import sbs3dViewer.resources.welcome_demo_tab_hint
 import sbs3dViewer.resources.welcome_demo_tab_stop_hint
@@ -93,6 +96,8 @@ fun WelcomeScreen(
     onLanguageChosen: (String?) -> Unit,
     useNewOpenCv5: Boolean,
     onUseNewOpenCv5Chosen: (Boolean) -> Unit,
+    alignWindowMode: SpmWindowMode,
+    onAlignWindowModeChosen: (SpmWindowMode) -> Unit,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     halveLeftRightImages: Boolean,
@@ -215,6 +220,8 @@ fun WelcomeScreen(
                 onLanguageChosen = onLanguageChosen,
                 useNewOpenCv5 = useNewOpenCv5,
                 onUseNewOpenCv5Chosen = onUseNewOpenCv5Chosen,
+                alignWindowMode = alignWindowMode,
+                onAlignWindowModeChosen = onAlignWindowModeChosen,
                 audioOutputDeviceId = audioOutputDeviceId,
                 onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
                 halveLeftRightImages = halveLeftRightImages,
@@ -305,6 +312,8 @@ private fun WelcomeSettingsDialog(
     onLanguageChosen: (String?) -> Unit,
     useNewOpenCv5: Boolean,
     onUseNewOpenCv5Chosen: (Boolean) -> Unit,
+    alignWindowMode: SpmWindowMode,
+    onAlignWindowModeChosen: (SpmWindowMode) -> Unit,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     halveLeftRightImages: Boolean,
@@ -348,6 +357,24 @@ private fun WelcomeSettingsDialog(
                         Text(stringResource(Res.string.opencv5_toggle_label), modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(8.dp))
                         Switch(checked = useNewOpenCv5, onCheckedChange = onUseNewOpenCv5Chosen)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    // Where Correct Zoom / Vertical / Homography auto align put the stereo window -
+                    // same choices as the viewer's settings menu (see ViewerMenuRows).
+                    SettingsSection(icon = Icons.Filled.Tune, title = stringResource(Res.string.menu_spm_window_title)) {
+                        AlignWindowChoices.forEach { (mode, label) ->
+                            val choose = { trackMenuItem("welcome_align_window_mode"); onAlignWindowModeChosen(mode) }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = choose),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = alignWindowMode == mode, onClick = choose)
+                                Text(stringResource(label))
+                            }
+                        }
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {

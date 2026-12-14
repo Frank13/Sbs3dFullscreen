@@ -532,7 +532,7 @@ private fun runApp(args: Array<String>) = application {
 
     // Shared by the viewer's InfoPanel (inside ImageScreen) and the remote control window's copy.
     fun photoToolActionsFor(file: File) = PhotoToolActions(
-        onAutoAlign = { coroutineScope.launch { viewModel.performAutoAlign(file, AlignKind.HOMOGRAPHY) } },
+        onAutoAlign = { kind -> coroutineScope.launch { viewModel.performAutoAlign(file, kind) } },
         onCorrectZoom = { coroutineScope.launch { viewModel.performAutoAlign(file, AlignKind.AFFINE) } },
         onSaveAligned = { coroutineScope.launch { viewModel.performSaveAligned() } },
         onCancelAligned = viewModel::cancelAligned,
@@ -842,6 +842,8 @@ private fun runApp(args: Array<String>) = application {
                                         onLanguageChosen = viewModel::onLanguageChosen,
                                         useNewOpenCv5 = viewModel.useNewOpenCv5,
                                         onUseNewOpenCv5Chosen = viewModel::onUseNewOpenCv5Chosen,
+                                        alignWindowMode = viewModel.alignWindowMode,
+                                        onAlignWindowModeChosen = viewModel::onAlignWindowModeChosen,
                                         audioOutputDeviceId = viewModel.audioOutputDeviceId,
                                         onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
                                         halveLeftRightImages = viewModel.halveLeftRightImages,
@@ -1162,6 +1164,10 @@ private fun runApp(args: Array<String>) = application {
                                                     onExcludeStereoIssuesChosen = viewModel::onExcludeStereoIssuesChosen,
                                                     onHalveLeftRightImagesChosen = viewModel::onHalveLeftRightImagesChosen,
                                                     onMode3DChosen = viewModel::onMode3DChosen,
+                                                    // Hidden while a playlist plays, like the align tools it applies to.
+                                                    alignWindow = if (viewModel.playingPlaylist == null) {
+                                                        AlignWindowMenu(viewModel.alignWindowMode, viewModel::onAlignWindowModeChosen)
+                                                    } else null,
                                                     onManualAlignStepPercentChosen = viewModel::onManualAlignStepPercentChosen,
                                                     onExitFullscreen = exitFullscreen,
                                                     onNextImage = viewModel::showNextImage,

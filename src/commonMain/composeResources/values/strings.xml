@@ -38,6 +38,8 @@
     <string name="exif_updated">EXIF updated</string>
     <string name="opencv5_toggle_label">Use OpenCV 5 (SIFT) for auto-align</string>
     <string name="align_auto_align_button">Auto Align</string>
+    <string name="align_auto_align_vertical_option">Vertical auto align</string>
+    <string name="align_auto_align_homography_option">Homography auto align</string>
     <string name="align_correct_zoom_button">Correct Zoom Issues</string>
     <string name="align_manual_align_button">Manual Align</string>
     <string name="align_manual_align_keyboard_option">Keyboard</string>
@@ -62,7 +64,7 @@
     <string name="delete_completely_button">Delete completely</string>
     <string name="align_finished_success">Alignment applied</string>
     <string name="align_finished_failed">Alignment failed — not enough matching features found</string>
-    <string name="correct_zoom_finished_success">Zoom correction applied — zoom: %1$s%%, rotation: %2$s°</string>
+    <string name="correct_zoom_finished_success">Zoom correction applied — zoom: %1$s%, rotation: %2$s°</string>
     <string name="save_finished_success">Saved</string>
     <string name="save_finished_exif_lost">Saved, but original metadata could not be copied: %1$s</string>
     <string name="save_finished_failed">Save failed</string>

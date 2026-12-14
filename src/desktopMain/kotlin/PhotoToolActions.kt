@@ -7,7 +7,8 @@
  * replaces, so previews/screenshot tests only pass what they need.
  */
 data class PhotoToolActions(
-    val onAutoAlign: () -> Unit = {},
+    // AlignKind.VERTICAL or HOMOGRAPHY - the "Auto Align" dropdown's two choices (AFFINE is onCorrectZoom).
+    val onAutoAlign: (AlignKind) -> Unit = {},
     val onCorrectZoom: () -> Unit = {},
     val onSaveAligned: () -> Unit = {},
     val onCancelAligned: () -> Unit = {},
