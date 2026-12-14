@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
@@ -32,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -243,7 +247,22 @@ fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
             .cursor3DClickTarget(onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick, modifier = Modifier.focusProperties { canFocus = false })
+        // Same lightening as the Android app's sectionTitleColor(): the theme's purple is too dark on the
+        // 3D popup's dark grey. Dark vs light background is read from the dialog's content color, since
+        // the same dialog is light in the remote control's 2D popup.
+        val primary = MaterialTheme.colorScheme.primary
+        val onDarkBackground = LocalContentColor.current.luminance() > 0.5f
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = if (onDarkBackground) {
+                RadioButtonDefaults.colors(
+                    selectedColor = lerp(primary, Color.White, 0.35f),
+                    unselectedColor = LocalContentColor.current.copy(alpha = 0.7f),
+                )
+            } else RadioButtonDefaults.colors(),
+            modifier = Modifier.focusProperties { canFocus = false },
+        )
         Spacer(Modifier.width(4.dp))
         Text(label)
     }
