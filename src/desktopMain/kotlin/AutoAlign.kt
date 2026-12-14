@@ -53,9 +53,11 @@ data class SavedFile(val file: File, val exifError: String? = null)
  * against the SOURCE_HASH values below; it warns if they no longer match, meaning the Android
  * side changed and this file needs to be hand-updated (and the hash refreshed) to match.
  * SOURCE_HASH autoalign2d.kt: E1148DB47C4DF7543124B4C4992F68954EFA07997A989DA34754BBBBDB8BDD7D
- * SOURCE_HASH autoalignByHomography.kt: 3624CF18C8685A934470E4BDCBF62829EC543130DD565051F18747BD1C9FA3A9
+ * SOURCE_HASH autoalignByHomography.kt: E0E973F2CD1149017E5C7B0CC4835774D5EC0A5768BBE59CF2E71E50C9520294
  *   (Android 7507da2 "phantogram v2" only extracted findRightToLeftHomography/homographyParamsOf out of
- *   autoAlignHomography - same matching, RANSAC and crop math - so the port below didn't need to change.)
+ *   autoAlignHomography - same matching, RANSAC and crop math - so the port below didn't need to change.
+ *   Android 796dc26 only added the inlier mask (explicit 3.0 = the default RANSAC threshold) to compute
+ *   HomographyParams.nearFar for its "infinity disparity" message, which this app doesn't show - no port needed.)
  */
 object AutoAlign {
     @Volatile

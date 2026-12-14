@@ -15,7 +15,7 @@
     Also warns if these have drifted between the two projects:
       - Jackson (tools.jackson.*): Desc3d.kt/YamlPlaylistFormat.kt are only wire-compatible
         between apps if both sides serialize/deserialize with the same version.
-      - OpenCV: AutoAlignCore.kt calls OpenCV 5-specific packages (org.opencv.features,
+      - OpenCV: AutoAlignCore.kt and SpmAlignCore.kt call OpenCV 5-specific packages (org.opencv.features,
         org.opencv.geometry); a version drift could mean mismatched APIs or algorithm behavior
         between the two apps' auto-align results.
       - Kotlin: the synced .kt files must compile under both projects' Kotlin toolchains.
@@ -55,6 +55,10 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\TextStyleConfig.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\PlaylistFonts.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\AutoAlignCore.kt"; SourceSet = "commonMain" }
+    # SPM-like auto-alignment (Mat-in/Mat-out; autoalignSpm.kt is only its Android Bitmap wrapper) and
+    # the pure-Kotlin 3x3 / focal length helpers it uses.
+    @{ Path = "fr\camera3d\camera\feature_edit\autoalign\SpmAlignCore.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_edit\autoalign\PhantogramV2Geometry.kt"; SourceSet = "commonMain" }
     # Portable Compose UI shared with the playlist editor screen (PlaylistScreen.kt on desktop /
     # PlaylistFragment.kt on Android). See PortablePlaylistUiAtoms.kt's header comment for why these
     # are separate from (not modifications of) the widely-used originals in the same directories.
