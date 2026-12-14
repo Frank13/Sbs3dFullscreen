@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +55,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+
+/**
+ * Minimum font size of any text shown in the 3D interface under "3D mode": [shrinkHorizontally]
+ * squeezes it 2x horizontally and the 3D display stretches it back at a lower effective resolution,
+ * so anything smaller isn't legible on a 3D screen. See CLAUDE.md's "Minimum font size" rule.
+ */
+val Stereo3DMinFontSize = 18.sp
+
+/** Title size of a [Stereo3DAlertDialog], one step above [Stereo3DMinFontSize]. */
+private val Stereo3DDialogTitleFontSize = 22.sp
 
 /**
  * The scaleX applied by [shrinkHorizontally] when active. Exposed so [StereoBlinkingCaretTextField]
@@ -153,7 +164,7 @@ private fun Stereo3DAlertDialogHalf(
         Box(
             modifier = Modifier
                 .shrinkHorizontally(active = true, origin = TransformOrigin.Center)
-                .widthIn(max = 420.dp)
+                .widthIn(max = 540.dp) // 420dp at 14sp, scaled with the 18sp text
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xFF2B2B2B))
                 .padding(20.dp)
@@ -172,22 +183,31 @@ private fun Stereo3DAlertDialogHalf(
                     }
                 },
         ) {
-            CompositionLocalProvider(
-                LocalContentColor provides Color.White,
-                LocalTextStyle provides TextStyle(color = Color.White, fontSize = 14.sp),
+            // Material buttons (TextButton...) set their own labelLarge style (14sp), overriding
+            // LocalTextStyle, hence the typography override to raise them to the 3D minimum too.
+            val typography = MaterialTheme.typography
+            MaterialTheme(
+                colorScheme = MaterialTheme.colorScheme,
+                shapes = MaterialTheme.shapes,
+                typography = typography.copy(labelLarge = typography.labelLarge.copy(fontSize = Stereo3DMinFontSize)),
             ) {
-                Column {
-                    CompositionLocalProvider(
-                        LocalTextStyle provides TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    ) {
-                        title()
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    text()
-                    Spacer(Modifier.height(16.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        dismissButton?.invoke()
-                        confirmButton()
+                CompositionLocalProvider(
+                    LocalContentColor provides Color.White,
+                    LocalTextStyle provides TextStyle(color = Color.White, fontSize = Stereo3DMinFontSize),
+                ) {
+                    Column {
+                        CompositionLocalProvider(
+                            LocalTextStyle provides TextStyle(color = Color.White, fontSize = Stereo3DDialogTitleFontSize, fontWeight = FontWeight.Bold),
+                        ) {
+                            title()
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        text()
+                        Spacer(Modifier.height(16.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
                     }
                 }
             }

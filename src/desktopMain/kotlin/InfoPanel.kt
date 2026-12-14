@@ -157,7 +157,7 @@ private val IconTextSpacing = 6.dp
 // Buttons/text field lose apparent size when shrinkHorizontally's 0.5x scaleX squeezes the panel/
 // dialog card under "3D mode" - bumped up only then (see AlignButtonsRow, StereoIssueCommentDialog,
 // LegendTextDialog) to compensate; full-size controls already read fine unshrunk.
-private val ShrunkControlsFontSize = 18.sp
+private val ShrunkControlsFontSize = Stereo3DMinFontSize
 
 /** [readFailed]: the photo's EXIF couldn't be read at all, so the other fields are just empty placeholders. */
 private data class Exif3dSummary(

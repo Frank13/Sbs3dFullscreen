@@ -86,7 +86,7 @@ fun trackMenuItem(item: String) {
 // "3D mode" - bumped up only then (see SettingsMenuToggleRow/SettingsMenuItemRow) to
 // compensate; full-size text already reads fine unshrunk. Same idea as InfoPanel.kt's
 // ShrunkControlsFontSize.
-val SettingsMenuShrunkFontSize = 18.sp
+val SettingsMenuShrunkFontSize = Stereo3DMinFontSize
 
 /**
  * The gear icon that opens/closes a settings menu panel, pinned at [shiftPercent] depth (0 = flat
