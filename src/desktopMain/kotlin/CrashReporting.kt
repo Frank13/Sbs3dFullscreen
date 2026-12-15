@@ -46,6 +46,9 @@ object CrashReporting {
 
     /** Called first thing in main(): installs the global handler and starts Sentry if allowed. */
     fun install() {
+        // Loads now the classes the check uses (Kotlin stdlib's included), while the jars are
+        // still intact: by the time it's needed, they may no longer be readable.
+        runCatching { isAppReplacedWhileRunning(ClassNotFoundException("warm-up", java.util.zip.ZipException("warm-up"))) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             report(throwable, source = "thread:${thread.name}")
@@ -67,11 +70,18 @@ object CrashReporting {
 
     /** Logs [throwable] locally and, with consent, sends it to Sentry. Never throws. */
     fun report(throwable: Throwable, source: String) {
+        val appReplaced = runCatching { isAppReplacedWhileRunning(throwable) }.getOrDefault(false)
         runCatching {
             // Appended (several crashes per run are possible now that most are survivable), but
             // restarted once it grows past this so a crash loop can't fill the disk.
             if (crashLogFile.length() > MaxCrashLogBytes) crashLogFile.delete()
-            crashLogFile.appendText("--- ${java.time.LocalDateTime.now()} [$source]\n${throwable.stackTraceToString()}\n")
+            val tag = if (appReplaced) "$source, app files replaced while running" else source
+            crashLogFile.appendText("--- ${java.time.LocalDateTime.now()} [$tag]\n${throwable.stackTraceToString()}\n")
+        }
+        if (appReplaced) {
+            // Not a bug: nothing to send to Sentry, just tell the user and quit.
+            quitAfterAppReplaced()
+            return
         }
         if (!started) return
         runCatching {
@@ -82,6 +92,70 @@ object CrashReporting {
     /** Blocks up to [timeoutMillis] so a report captured right before the process exits still goes out. */
     fun flush(timeoutMillis: Long = 2_000) {
         if (started) runCatching { Sentry.flush(timeoutMillis) }
+    }
+
+    // The jar this class was loaded from, and its size/date at startup (CrashReporting is
+    // initialized first thing in main()). Null under `./gradlew run` (classes directory).
+    private val appJar: File? = runCatching {
+        File(CrashReporting::class.java.protectionDomain.codeSource.location.toURI()).takeIf { it.isFile }
+    }.getOrNull()
+    private val appJarStamp: Pair<Long, Long>? = appJar?.let { it.lastModified() to it.length() }
+
+    private fun appJarChanged(): Boolean {
+        val jar = appJar ?: return false
+        return !jar.isFile || (jar.lastModified() to jar.length()) != appJarStamp
+    }
+
+    /**
+     * True when [throwable] comes from the app's own jars being replaced or deleted under the
+     * running JVM, by an update (MSI/EXE/Store) or an uninstall: the JVM keeps reading the jars it
+     * opened at startup, so the next class it loads lazily fails with "invalid LOC header" (the
+     * jar's bytes changed under it) or ClassNotFoundException/NoClassDefFoundError (the jar is
+     * gone). The app never reads zip files itself, so a ZipException can only come from its jars.
+     */
+    private fun isAppReplacedWhileRunning(throwable: Throwable): Boolean {
+        val chain = generateSequence(throwable) { it.cause }.take(16).toList()
+        val brokenJar = chain.any { e ->
+            e is java.util.zip.ZipException &&
+                e.message.orEmpty().let { "LOC header" in it || "CEN header" in it || "END header" in it }
+        }
+        if (brokenJar) return true
+        val missingClass = chain.any { it is ClassNotFoundException || it is NoClassDefFoundError }
+        return missingClass && appJarChanged()
+    }
+
+    @Volatile
+    private var quitting = false
+
+    /**
+     * Tells the user to restart, then ends the process. Can't use Compose or the strings.xml
+     * resources: both are loaded from the very jars that just broke, so the message is hardcoded
+     * and shown with Swing, from the JDK runtime. The caller's thread is parked unless it's the EDT
+     * (the window handler runs mid-frame on it), so a startup crash doesn't go on to show its own
+     * crash report.
+     */
+    private fun quitAfterAppReplaced() {
+        if (!quitting) {
+            quitting = true
+            val french = java.util.Locale.getDefault().language == "fr"
+            val message = if (french) {
+                "SBS 3D Viewer a été mis à jour ou désinstallé pendant son exécution et doit se fermer.\nVeuillez le relancer."
+            } else {
+                "SBS 3D Viewer was updated or uninstalled while it was running and needs to close.\nPlease restart it."
+            }
+            javax.swing.SwingUtilities.invokeLater {
+                runCatching {
+                    javax.swing.JOptionPane.showMessageDialog(
+                        null, message, "SBS 3D Viewer", javax.swing.JOptionPane.INFORMATION_MESSAGE
+                    )
+                }
+                // halt, not exit: shutdown hooks could need more classes from the broken jars.
+                Runtime.getRuntime().halt(0)
+            }
+        }
+        if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+            runCatching { Thread.sleep(Long.MAX_VALUE) }
+        }
     }
 
     private fun start() {
