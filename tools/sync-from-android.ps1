@@ -163,7 +163,12 @@ $androidJackson = Get-JacksonVersions $androidBuildFile
 foreach ($key in $androidCatalog.Keys) {
     if ($key -like 'tools.jackson.*') { $androidJackson[$key] = $androidCatalog[$key] }
 }
-$desktopJackson = Get-JacksonVersions $desktopBuildFile
+# sbs3Dfullscreen also declares its dependencies in gradle\libs.versions.toml (same catalog format).
+$desktopJackson = @{}
+$desktopCatalog = Get-AndroidCatalogLibraries $repoRoot
+foreach ($key in $desktopCatalog.Keys) {
+    if ($key -like 'tools.jackson.*') { $desktopJackson[$key] = $desktopCatalog[$key] }
+}
 
 $jacksonCoords = @($androidJackson.Keys) + @($desktopJackson.Keys) | Select-Object -Unique
 if ($jacksonCoords.Count -eq 0) {
@@ -173,9 +178,9 @@ foreach ($coord in $jacksonCoords) {
     $androidVersion = $androidJackson[$coord]
     $desktopVersion = $desktopJackson[$coord]
     if ($androidVersion -and $desktopVersion -and $androidVersion -ne $desktopVersion) {
-        Write-Warning "Jackson version mismatch for ${coord}: CameraSync3D uses $androidVersion, sbs3Dfullscreen uses $desktopVersion. Update build.gradle.kts to match - otherwise EXIF3D/playlist YAML data written by one app may not round-trip through the other."
+        Write-Warning "Jackson version mismatch for ${coord}: CameraSync3D uses $androidVersion, sbs3Dfullscreen uses $desktopVersion. Update gradle\libs.versions.toml to match - otherwise EXIF3D/playlist YAML data written by one app may not round-trip through the other."
     } elseif ($androidVersion -and -not $desktopVersion) {
-        Write-Warning "${coord} ($androidVersion) is declared in CameraSync3D but not in sbs3Dfullscreen's build.gradle.kts."
+        Write-Warning "${coord} ($androidVersion) is declared in CameraSync3D but not in sbs3Dfullscreen's gradle\libs.versions.toml."
     } elseif ($desktopVersion -and -not $androidVersion) {
         Write-Warning "${coord} ($desktopVersion) is declared in sbs3Dfullscreen but not found in CameraSync3D's build.gradle."
     } else {
@@ -241,16 +246,9 @@ function Get-AndroidKotlinVersion([string]$rootBuildFilePath) {
     return $null
 }
 
-function Get-DesktopKotlinVersion([string]$buildFileKtsPath) {
-    if (-not (Test-Path $buildFileKtsPath)) { return $null }
-    $content = Get-Content -Path $buildFileKtsPath -Raw
-    $m = [regex]::Match($content, 'kotlin\("multiplatform"\)\s*version\s*"([\d.]+)"')
-    if ($m.Success) { return $m.Groups[1].Value }
-    return $null
-}
-
 $androidKotlin = Get-AndroidKotlinVersion (Join-Path $AndroidProjectPath "build.gradle")
-$desktopKotlin = Get-DesktopKotlinVersion $desktopBuildFile
+# Same catalog format on both sides: read the `kotlin = "x"` entry of each gradle\libs.versions.toml.
+$desktopKotlin = Get-AndroidKotlinVersion $desktopBuildFile
 if (-not $androidKotlin -or -not $desktopKotlin) {
     Write-Warning "Could not determine Kotlin version for one or both projects - skipping Kotlin version check."
 } elseif ($androidKotlin -ne $desktopKotlin) {

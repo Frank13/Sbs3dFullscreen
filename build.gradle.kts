@@ -13,13 +13,12 @@ val localProperties = Properties().apply {
 }
 
 plugins {
-    kotlin("multiplatform") version "2.5.0"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
-    id("org.jetbrains.compose") version "1.13.0"
-    // Older Compose releases auto-apply Hot Reload 1.2.0, which triggers two Gradle 9.9 deprecation
-    // warnings (Configuration.setVisible + HotReloadUsageType attribute). 1.3.0 fixes both; drop
-    // this line once a Compose release bundles Hot Reload 1.3.0 or later.
-    id("org.jetbrains.compose.hot-reload") version "1.3.0"
+    // Versions live in gradle/libs.versions.toml.
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
+    // See the composeHotReload comment in gradle/libs.versions.toml.
+    alias(libs.plugins.compose.hot.reload)
 }
 
 group = "fr.camera3d"
@@ -42,24 +41,24 @@ kotlin {
         val opencvJarExists = file("libs/opencv/opencv-510.jar").exists()
         val commonMain = getByName("commonMain") {
             dependencies {
-                implementation("org.jetbrains.compose.runtime:runtime:1.13.0")
-                implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
-                implementation("org.jetbrains.compose.material3:material3:1.13.0")
+                implementation(libs.compose.runtime)
+                implementation(libs.compose.foundation)
+                implementation(libs.compose.material3)
                 // Same Material icon set (Icons.Filled.Add, Icons.AutoMirrored.Filled.ArrowBack, ...)
                 // CameraSync3D's playlist screens use, for a matching look on desktop.
-                implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
-                implementation("org.jetbrains.compose.components:components-resources:1.13.0")
-                // Jackson: same coordinates/version as CameraSync3D (the companion Android app) so the
+                implementation(libs.compose.material.icons.extended)
+                implementation(libs.compose.components.resources)
+                // Jackson: same coordinates/version as CameraSync3D (see gradle/libs.versions.toml) (the companion Android app) so the
                 // EXIF3D (Desc3d) and playlist YAML formats stay wire-compatible between the two apps.
-                implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
-                implementation("tools.jackson.dataformat:jackson-dataformat-yaml:3.3.0")
+                implementation(libs.jackson.module.kotlin)
+                implementation(libs.jackson.dataformat.yaml)
                 // Same coordinates as CameraSync3D's app/build.gradle, so the shared playlist item
                 // Composable (synced from Android) can use coil3.compose.SubcomposeAsyncImage identically
                 // on both platforms.
-                implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+                implementation(libs.coil.compose)
                 // Same coordinates as CameraSync3D's app/build.gradle, for drag-to-reorder in the shared
                 // playlist item list.
-                implementation("sh.calvin.reorderable:reorderable:3.1.0")
+                implementation(libs.reorderable)
                 // Real OpenCV 5 (matching CameraSync3D's org.opencv:opencv:5.1.0) isn't on Maven
                 // Central for desktop JVM (only as an Android AAR) - vendor the official Windows
                 // build's Java jar locally instead. See libs/opencv/README.md. Declared in commonMain
@@ -82,23 +81,27 @@ kotlin {
         }
         val desktopMain = getByName("desktopMain") {
             dependencies {
-                implementation(compose.desktop.currentOs)
+                // Explicit replacements for the deprecated compose.desktop.currentOs bundle (Compose
+                // now resolves the matching Skiko native runtime for the host OS on its own);
+                // foundation, also listed there, is already declared in commonMain.
+                implementation(libs.compose.ui)
+                implementation(libs.compose.material)
                 // Provides Dispatchers.Main (backed by the Swing/AWT event thread) for desktop JVM;
                 // without it, Dispatchers.Main throws "Module with the Main dispatcher is missing".
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+                implementation(libs.kotlinx.coroutines.swing)
                 // Pure-JVM EXIF reader/writer (replaces the Android-only UnicodeExifInterface
                 // CameraSync3D uses; Commons Imaging can write the UserComment tag it also needs).
-                implementation("org.apache.commons:commons-imaging:1.0.0-alpha6")
+                implementation(libs.commons.imaging)
                 // Real VLC (libvlc) playback through our own thin JNA binding (Vlc.kt) - the same
                 // decode/pacing engine the standalone VLC app uses, so video is hardware-decoded
                 // and frame-paced properly instead of the hand-rolled software decode this app
                 // used to do. Requires VLC to be installed on the machine (libvlc is loaded from
                 // its install folder). Deliberately not the vlcj library: it is GPLv3, which
                 // conflicts with distributing this app closed-source / on the Microsoft Store.
-                implementation("net.java.dev.jna:jna:5.19.1")
+                implementation(libs.jna)
                 // Crash/error reporting (CrashReporting.kt) - Crashlytics has no desktop JVM SDK.
                 // MIT-licensed, so fine for closed-source/Store distribution.
-                implementation("io.sentry:sentry:8.62.0")
+                implementation(libs.sentry)
             }
         }
         commonTest.dependencies {
@@ -109,9 +112,9 @@ kotlin {
                 // Off-screen rendering of Composables to a bitmap (runDesktopComposeUiTest +
                 // captureToImage) - used by StoreScreenshotTest to generate Microsoft Store
                 // listing screenshots without launching a real window. desktopMain's
-                // compose.desktop.currentOs is already on this source set's classpath (test
+                // Compose ui dependency is already on this source set's classpath (test
                 // source sets extend their associated main compilation).
-                implementation("org.jetbrains.compose.ui:ui-test-junit4:1.13.0")
+                implementation(libs.compose.ui.test.junit4)
             }
         }
     }
