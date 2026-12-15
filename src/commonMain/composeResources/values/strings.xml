@@ -276,4 +276,8 @@
     <string name="whats_new_v160_item_1">Shadows and backgrounds for playlist texts</string>
     <string name="whats_new_v160_item_2">Zoom with Ctrl + mouse wheel while aligning photos</string>
     <string name="whats_new_v160_item_3">Redesigned viewer menu with a 3D mode switch</string>
+    <!-- v1.7.0 -->
+    <string name="whats_new_v170_item_1">New vertical auto align mode</string>
+    <string name="whats_new_v170_item_2">Choose where the stereo window sits after auto align</string>
+    <string name="whats_new_v170_item_3">Bug fixes and small improvements</string>
 </resources>

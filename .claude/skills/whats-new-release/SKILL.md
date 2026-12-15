@@ -40,7 +40,7 @@ foreach ($m in [regex]::Matches($block, '"([^"]+\.xml)"')) {
 }
 # New shared files on Android that the sync script doesn't list yet
 Get-ChildItem "$android\app\src\main\java" -Recurse -Filter *.kt |
-    Where-Object { (Select-String -Path $_.FullName -Pattern 'SHARED FILE' -SimpleMatch -Quiet) -and ($script -notmatch [regex]::Escape($_.Name)) } |
+    Where-Object { (Select-String -Path $_.FullName -Pattern '^\s*//\s*SHARED FILE:' -CaseSensitive -Quiet) -and ($script -notmatch [regex]::Escape($_.Name)) } |
     ForEach-Object { $diffs += "SHARED FILE NOT IN SYNC SCRIPT: $($_.FullName)" }
 if ($diffs) { $diffs } else { "IN SYNC" }
 ```
