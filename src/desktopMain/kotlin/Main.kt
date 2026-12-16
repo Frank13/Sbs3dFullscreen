@@ -415,7 +415,7 @@ private fun runApp(args: Array<String>) = application {
                 }
                 // Ctrl toggles on key-up, unless the wheel zoomed meanwhile -
                 // same rule as plain viewing below, since manual/click align
-                // allow Ctrl+wheel zoom too (see ImageScreen's zoomAllowed).
+                // and copy from image allow Ctrl+wheel zoom too (see ImageScreen's zoomAllowed).
                 event.key.isCtrl -> {
                     if (event.type == KeyEventType.KeyUp) {
                         if (!ctrlUsedForZoom[0]) showImageInfoPanel = !showImageInfoPanel

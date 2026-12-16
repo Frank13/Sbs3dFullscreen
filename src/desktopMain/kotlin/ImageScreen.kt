@@ -379,20 +379,22 @@ fun ImageScreen(
 
     // Ctrl+wheel zoom (see StereoImage's zoom/zoomPan): one scale + translation (half-local px,
     // top-left origin) applied identically to both eye-halves, so the pair stays fused. Only while
-    // plainly viewing, in manual align (arrow-key driven, no click mapping) and in click align
-    // (its clicks/crosshairs go through zoomToBox/boxToZoom) - the other photo tools map
-    // clicks/drags from screen px assuming an unzoomed image, so zooming is disabled (and reset)
-    // while any of them is active. Reset per photo too, and when click align switches between its
-    // two layouts (the comparison layout zooms each quarter-window sub-box, not each half).
-    val zoomAllowed = !cropMode && !spotIssuesMode && !copyMode &&
+    // plainly viewing, in manual align (arrow-key driven, no click mapping), in click align and in
+    // "Copy from image" (their clicks/crosshairs/brush go through zoomToBox/boxToZoom) - the other
+    // photo tools map clicks/drags from screen px assuming an unzoomed image, so zooming is disabled
+    // (and reset) while any of them is active. Reset per photo too, when switching to or from the
+    // comparison layout (which zooms each quarter-window sub-box, not each half), and when copy's
+    // painting phase starts or ends (its aligned crop frames the photo differently).
+    val zoomAllowed = !cropMode && !spotIssuesMode &&
         fullscreenScrollPhoto == null && !anyDialogShown
     val imageScaleX = imageScaleX(mode3D, halveLeftRightImages)
-    val zoomPerSubBox = clickAlignMode && mode3D
-    var zoom by remember(file, zoomPerSubBox) { mutableStateOf(1f) }
-    var zoomPan by remember(file, zoomPerSubBox) { mutableStateOf(Offset.Zero) }
+    val zoomPerSubBox = (clickAlignMode || copyPickingPoints) && mode3D
+    var zoom by remember(file, zoomPerSubBox, copyPainting) { mutableStateOf(1f) }
+    var zoomPan by remember(file, zoomPerSubBox, copyPainting) { mutableStateOf(Offset.Zero) }
     // While zoomed, a click-drag on the photo pans it (riding on Stereo3DCursorHost's rect drag,
     // like the crop tool). Previous drag position, null between drags - only read from pointer callbacks.
-    val zoomPanning = zoomAllowed && zoom > 1f
+    // Not while painting, where a drag is a brush stroke: zooming out then in elsewhere moves around.
+    val zoomPanning = zoomAllowed && zoom > 1f && !copyPainting
     val lastPanPos = remember { mutableStateOf<Offset?>(null) }
     LaunchedEffect(zoomAllowed) {
         if (!zoomAllowed) {
@@ -409,7 +411,7 @@ fun ImageScreen(
         val zoomBoxWidthPx = if (zoomPerSubBox) halfWidthPx / 2f else halfWidthPx
 
         Stereo3DCursorHost(
-            // In click align, zoomPanning + rawClickActive together: a drag pans, a click still
+            // In click align and copy's point picking, zoomPanning + rawClickActive together: a drag pans, a click still
             // places a point (see Stereo3DCursorHost's rawClickActive doc).
             rectDragActive = (cropMode && cropRect == null) || spotIssuesMode || copyPainting || zoomPanning,
             rawClickActive = clickAlignMode || copyPickingPoints,
@@ -426,7 +428,6 @@ fun ImageScreen(
                         val subBoxWidthPx = halfWidthPx / 2f
                         val isLeftSub = halfLocal.x < subBoxWidthPx
                         val localX = if (isLeftSub) halfLocal.x else halfLocal.x - subBoxWidthPx
-                        // zoom/zoomPan stay 1x/zero for copy's point picking (zoom not allowed there).
                         val unzoomed = zoomToBox(Offset(localX, halfLocal.y), zoom, zoomPan)
                         val point = pixelToImageFraction(unzoomed, subBoxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, imageScaleX)
                         onPointSet(isLeftSub, point)
@@ -494,7 +495,7 @@ fun ImageScreen(
                     } else {
                         val (origin, cropSize) = copyEyeCrop(bitmap, aligned = !copyUnalignedPreview, copyAlignLeftPoint, copyAlignRightPoint,
                             isLeftEye = !copyDirection.targetIsRight)
-                        val to = logicalToEyeFraction(current, halfWidthPx, boxHeightPx, origin, cropSize, bitmap, imageScaleX)
+                        val to = logicalToEyeFraction(zoomToBox(current, zoom, zoomPan), halfWidthPx, boxHeightPx, origin, cropSize, bitmap, imageScaleX)
                         photoToolActions.onCopyPaintStroke(bitmap.width / 2, bitmap.height, lastCopyPaint.value, to)
                         lastCopyPaint.value = to
                     }
@@ -542,11 +543,11 @@ fun ImageScreen(
                     val preview = clickAlignPreview
                     if (copyPainting) {
                         CopyFromImageView(bitmap, imageScaleX, copyDirection, copyAlignLeftPoint, copyAlignRightPoint,
-                            aligned = !copyUnalignedPreview, copyMask)
+                            aligned = !copyUnalignedPreview, copyMask, zoom, zoomPan)
                         CopyBrushOutline(bitmap, imageScaleX, copyBrushPos, copyBrushRadius, copyAlignLeftPoint, copyAlignRightPoint,
-                            aligned = !copyUnalignedPreview, isLeftEye = !copyDirection.targetIsRight, mode3D)
+                            aligned = !copyUnalignedPreview, isLeftEye = !copyDirection.targetIsRight, mode3D, zoom)
                     } else if (copyPickingPoints && mode3D) {
-                        ClickAlignComparisonLayout(bitmap, imageScaleX)
+                        ClickAlignComparisonLayout(bitmap, imageScaleX, zoom, zoomPan)
                     } else if (clickAlignMode && clickAlignPreviewActive && preview != null) {
                         when (preview) {
                             is ClickAlign.Preview.Split -> ClickAlignSplitPreview(preview.left, preview.right, imageScaleX)
@@ -564,7 +565,7 @@ fun ImageScreen(
                         ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, clickAlignLeftPoint, clickAlignRightPoint, zoom, zoomPan)
                     }
                     if (copyPickingPoints) {
-                        ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, copyAlignLeftPoint, copyAlignRightPoint)
+                        ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, copyAlignLeftPoint, copyAlignRightPoint, zoom, zoomPan)
                     }
                     playlistComment?.let { PlaylistCommentOverlay(it) }
                 }
@@ -1422,7 +1423,8 @@ private fun logicalToEyeFraction(
  * showing the source eye's aligned pixels wherever [mask] has been painted - composited live on
  * the GPU (source drawn into a layer, then masked with DstIn) so a stroke only has to rebuild the
  * small mask bitmap, not the full-resolution photo. The saved result is computed the same way at
- * full resolution by CopyFromImage.saveCopyFromImage.
+ * full resolution by CopyFromImage.saveCopyFromImage. [zoom]/[zoomPan] apply to both halves alike,
+ * see [StereoImage].
  */
 @Composable
 private fun CopyFromImageView(
@@ -1433,6 +1435,8 @@ private fun CopyFromImageView(
     right: PointFraction,
     aligned: Boolean,
     mask: CopyFromImageMask?,
+    zoom: Float,
+    zoomPan: Offset,
 ) {
     // Reading version here (not in ImageScreen) keeps per-stroke recomposition local to this view.
     val maskVersion = mask?.version
@@ -1441,7 +1445,7 @@ private fun CopyFromImageView(
     Row(Modifier.fillMaxSize()) {
         for (isLeftEye in listOf(true, false)) {
             val isTarget = isLeftEye != direction.targetIsRight
-            Box(Modifier.fillMaxSize().weight(1f)) {
+            Box(Modifier.fillMaxSize().weight(1f).zoomed(zoom, zoomPan)) {
                 CopyFromImageHalf(bitmap, scaleX, isLeftEye, left, right, aligned, if (isTarget) maskBitmap else null, offset)
             }
         }
@@ -1511,6 +1515,7 @@ private fun CopyFromImageHalf(
  * halves (no depth shift: like the click-align crosshairs it marks a spot ON the photo, whose two
  * eye-halves are aligned at that position). An ellipse rather than a circle while
  * [scaleX] squeezes or stretches the photo, so it matches the area actually painted.
+ * The brush size is relative to the photo, so its outline grows on screen with [zoom].
  */
 @Composable
 private fun CopyBrushOutline(
@@ -1523,16 +1528,18 @@ private fun CopyBrushOutline(
     aligned: Boolean,
     isLeftEye: Boolean,
     mode3D: Boolean,
+    zoom: Float,
 ) {
     val (_, cropSize) = copyEyeCrop(bitmap, aligned, left, right, isLeftEye)
     Row(Modifier.fillMaxSize()) {
         repeat(2) {
-            Box(Modifier.fillMaxSize().weight(1f)) {
+            // Clipped so a large zoomed-in outline doesn't spill into the other half.
+            Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) {
                 Canvas(Modifier.fillMaxSize()) {
                     val pos = brushPos.value ?: return@Canvas
                     val (_, dstSize) = fitCrop(cropSize, size.width, size.height, scaleX)
-                    val ry = radiusFraction * bitmap.height * dstSize.height / cropSize.height
-                    val rx = radiusFraction * bitmap.height * dstSize.width / cropSize.width
+                    val ry = radiusFraction * bitmap.height * dstSize.height / cropSize.height * zoom
+                    val rx = radiusFraction * bitmap.height * dstSize.width / cropSize.width * zoom
                     val strokeWidth = (if (mode3D) 3.dp else 2.dp).toPx()
                     drawOval(Color.Black.copy(alpha = 0.6f), Offset(pos.x - rx, pos.y - ry), Size(rx * 2, ry * 2), style = Stroke(strokeWidth + 2f))
                     drawOval(Color.White, Offset(pos.x - rx, pos.y - ry), Size(rx * 2, ry * 2), style = Stroke(strokeWidth))
