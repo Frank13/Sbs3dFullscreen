@@ -847,6 +847,11 @@ class AppViewModel(
         photoTools.paintCopyStroke(eyeWidth, eyeHeight, from, to)
     }
 
+    /** Brush picked in CopyBrushPicker during the painting phase. */
+    fun chooseCopyBrush(brush: CopyBrush) {
+        photoTools.chooseCopyBrush(brush)
+    }
+
     /** Mouse-wheel brush resizing - see ImageScreen's onScroll wiring. */
     fun scaleCopyBrush(factor: Float) {
         photoTools.scaleCopyBrush(factor)

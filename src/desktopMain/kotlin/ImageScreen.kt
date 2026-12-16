@@ -172,6 +172,7 @@ fun ImageScreen(
     copyMask: CopyFromImageMask? = null,
     copyUnalignedPreview: Boolean = false,
     copyBrushRadius: Float = 0.04f,
+    copyBrush: CopyBrush = CopyBrush.SOFT,
     pendingNavigation: PendingNavigationDirection? = null,
     onConfirmSaveAlignedAndNavigate: () -> Unit = {},
     onDiscardAlignedPreviewAndNavigate: () -> Unit = {},
@@ -373,6 +374,8 @@ fun ImageScreen(
     // Clamped left-half-local cursor position for the brush outline - only read inside
     // CopyBrushOutline's draw lambda, so moving the mouse doesn't recompose this whole screen.
     val copyBrushPos = remember { mutableStateOf<Offset?>(null) }
+    // Where the user dragged the brush picker - not remember(file)-scoped, so it stays put across photos.
+    val copyBrushPickerPosition = remember { mutableStateOf(CopyBrushPickerDefaultPosition) }
     // derivedStateOf so this screen only recomposes when Save becomes enabled, not on every stroke
     // (each one bumps the mask's version).
     val hasCopyPainting by remember(copyMask) { derivedStateOf { copyMask != null && !copyMask.isEmpty } }
@@ -544,7 +547,7 @@ fun ImageScreen(
                     if (copyPainting) {
                         CopyFromImageView(bitmap, imageScaleX, copyDirection, copyAlignLeftPoint, copyAlignRightPoint,
                             aligned = !copyUnalignedPreview, copyMask, zoom, zoomPan)
-                        CopyBrushOutline(bitmap, imageScaleX, copyBrushPos, copyBrushRadius, copyAlignLeftPoint, copyAlignRightPoint,
+                        CopyBrushOutline(bitmap, imageScaleX, copyBrushPos, copyBrushRadius, copyBrush, copyAlignLeftPoint, copyAlignRightPoint,
                             aligned = !copyUnalignedPreview, isLeftEye = !copyDirection.targetIsRight, mode3D, zoom)
                     } else if (copyPickingPoints && mode3D) {
                         ClickAlignComparisonLayout(bitmap, imageScaleX, zoom, zoomPan)
@@ -627,6 +630,11 @@ fun ImageScreen(
                         actions = photoToolActions,
                         showEditTools = showEditTools,
                     )
+                }
+                // After the menu and info panel: its presses win over theirs (see Stereo3DCursorHost),
+                // so it must be drawn on top. For the same reason, never shown along with a dialog.
+                if (copyPainting && imageBitmap != null && !anyDialogShown) {
+                    CopyBrushPicker(copyBrush, photoToolActions.onCopyBrushChosen, copyBrushPickerPosition, mode3D)
                 }
                 DecodeFailedToast(visible = decodeFailed && imageBitmap == null)
                 CloudPhotoToast(if (imageBitmap == null) cloudState else CloudPhotoState.NONE)
@@ -1523,6 +1531,7 @@ private fun CopyBrushOutline(
     scaleX: Float,
     brushPos: State<Offset?>,
     radiusFraction: Float,
+    brush: CopyBrush,
     left: PointFraction,
     right: PointFraction,
     aligned: Boolean,
@@ -1543,9 +1552,11 @@ private fun CopyBrushOutline(
                     val strokeWidth = (if (mode3D) 3.dp else 2.dp).toPx()
                     drawOval(Color.Black.copy(alpha = 0.6f), Offset(pos.x - rx, pos.y - ry), Size(rx * 2, ry * 2), style = Stroke(strokeWidth + 2f))
                     drawOval(Color.White, Offset(pos.x - rx, pos.y - ry), Size(rx * 2, ry * 2), style = Stroke(strokeWidth))
-                    // Inner ring: the brush's fully opaque core, outside of which it fades to the outer ring.
-                    val crx = rx * BrushHardCoreFraction
-                    val cry = ry * BrushHardCoreFraction
+                    // Inner ring: the brush's fully opaque core, outside of which it fades to the outer
+                    // ring - none for a brush that is opaque up to its edge.
+                    if (brush.hardCoreFraction >= 1f) return@Canvas
+                    val crx = rx * brush.hardCoreFraction
+                    val cry = ry * brush.hardCoreFraction
                     val thin = strokeWidth / 2
                     drawOval(Color.Black.copy(alpha = 0.6f), Offset(pos.x - crx, pos.y - cry), Size(crx * 2, cry * 2), style = Stroke(thin + 2f))
                     drawOval(Color.White, Offset(pos.x - crx, pos.y - cry), Size(crx * 2, cry * 2), style = Stroke(thin))

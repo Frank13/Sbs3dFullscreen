@@ -32,6 +32,7 @@ data class PhotoToolActions(
     val onCopyAlignPointSet: (isLeft: Boolean, PointFraction) -> Unit = { _, _ -> },
     val onCopyPaintStroke: (eyeWidth: Int, eyeHeight: Int, from: PointFraction?, to: PointFraction) -> Unit = { _, _, _, _ -> },
     val onScaleCopyBrush: (Float) -> Unit = {},
+    val onCopyBrushChosen: (CopyBrush) -> Unit = {},
     val onCancelCopyFromImage: () -> Unit = {},
     val onSaveCopyFromImage: () -> Unit = {},
     val onDeleteCurrentImage: () -> Unit = {},

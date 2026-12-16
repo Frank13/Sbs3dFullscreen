@@ -31,15 +31,21 @@ enum class CopyDirection {
 }
 
 // Longest side of the brush mask, in mask pixels - the mask is stored at a reduced resolution
-// (upsampled bilinearly on display and at save time) since the brush is soft-edged anyway, so a
-// full-resolution mask would only cost memory and per-stroke redraw time without visibly changing
-// the result.
+// (upsampled bilinearly on display and at save time): a full-resolution mask would only cost memory
+// and per-stroke redraw time without visibly changing the result, even with the hard brush, whose
+// edge just gets antialiased over about one mask pixel.
 private const val MaskMaxSide = 1024
 
-// Inside this fraction of the brush radius the copy is fully opaque; from there to the edge it
-// fades smoothly to 0 - the "brush with a gradient" the user asked for.
-// Also drawn as the inner ring of ImageScreen's CopyBrushOutline.
-internal const val BrushHardCoreFraction = 0.5f
+/**
+ * The brushes offered by [CopyBrushPicker]. Inside [hardCoreFraction] of the brush radius the copy is
+ * fully opaque; from there to the edge it fades smoothly to 0. Below 1, that limit is also drawn as
+ * the inner ring of ImageScreen's CopyBrushOutline.
+ */
+enum class CopyBrush(val hardCoreFraction: Float) {
+    /** Plain round brush, 100% opaque up to its edge. */
+    HARD(1f),
+    SOFT(0.5f),
+}
 
 /**
  * The painted area of the "Copy from image" tool: one alpha byte per mask pixel over the TARGET
@@ -49,7 +55,7 @@ internal const val BrushHardCoreFraction = 0.5f
  * mouse move - see ImageScreen's CopyFromImageHalf, which composites it on the fly.
  *
  * Each dab takes the max with what's already there rather than accumulating, so going back over an
- * area within one stroke doesn't harden the brush's soft edge.
+ * area within one stroke doesn't harden [CopyBrush.SOFT]'s edge.
  */
 class CopyFromImageMask(eyeWidth: Int, eyeHeight: Int) {
     private val scale = min(1f, MaskMaxSide.toFloat() / max(eyeWidth, eyeHeight))
@@ -68,7 +74,7 @@ class CopyFromImageMask(eyeWidth: Int, eyeHeight: Int) {
      * with dabs spaced a quarter radius apart, [radiusFraction] being a fraction of the eye-half's
      * height. [from] null = the first dab of a new stroke.
      */
-    fun stamp(from: PointFraction?, to: PointFraction, radiusFraction: Float) {
+    fun stamp(from: PointFraction?, to: PointFraction, radiusFraction: Float, brush: CopyBrush) {
         val r = radiusFraction * height
         if (r <= 0f) return
         val tx = to.x * width
@@ -78,17 +84,18 @@ class CopyFromImageMask(eyeWidth: Int, eyeHeight: Int) {
         val steps = max(1, ceil(hypot(tx - fx, ty - fy) / (r / 4f)).toInt())
         for (i in 0..steps) {
             val t = i.toFloat() / steps
-            dab(fx + (tx - fx) * t, fy + (ty - fy) * t, r)
+            dab(fx + (tx - fx) * t, fy + (ty - fy) * t, r, brush)
         }
         version++
     }
 
-    private fun dab(cx: Float, cy: Float, r: Float) {
+    private fun dab(cx: Float, cy: Float, r: Float, brush: CopyBrush) {
         val x0 = max(0, floor(cx - r).toInt())
         val x1 = min(width - 1, ceil(cx + r).toInt())
         val y0 = max(0, floor(cy - r).toInt())
         val y1 = min(height - 1, ceil(cy + r).toInt())
-        val soft = r * (1f - BrushHardCoreFraction)
+        // At least about a pixel, so the hard brush's edge is antialiased rather than jagged.
+        val soft = max(r * (1f - brush.hardCoreFraction), min(1f, r / 2f))
         for (y in y0..y1) {
             for (x in x0..x1) {
                 val d = hypot(x + 0.5f - cx, y + 0.5f - cy)

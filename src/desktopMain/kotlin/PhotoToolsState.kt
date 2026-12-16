@@ -117,6 +117,10 @@ class PhotoToolsState {
     var copyBrushRadius by mutableStateOf(0.04f)
         private set
 
+    // Chosen in CopyBrushPicker. Survives across photos like copyBrushRadius.
+    var copyBrush by mutableStateOf(CopyBrush.SOFT)
+        private set
+
     val copyFromImageMode: Boolean get() = copyDirection != null
 
     /** True once both alignment points are set - the "Copy from image" tool then paints instead of placing points. */
@@ -269,7 +273,12 @@ class PhotoToolsState {
     fun paintCopyStroke(eyeWidth: Int, eyeHeight: Int, from: PointFraction?, to: PointFraction) {
         if (!copyPaintingPhase) return
         val mask = copyMask ?: CopyFromImageMask(eyeWidth, eyeHeight).also { copyMask = it }
-        mask.stamp(from, to, copyBrushRadius)
+        mask.stamp(from, to, copyBrushRadius, copyBrush)
+    }
+
+    /** Picks the brush used by the next strokes; what's already painted is unchanged. */
+    fun chooseCopyBrush(brush: CopyBrush) {
+        copyBrush = brush
     }
 
     /** Mouse-wheel brush resizing: [factor] > 1 grows the brush. */

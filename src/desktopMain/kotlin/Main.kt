@@ -556,6 +556,7 @@ private fun runApp(args: Array<String>) = application {
         onCopyAlignPointSet = viewModel::setCopyAlignPoint,
         onCopyPaintStroke = viewModel::paintCopyStroke,
         onScaleCopyBrush = viewModel::scaleCopyBrush,
+        onCopyBrushChosen = viewModel::chooseCopyBrush,
         onCancelCopyFromImage = viewModel::cancelCopyFromImage,
         onSaveCopyFromImage = { coroutineScope.launch { viewModel.performSaveCopyFromImage() } },
         onDeleteCurrentImage = { coroutineScope.launch { viewModel.performDeleteCurrentImage() } },
@@ -1153,6 +1154,7 @@ private fun runApp(args: Array<String>) = application {
                                                     copyMask = viewModel.photoTools.copyMask,
                                                     copyUnalignedPreview = viewModel.photoTools.copyUnalignedPreview,
                                                     copyBrushRadius = viewModel.photoTools.copyBrushRadius,
+                                                    copyBrush = viewModel.photoTools.copyBrush,
                                                     pendingNavigation = viewModel.pendingNavigation,
                                                     onConfirmSaveAlignedAndNavigate = {
                                                         coroutineScope.launch { viewModel.confirmSaveAlignedAndNavigate() }
