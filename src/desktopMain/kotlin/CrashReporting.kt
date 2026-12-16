@@ -83,7 +83,7 @@ object CrashReporting {
             quitAfterAppReplaced()
             return
         }
-        if (!started) return
+        if (!started || isKnownHarmlessJdkGlitch(throwable)) return
         runCatching {
             Sentry.captureException(throwable) { scope -> scope.setTag("source", source.substringBefore(':')) }
         }
@@ -122,6 +122,22 @@ object CrashReporting {
         if (brokenJar) return true
         val missingClass = chain.any { it is ClassNotFoundException || it is NoClassDefFoundError }
         return missingClass && appJarChanged()
+    }
+
+    /**
+     * JDK bugs that the event loop survives, with no visible effect, kept out of Sentry (they
+     * still go to the local crash log):
+     * - JFileChooser's FilePane repaints the selected rows on focus change through
+     *   `list.repaint(list.getCellBounds(i, i))`. While the chooser's background loader is
+     *   refilling the folder's list model, the selection can still hold indices past its end, so
+     *   getCellBounds returns null and repaint throws a NullPointerException. The modal dialog's
+     *   event loop catches it and goes on; only that one highlight repaint is lost.
+     */
+    private fun isKnownHarmlessJdkGlitch(throwable: Throwable): Boolean {
+        if (throwable !is NullPointerException) return false
+        return throwable.stackTrace.take(4).any {
+            it.className.startsWith("sun.swing.FilePane") && it.methodName == "repaintListSelection"
+        }
     }
 
     @Volatile
