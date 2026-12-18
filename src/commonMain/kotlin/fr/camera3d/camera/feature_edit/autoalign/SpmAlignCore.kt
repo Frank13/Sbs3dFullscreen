@@ -307,6 +307,30 @@ data class SpmAlignResult(
     val inliers: Int,
 )
 
+/** Matches the images and solves their alignment. Returns the solution and its scale (full image pixel -> working pixel factor). */
+private fun solveSpmMats(leftMat: Mat, rightMat: Mat, focal35mm: Float): Pair<SpmSolution, Double>? {
+    val w = leftMat.cols()
+    val h = leftMat.rows()
+    val k = min(1.0, WORK_SIZE / max(w, h))
+    val workW = w * k
+    val workH = h * k
+
+    val points = detectSpmMatches(leftMat, rightMat, k)
+        .map { (l, r) -> SpmPoint(l.first - workW / 2, l.second - workH / 2, r.first - workW / 2, r.second - workH / 2) }
+    val focalPx = focal35mm * sqrt(workW * workW + workH * workH) / FULL_FRAME_DIAGONAL_MM
+    val solution = solveSpmAlignment(points, workW.toInt(), workH.toInt(), focalPx) ?: return null
+    return Pair(solution, k)
+}
+
+/**
+ * Near / infinity disparities of a pair, in pixels of the images, as [autoAlignSpmMats] measures them (after
+ * correcting any residual misalignment) but without computing the aligned images. Null if not enough matches were found.
+ */
+fun measureNearFarMats(leftMat: Mat, rightMat: Mat, focal35mm: Float = DEFAULT_FOCAL_35MM): NearFarDisparity? =
+    solveSpmMats(leftMat, rightMat, focal35mm)?.let { (solution, k) ->
+        NearFarDisparity(solution.nearFar.near / k, solution.nearFar.far / k, solution.nearFar.count)
+    }
+
 /**
  * Aligns a PARALLEL left/right pair the SPM way, places the stereo window according to [windowMode],
  * and crops both images to their common valid area.
@@ -320,15 +344,8 @@ data class SpmAlignResult(
 fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, windowMode: SpmWindowMode, focal35mm: Float = DEFAULT_FOCAL_35MM): Pair<Pair<Mat, Mat>, SpmAlignResult>? {
     val w = leftMat.cols()
     val h = leftMat.rows()
-    // full image pixel -> working pixel factor
-    val k = min(1.0, WORK_SIZE / max(w, h))
+    val (solution, k) = solveSpmMats(leftMat, rightMat, focal35mm) ?: return null
     val workW = w * k
-    val workH = h * k
-
-    val points = detectSpmMatches(leftMat, rightMat, k)
-        .map { (l, r) -> SpmPoint(l.first - workW / 2, l.second - workH / 2, r.first - workW / 2, r.second - workH / 2) }
-    val focalPx = focal35mm * sqrt(workW * workW + workH * workH) / FULL_FRAME_DIAGONAL_MM
-    val solution = solveSpmAlignment(points, workW.toInt(), workH.toInt(), focalPx) ?: return null
 
     // Stereo window: shifting the right image by -shift makes disparity `shift` the zero parallax plane
     val shift = when (windowMode) {

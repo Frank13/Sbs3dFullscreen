@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.camera3d.camera.feature_edit.autoalign.disparityPercentText
 import fr.camera3d.camera.shared.Desc3d
+import fr.camera3d.camera.shared.formatHardwareClockGap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1215,7 +1216,7 @@ private fun InfoPanelContent(
                 stringResource(Res.string.panel_device_count, desc.deviceCount),
                 desc.extMode.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.panel_mode, it) },
                 desc.triggerMode.takeIf { it.isNotEmpty() && desc.deviceCount != 1 }?.let { stringResource(Res.string.panel_trigger, it) },
-                desc.hardwareClockGapUs?.let { stringResource(Res.string.panel_hardware_clock_gap, "%+d".format(it)) },
+                desc.hardwareClockGapUs?.let { stringResource(Res.string.panel_hardware_clock_gap, formatHardwareClockGap(it)) },
                 desc.globalDisparityPercent?.let { stringResource(Res.string.panel_global_disparity, "%.1f".format(it)) },
                 summary.focalLengthIn35mmFilm?.let { stringResource(Res.string.panel_focal_length, it) },
             )

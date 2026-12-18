@@ -1,4 +1,7 @@
 import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
+import fr.camera3d.camera.feature_edit.autoalign.globalDisparityAfterCrop
+import fr.camera3d.camera.feature_edit.autoalign.globalDisparityAfterCut
+import fr.camera3d.camera.feature_edit.autoalign.globalDisparityPercent
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -44,10 +47,10 @@ class GlobalDisparityTest {
 
     @Test
     fun `a crop keeps the measured disparity, at most the original one`() {
-        assertEquals(1.1, globalDisparityAfterCrop(saved = 3.0, measured = 1.1, width = 900, keptWidth = 900))
-        assertEquals(6.0, globalDisparityAfterCrop(saved = 3.0, measured = 8.2, width = 900, keptWidth = 450))
-        assertEquals(8.2, globalDisparityAfterCrop(saved = null, measured = 8.2, width = 900, keptWidth = 450))
-        assertNull(globalDisparityAfterCrop(saved = 3.0, measured = null, width = 900, keptWidth = 450))
+        assertEquals(1.1, globalDisparityAfterCrop(measured = 1.1, rescaled = 3.0))
+        assertEquals(3.0, globalDisparityAfterCrop(measured = 8.2, rescaled = 3.0))
+        assertEquals(8.2, globalDisparityAfterCrop(measured = 8.2, rescaled = null))
+        assertNull(globalDisparityAfterCrop(measured = null, rescaled = 3.0))
     }
 
     @Test

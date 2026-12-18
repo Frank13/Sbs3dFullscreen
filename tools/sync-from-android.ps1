@@ -59,6 +59,8 @@ $filesToSync = @(
     # the pure-Kotlin 3x3 / focal length helpers it uses.
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\SpmAlignCore.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\PhantogramV2Geometry.kt"; SourceSet = "commonMain" }
+    # Rules and measure of the global disparity saved in the EXIF (Desc3d.globalDisparityPercent).
+    @{ Path = "fr\camera3d\camera\feature_edit\autoalign\GlobalDisparity.kt"; SourceSet = "commonMain" }
     # Portable Compose UI shared with the playlist editor screen (PlaylistScreen.kt on desktop /
     # PlaylistFragment.kt on Android). See PortablePlaylistUiAtoms.kt's header comment for why these
     # are separate from (not modifications of) the widely-used originals in the same directories.

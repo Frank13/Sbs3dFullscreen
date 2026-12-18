@@ -11,6 +11,8 @@ import fr.camera3d.camera.feature_edit.autoalign.estimateMatrix
 import fr.camera3d.camera.feature_edit.autoalign.extractParametersFromMatrix
 import fr.camera3d.camera.feature_edit.autoalign.findRightToLeftHomographyFromFeatures
 import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
+import fr.camera3d.camera.feature_edit.autoalign.globalDisparityPercent
+import fr.camera3d.camera.feature_edit.autoalign.measureCropGlobalDisparity
 import fr.camera3d.camera.feature_edit.autoalign.nearFarAfterHomography
 import fr.camera3d.camera.feature_edit.autoalign.nearFarAfterTransforms
 import fr.camera3d.camera.shared.nextAvailableSuffixedFilename
@@ -451,21 +453,15 @@ object AutoAlign {
     }
 
     /**
-     * Global disparity (%, see GlobalDisparity.kt) of an eye pair cut out of [file], measured with the
-     * shared SPM solver, whose aligned images are dropped: only its near/infinity disparities are used.
-     * [cropFactor]: how much narrower the pair's field of view is than [file]'s (diagonal ratio), to
-     * correct the focal length. Null if it can't be measured (e.g. too few matches) - never throws, so
-     * a failed measure doesn't cost the user their save.
+     * The shared measureCropGlobalDisparity (GlobalDisparity.kt) with [file]'s focal length, for an eye
+     * pair cropped out of its [fullWidth] x [fullHeight] eyes. Null if it can't be measured (e.g. too few
+     * matches) - never throws, so a failed measure doesn't cost the user their save.
      */
-    internal fun measureGlobalDisparity(file: File, leftMat: Mat, rightMat: Mat, cropFactor: Double): Double? =
+    internal fun measureCropGlobalDisparity(file: File, leftCrop: Mat, rightCrop: Mat, fullWidth: Int, fullHeight: Int): Double? =
         try {
-            autoAlignSpmMats(leftMat, rightMat, SpmWindowMode.UNCHANGED, (focal35mmOf(file) * cropFactor).toFloat())?.let { (mats, r) ->
-                mats.first.release()
-                mats.second.release()
-                globalDisparityPercent(NearFarDisparity(r.measuredNear, r.measuredInfinity, r.inliers), leftMat.width())
-            }
+            measureCropGlobalDisparity(leftCrop, rightCrop, fullWidth, fullHeight, focal35mmOf(file))
         } catch (e: Exception) {
-            System.err.println("AutoAlign.measureGlobalDisparity: failed for '${file.path}': ${e.message}")
+            System.err.println("AutoAlign.measureCropGlobalDisparity: failed for '${file.path}': ${e.message}")
             null
         }
 
