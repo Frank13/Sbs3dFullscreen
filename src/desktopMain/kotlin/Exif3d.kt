@@ -75,6 +75,17 @@ object Exif3d {
         return Exif.modifyExifList(file, listOf("UserComment" to legend, "ImageDescription" to updated.toString()))
     }
 
+    /**
+     * The ImageDescription to save with an edited copy of [file] once its global disparity went through
+     * [update]. Null if nothing changes - the original tag, maybe a plain text written by another app,
+     * must then be kept - or if [file]'s EXIF can't be read.
+     */
+    fun descriptionWithGlobalDisparity(file: File, update: (Double?) -> Double?): String? {
+        val current = readDescForUpdate(file) ?: return null
+        val updated = current.copy(globalDisparityPercent = update(current.globalDisparityPercent))
+        return if (updated == current) null else updated.toString()
+    }
+
     /** Success(null) when the file simply has no Desc3d; Failure when its EXIF can't be read/parsed. */
     private fun readDesc(file: File): Result<Desc3d?> = runCatching {
         Exif.getExifTag(file, "ImageDescription")?.let(Desc3d::parse)

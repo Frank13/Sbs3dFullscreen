@@ -2,6 +2,7 @@ import org.opencv.core.Core
 import org.opencv.core.Mat
 import org.opencv.core.Rect
 import java.io.File
+import kotlin.math.hypot
 
 /**
  * A user-drawn crop rectangle, in fractions (0..1) of a single eye-half's width/height - resolution
@@ -38,10 +39,12 @@ object Crop {
 
         val combined = Mat()
         Core.hconcat(listOf(leftCrop, rightCrop), combined)
+        // Measured on the result: the crop may have cut out the nearest or farthest point.
+        val globalDisparity = AutoAlign.measureGlobalDisparity(file, leftCrop, rightCrop, cropFactor = hypot(w / 2.0, h.toDouble()) / hypot(rw.toDouble(), rh.toDouble()))
         leftCrop.release()
         rightCrop.release()
 
-        val destFile = AutoAlign.writeAlignedResult(file, combined)
+        val destFile = AutoAlign.writeAlignedResult(file, combined) { globalDisparity }
         combined.release()
         return destFile
     }

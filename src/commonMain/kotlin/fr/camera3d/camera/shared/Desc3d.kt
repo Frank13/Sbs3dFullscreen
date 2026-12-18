@@ -19,7 +19,9 @@ private val mapper = jacksonObjectMapper()
 data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode : String="", val deviceCount : Int=2, val favorite: Boolean = false, val warning: Boolean = false, val warningComment: String = "", val hasLegend: Boolean = false, val isPhantogram: Boolean = false, val phantogramTiltDeg: Int = -1,
                   val captureTiming: String = "",
                   // signed gap (right - left) between the hardware capture timestamps of the two phones, in microseconds, null when unknown
-                  val hardwareClockGapUs: Long? = null){
+                  val hardwareClockGapUs: Long? = null,
+                  // depth range from the nearest point to infinity measured by the auto-align, in % of one eye's width, null when unknown
+                  val globalDisparityPercent: Double? = null){
 
     override fun toString(): String {
         val favStr = if (favorite) """, "favorite": true""" else ""
@@ -32,10 +34,12 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
         // hardware capture timing diagnostics of the two phones ("key=nanoseconds;..."), "" when unknown
         val timingStr = if (captureTiming.isNotEmpty()) """, "captureTiming": "${captureTiming.replace("\"", "\\\"")}"""" else ""
         val gapStr = if (hardwareClockGapUs != null) """, "hardwareClockGapUs": $hardwareClockGapUs""" else ""
+        // NaN / Infinity are not valid JSON
+        val disparityStr = if (globalDisparityPercent?.isFinite() == true) """, "globalDisparityPercent": $globalDisparityPercent""" else ""
         // triggerMode alone cannot signal "no 3D data": deviceCount==1 photos never have a
         // triggerMode (see below) yet still carry real baseMm/extMode/deviceCount.
         val has3dData = baseMm != -1 || triggerMode != "" || extMode != "" || deviceCount != 2
-        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty() && hardwareClockGapUs == null) return ""
+        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty() && hardwareClockGapUs == null && disparityStr.isEmpty()) return ""
         if (!has3dData) {
             val parts = mutableListOf<String>()
             if (favorite) parts.add(""""favorite": true""")
@@ -46,11 +50,12 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
             if (phantogramTiltDeg != -1) parts.add(""""phantogramTiltDeg": $phantogramTiltDeg""")
             if (timingStr.isNotEmpty()) parts.add(timingStr.removePrefix(", "))
             if (gapStr.isNotEmpty()) parts.add(gapStr.removePrefix(", "))
+            if (disparityStr.isNotEmpty()) parts.add(disparityStr.removePrefix(", "))
             return """{${parts.joinToString(", ")}}"""
         }
-        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr}"""
-        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr}"""
-        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr}"""
+        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr}"""
+        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr}"""
+        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr}"""
     }
     companion object {
         fun parse(json : String): Desc3d {
@@ -76,6 +81,7 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                     phantogramTiltDeg = node.intOr("phantogramTiltDeg", d.phantogramTiltDeg),
                     captureTiming = captureTiming,
                     hardwareClockGapUs = node.longOrNull("hardwareClockGapUs") ?: legacyGapUs(captureTiming),
+                    globalDisparityPercent = node.doubleOrNull("globalDisparityPercent"),
                 )
             }
             catch (e: Exception) {
@@ -96,6 +102,9 @@ private fun JsonNode.intOr(name: String, default: Int): Int =
 
 private fun JsonNode.longOrNull(name: String): Long? =
     prop(name)?.let { if (it.isNumber) it.longValue() else it.asString().trim().toLongOrNull() }
+
+private fun JsonNode.doubleOrNull(name: String): Double? =
+    prop(name)?.let { if (it.isNumber) it.doubleValue() else it.asString().trim().toDoubleOrNull() }
 
 /** older photos store the gap in nanoseconds inside captureTiming ("gapNs=412345;...") */
 private fun legacyGapUs(captureTiming: String): Long? =

@@ -125,6 +125,10 @@ compose.resources {
 }
 
 tasks.withType<Test>().configureEach {
+    // Same OpenCV native library path as `run` below, for the tests that save edited photos.
+    if (project.file("libs/opencv").exists()) {
+        jvmArgs("-Djava.library.path=${project.file("libs/opencv").absolutePath}")
+    }
     useJUnitPlatform()
 }
 

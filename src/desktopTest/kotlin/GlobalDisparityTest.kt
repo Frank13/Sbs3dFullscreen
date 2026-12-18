@@ -1,0 +1,148 @@
+import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.io.path.createTempDirectory
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Covers the global disparity saved in the Exif3d data of edited photos. */
+class GlobalDisparityTest {
+    private val dir = createTempDirectory("global-disparity-test").toFile()
+
+    @AfterTest
+    fun cleanUp() {
+        dir.deleteRecursively()
+    }
+
+    private fun realJpeg(name: String, width: Int = 400, height: Int = 100): File =
+        File(dir, name).also { ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "jpg", it) }
+
+    private fun jpegWithDisparity(name: String, percent: Double): File = realJpeg(name).also {
+        assertTrue(Exif3d.setFavoriteInExif(it, true))
+        assertTrue(Exif.modifyExif(it, "ImageDescription", assertNotNull(Exif3d.descriptionWithGlobalDisparity(it) { percent })))
+    }
+
+    private fun disparityOf(file: File): Double? = Exif3d.get3dCameraCharacteristics(file)?.globalDisparityPercent
+
+    @Test
+    fun `measured disparity is a rounded percentage of the eye width`() {
+        assertEquals(4.33, globalDisparityPercent(NearFarDisparity(near = -10.0, far = 120.0, count = 60), 3000))
+        assertNull(globalDisparityPercent(null, 3000))
+    }
+
+    @Test
+    fun `cutting the width scales the percentage`() {
+        assertEquals(6.0, globalDisparityAfterCut(3.0, width = 3000, keptWidth = 1500))
+        assertEquals(3.0, globalDisparityAfterCut(3.0, width = 3000, keptWidth = 3000))
+        assertNull(globalDisparityAfterCut(null, width = 3000, keptWidth = 1500))
+    }
+
+    @Test
+    fun `copyExif writes the new disparity and keeps the other fields`() {
+        val source = jpegWithDisparity("source.jpg", 3.0)
+        val dest = realJpeg("dest.jpg")
+
+        assertNull(Exif.copyExif(source, dest, Exif3d.descriptionWithGlobalDisparity(source) { 4.5 }))
+
+        assertEquals(4.5, disparityOf(dest))
+        assertTrue(Exif3d.getFavoriteFromExif(dest))
+        assertEquals(3.0, disparityOf(source), "the original must not change")
+    }
+
+    @Test
+    fun `copyExif writes the disparity even if the source has no EXIF`() {
+        val source = realJpeg("source.jpg")
+        val dest = realJpeg("dest.jpg")
+
+        assertNull(Exif.copyExif(source, dest, Exif3d.descriptionWithGlobalDisparity(source) { 4.5 }))
+
+        assertEquals(4.5, disparityOf(dest))
+    }
+
+    @Test
+    fun `an unchanged disparity keeps a plain text description`() {
+        val source = realJpeg("source.jpg")
+        assertTrue(Exif.modifyExif(source, "ImageDescription", "My holidays"))
+        val dest = realJpeg("dest.jpg")
+
+        assertNull(Exif.copyExif(source, dest, Exif3d.descriptionWithGlobalDisparity(source) { it }))
+
+        assertEquals("My holidays", Exif.getExifTag(dest, "ImageDescription"))
+    }
+
+    @Test
+    fun `manual align and keep half update the saved disparity`() {
+        val source = jpegWithDisparity("source.jpg", 3.0)
+
+        // 200 px wide eyes shifted by 50 px: 150 px left
+        val nudged = assertNotNull(ManualAlign.saveManualAlign(source, 0.25f, 0f))
+        assertEquals(4.0, disparityOf(nudged.file))
+        assertTrue(Exif3d.getFavoriteFromExif(nudged.file))
+
+        val half = assertNotNull(KeepHalf.saveHalf(source, keepLeft = true))
+        assertNull(disparityOf(half.file))
+    }
+
+    /** A textured stereo pair of [eyeWidth] px wide eyes: horizontal bands whose xR - xL goes from 10 to 40 px. */
+    private fun stereoPair(name: String, eyeWidth: Int, height: Int): File {
+        val image = BufferedImage(eyeWidth * 2, height, BufferedImage.TYPE_INT_RGB)
+        val random = java.util.Random(1)
+        val bands = listOf(10, 20, 30, 40)
+        val bandHeight = height / bands.size
+        val g = image.createGraphics()
+        bands.forEachIndexed { i, dx ->
+            repeat(250) {
+                val x = random.nextInt(eyeWidth - 100) + 10
+                val y = i * bandHeight + random.nextInt(bandHeight - 30)
+                val w = 6 + random.nextInt(24)
+                val h = 6 + random.nextInt(24)
+                g.color = java.awt.Color(random.nextInt(0x1000000))
+                g.fillRect(x, y, w, h)
+                g.fillRect(eyeWidth + x + dx, y, w, h)
+            }
+        }
+        g.dispose()
+        return File(dir, name).also { ImageIO.write(image, "jpg", it) }
+    }
+
+    @Test
+    fun `crop measures the disparity left in the result`() {
+        val source = stereoPair("pair.jpg", eyeWidth = 900, height = 800)
+        assertTrue(Exif.modifyExif(source, "ImageDescription", assertNotNull(Exif3d.descriptionWithGlobalDisparity(source) { 3.33 })))
+
+        // Same depth range in a narrower image: 30 px of 675
+        val narrower = assertNotNull(Crop.saveCrop(source, CropRectFraction(0.125f, 0f, 0.75f, 1f)))
+        assertEquals(4.44, assertNotNull(disparityOf(narrower.file)), absoluteTolerance = 0.45)
+
+        // Only the two top bands left: 20 - 10 = 10 px of 900
+        val topHalf = assertNotNull(Crop.saveCrop(source, CropRectFraction(0f, 0f, 1f, 0.5f)))
+        assertEquals(1.11, assertNotNull(disparityOf(topHalf.file)), absoluteTolerance = 0.3)
+    }
+
+    @Test
+    fun `a crop that can't be measured drops the old disparity but is still saved`() {
+        val source = jpegWithDisparity("source.jpg", 3.0) // plain black: nothing to match
+
+        val cropped = assertNotNull(Crop.saveCrop(source, CropRectFraction(0.25f, 0f, 0.5f, 1f)))
+
+        assertNull(disparityOf(cropped.file))
+        assertTrue(Exif3d.getFavoriteFromExif(cropped.file))
+    }
+
+    @Test
+    fun `auto align saves the disparity it measured`() {
+        val source = stereoPair("pair.jpg", eyeWidth = 900, height = 800)
+
+        val saved = assertNotNull(AutoAlign.saveAligned(source, AlignKind.VERTICAL))
+
+        assertNull(saved.exifError)
+        // 40 - 10 = 30 px of about 900
+        assertEquals(3.33, assertNotNull(disparityOf(saved.file)), absoluteTolerance = 0.35)
+        assertNull(disparityOf(source))
+    }
+}

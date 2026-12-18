@@ -137,6 +137,7 @@ import sbs3dViewer.resources.outline_3d_24
 import sbs3dViewer.resources.panel_base_measurement
 import sbs3dViewer.resources.panel_device_count
 import sbs3dViewer.resources.panel_focal_length
+import sbs3dViewer.resources.panel_global_disparity
 import sbs3dViewer.resources.panel_hardware_clock_gap
 import sbs3dViewer.resources.panel_mode
 import sbs3dViewer.resources.panel_trigger
@@ -1161,7 +1162,7 @@ private fun InfoPanelContent(
     }
     val desc = summary.desc
     val has3dData = desc.baseMm != -1 || desc.triggerMode.isNotEmpty() || desc.extMode.isNotEmpty() ||
-        desc.deviceCount != 2 || summary.focalLengthIn35mmFilm != null
+        desc.deviceCount != 2 || summary.focalLengthIn35mmFilm != null || desc.globalDisparityPercent != null
     // fillMaxWidth (of InfoPanelHalf's IntrinsicSize.Max column) + each InfoCard's fillMaxWidth:
     // these cards get the same width as the action buttons and file-name cards below them.
     Column(
@@ -1215,6 +1216,7 @@ private fun InfoPanelContent(
                 desc.extMode.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.panel_mode, it) },
                 desc.triggerMode.takeIf { it.isNotEmpty() && desc.deviceCount != 1 }?.let { stringResource(Res.string.panel_trigger, it) },
                 desc.hardwareClockGapUs?.let { stringResource(Res.string.panel_hardware_clock_gap, "%+d".format(it)) },
+                desc.globalDisparityPercent?.let { stringResource(Res.string.panel_global_disparity, "%.1f".format(it)) },
                 summary.focalLengthIn35mmFilm?.let { stringResource(Res.string.panel_focal_length, it) },
             )
             InfoCard(Modifier.fillMaxWidth()) {

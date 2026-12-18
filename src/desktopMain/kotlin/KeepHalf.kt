@@ -23,7 +23,8 @@ object KeepHalf {
         fullMat.release()
 
         val suffix = if (keepLeft) "2d_left" else "2d_right"
-        val destFile = AutoAlign.writeAlignedResult(file, half, suffix)
+        // A single eye has no disparity.
+        val destFile = AutoAlign.writeAlignedResult(file, half, suffix) { null }
         half.release()
         return destFile
     }

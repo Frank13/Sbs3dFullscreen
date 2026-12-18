@@ -248,7 +248,8 @@ object AutoAlign {
         windowMode: SpmWindowMode = SpmWindowMode.INFINITY_AT_1_30,
     ): SavedFile? {
         val outcome = computeAligned(file, kind, useNewOpenCv5, windowMode) ?: return null
-        val saved = writeAlignedResult(file, outcome.mat)
+        // Measured again here, so it replaces the original's value - with null (unknown) if it couldn't be.
+        val saved = writeAlignedResult(file, outcome.mat) { globalDisparityPercent(outcome.nearFar, outcome.eyeWidth) }
         outcome.mat.release()
         return saved
     }
@@ -264,8 +265,15 @@ object AutoAlign {
      * the bytes via Java's File I/O rather than calling [Imgcodecs.imwrite] directly - like
      * [fileToMat]'s imread, imwrite takes a narrow (non-Unicode) path on Windows and silently fails
      * to write anywhere under a non-ASCII folder/file name.
+     * [updateGlobalDisparity] gets the global disparity (%) saved in [file]'s Exif3d data and returns
+     * the one to save with the result (null = unknown); by default it's copied as is.
      */
-    internal fun writeAlignedResult(file: File, combinedBgra: Mat, suffix: String = "edited"): SavedFile {
+    internal fun writeAlignedResult(
+        file: File,
+        combinedBgra: Mat,
+        suffix: String = "edited",
+        updateGlobalDisparity: (Double?) -> Double? = { it },
+    ): SavedFile {
         val bgr = Mat()
         Imgproc.cvtColor(combinedBgra, bgr, Imgproc.COLOR_BGRA2BGR)
         val destFile = nextAvailableFile(file, suffix)
@@ -274,7 +282,7 @@ object AutoAlign {
         destFile.writeBytes(buf.toArray())
         buf.release()
         bgr.release()
-        val exifError = Exif.copyExif(file, destFile)
+        val exifError = Exif.copyExif(file, destFile, Exif3d.descriptionWithGlobalDisparity(file, updateGlobalDisparity))
         return SavedFile(destFile, exifError)
     }
 
@@ -441,6 +449,25 @@ object AutoAlign {
         val (mats, r) = autoAlignSpmMats(leftMat, rightMat, windowMode, focal35mmOf(file)) ?: return null
         return AlignedPair(mats.first, mats.second, nearFar = NearFarDisparity(r.near, r.infinity, r.inliers))
     }
+
+    /**
+     * Global disparity (%, see GlobalDisparity.kt) of an eye pair cut out of [file], measured with the
+     * shared SPM solver, whose aligned images are dropped: only its near/infinity disparities are used.
+     * [cropFactor]: how much narrower the pair's field of view is than [file]'s (diagonal ratio), to
+     * correct the focal length. Null if it can't be measured (e.g. too few matches) - never throws, so
+     * a failed measure doesn't cost the user their save.
+     */
+    internal fun measureGlobalDisparity(file: File, leftMat: Mat, rightMat: Mat, cropFactor: Double): Double? =
+        try {
+            autoAlignSpmMats(leftMat, rightMat, SpmWindowMode.UNCHANGED, (focal35mmOf(file) * cropFactor).toFloat())?.let { (mats, r) ->
+                mats.first.release()
+                mats.second.release()
+                globalDisparityPercent(NearFarDisparity(r.measuredNear, r.measuredInfinity, r.inliers), leftMat.width())
+            }
+        } catch (e: Exception) {
+            System.err.println("AutoAlign.measureGlobalDisparity: failed for '${file.path}': ${e.message}")
+            null
+        }
 
     /**
      * [file]'s FocalLengthIn35mmFilm EXIF tag, or [DEFAULT_FOCAL_35MM] when it's missing (MPO, no

@@ -207,10 +207,13 @@ object Exif {
      * this runs (see [writeAlignedResult]), a caller must be able to tell "saved, but metadata
      * copy failed" apart from an actual crash. Returns null on success, or the failure's message
      * (surfaced to the user via [AutoAlign.SavedFile.exifError]/the save toast) otherwise.
+     *
+     * A non-null [imageDescription] replaces [source]'s own ImageDescription in the same write (and is
+     * written even if [source] has no EXIF at all).
      */
-    fun copyExif(source: File, dest: File): String? {
+    fun copyExif(source: File, dest: File, imageDescription: String? = null): String? {
         val outputSet = try {
-            jpegMetadataOf(source)?.exif?.outputSet ?: return null
+            jpegMetadataOf(source)?.exif?.outputSet ?: if (imageDescription == null) return null else TiffOutputSet()
         } catch (e: Exception) {
             val message = e.message ?: e.toString()
             System.err.println("Exif.copyExif: failed to read EXIF from '${source.path}': $message")
@@ -219,6 +222,11 @@ object Exif {
         stripStaleDimensionData(outputSet)
         var tempFile: File? = null
         return try {
+            if (imageDescription != null) {
+                val root = outputSet.getOrCreateRootDirectory()
+                root.removeField(TiffTagConstants.TIFF_TAG_IMAGE_DESCRIPTION)
+                root.add(TiffTagConstants.TIFF_TAG_IMAGE_DESCRIPTION, imageDescription)
+            }
             tempFile = File.createTempFile("exif_temp_", ".jpg", dest.parentFile)
             FileOutputStream(tempFile).use { out -> ExifRewriter().updateExifMetadataLossless(dest, out, outputSet) }
             replaceAtomically(tempFile, dest)

@@ -34,6 +34,7 @@
     <string name="panel_mode">Mode= %1$s</string>
     <string name="panel_trigger">Trigger= %1$s</string>
     <string name="panel_hardware_clock_gap">Écart= %1$s µs</string>
+    <string name="panel_global_disparity">Disparité globale= %1$s%</string>
     <string name="panel_device_count">%1$d appareil(s)</string>
     <string name="panel_focal_length">Focale=%1$dmm (équiv. 35mm)</string>
     <string name="exif_updated">EXIF mis à jour</string>
