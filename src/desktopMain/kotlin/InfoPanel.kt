@@ -39,6 +39,8 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -651,25 +653,27 @@ private fun InfoPanelHalf(
             }
             // IntrinsicSize.Max + every card's fillMaxWidth: the info cards, the action buttons card
             // and the file-name card all share the widest one's width, stacking as one tidy column.
-            Column(Modifier.width(IntrinsicSize.Max)) {
-                // Hidden while cropping, spotting stereo issues, manually aligning (either
-                // variant), or reviewing a pending auto-align/correct-zoom preview: the panel then
-                // only needs to show Cancel/Save (see AlignButtonsRow below) - the favorite/warning/
-                // legend icons, 3D info, comment and copyright are just noise while the user is
-                // focused on the rectangle/nudge/points/preview, and this row is width-constrained
-                // to half the screen (see Exif3dInfoPanel's BoxWithConstraints) so dropping it also
-                // gives AlignButtonsRow more room.
-                if (!tools.anyToolActive) {
-                    InfoPanelContent(summary, onToggleFavorite, onWarningToggleRequest, onLegendClick)
-                }
-                if (showEditTools) {
-                    // Same card treatment as the info sections above (see InfoCard), so the action
-                    // buttons read as their own block, separate from the photo's metadata.
-                    InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) {
-                        AlignButtonsRow(mode3D, tools, submenus, actions, onDeleteRequest)
+            BoldTextIn3D(mode3D) {
+                Column(Modifier.width(IntrinsicSize.Max)) {
+                    // Hidden while cropping, spotting stereo issues, manually aligning (either
+                    // variant), or reviewing a pending auto-align/correct-zoom preview: the panel then
+                    // only needs to show Cancel/Save (see AlignButtonsRow below) - the favorite/warning/
+                    // legend icons, 3D info, comment and copyright are just noise while the user is
+                    // focused on the rectangle/nudge/points/preview, and this row is width-constrained
+                    // to half the screen (see Exif3dInfoPanel's BoxWithConstraints) so dropping it also
+                    // gives AlignButtonsRow more room.
+                    if (!tools.anyToolActive) {
+                        InfoPanelContent(summary, onToggleFavorite, onWarningToggleRequest, onLegendClick)
                     }
+                    if (showEditTools) {
+                        // Same card treatment as the info sections above (see InfoCard), so the action
+                        // buttons read as their own block, separate from the photo's metadata.
+                        InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) {
+                            AlignButtonsRow(mode3D, tools, submenus, actions, onDeleteRequest)
+                        }
+                    }
+                    InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) { ShadowedText(file.name) }
                 }
-                InfoCard(Modifier.padding(top = 8.dp).fillMaxWidth()) { ShadowedText(file.name) }
             }
         }
     }
@@ -1291,6 +1295,23 @@ private fun InfoCard(modifier: Modifier = Modifier, accent: Color = Color.White.
     ) { content() }
 }
 
+/**
+ * Makes [content]'s text bold under "3D mode", where [shrinkHorizontally] squeezes thin strokes
+ * until they're hard to read. Buttons take their style from the typography rather than from
+ * LocalTextStyle, hence the labelLarge override.
+ */
+@Composable
+private fun BoldTextIn3D(mode3D: Boolean, content: @Composable () -> Unit) {
+    if (!mode3D) {
+        content()
+        return
+    }
+    val typography = MaterialTheme.typography
+    MaterialTheme(typography = typography.copy(labelLarge = typography.labelLarge.copy(fontWeight = FontWeight.Bold))) {
+        ProvideTextStyle(TextStyle(fontWeight = FontWeight.Bold), content)
+    }
+}
+
 @Composable
 private fun ShadowedText(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -1299,6 +1320,8 @@ private fun ShadowedText(text: String, modifier: Modifier = Modifier) {
         style = TextStyle(
             color = Color.White,
             fontSize = 22.sp,
+            // Bold under "3D mode", see BoldTextIn3D.
+            fontWeight = LocalTextStyle.current.fontWeight,
             shadow = Shadow(color = Color.Black, blurRadius = 3f, offset = Offset(2f, 2f)),
         ),
     )
@@ -1430,7 +1453,8 @@ private fun StereoToastHalf(offsetX: Dp, content: @Composable () -> Unit) {
                     .background(Color.Black.copy(alpha = 0.6f))
                     .padding(16.dp),
             ) {
-                content()
+                // Bold: thin strokes are hard to read once the two copies are fused in 3D.
+                ProvideTextStyle(TextStyle(fontWeight = FontWeight.Bold)) { content() }
             }
         }
     }
