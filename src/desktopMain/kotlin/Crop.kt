@@ -40,11 +40,11 @@ object Crop {
         val combined = Mat()
         Core.hconcat(listOf(leftCrop, rightCrop), combined)
         // Measured on the result: the crop may have cut out the nearest or farthest point.
-        val globalDisparity = AutoAlign.measureGlobalDisparity(file, leftCrop, rightCrop, cropFactor = hypot(w / 2.0, h.toDouble()) / hypot(rw.toDouble(), rh.toDouble()))
+        val measured = AutoAlign.measureGlobalDisparity(file, leftCrop, rightCrop, cropFactor = hypot(w / 2.0, h.toDouble()) / hypot(rw.toDouble(), rh.toDouble()))
         leftCrop.release()
         rightCrop.release()
 
-        val destFile = AutoAlign.writeAlignedResult(file, combined) { globalDisparity }
+        val destFile = AutoAlign.writeAlignedResult(file, combined) { globalDisparityAfterCrop(it, measured, halfW, rw) }
         combined.release()
         return destFile
     }

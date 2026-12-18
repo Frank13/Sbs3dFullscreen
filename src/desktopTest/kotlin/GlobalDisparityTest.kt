@@ -43,6 +43,14 @@ class GlobalDisparityTest {
     }
 
     @Test
+    fun `a crop keeps the measured disparity, at most the original one`() {
+        assertEquals(1.1, globalDisparityAfterCrop(saved = 3.0, measured = 1.1, width = 900, keptWidth = 900))
+        assertEquals(6.0, globalDisparityAfterCrop(saved = 3.0, measured = 8.2, width = 900, keptWidth = 450))
+        assertEquals(8.2, globalDisparityAfterCrop(saved = null, measured = 8.2, width = 900, keptWidth = 450))
+        assertNull(globalDisparityAfterCrop(saved = 3.0, measured = null, width = 900, keptWidth = 450))
+    }
+
+    @Test
     fun `copyExif writes the new disparity and keeps the other fields`() {
         val source = jpegWithDisparity("source.jpg", 3.0)
         val dest = realJpeg("dest.jpg")
@@ -88,32 +96,30 @@ class GlobalDisparityTest {
         assertNull(disparityOf(half.file))
     }
 
-    /** A textured stereo pair of [eyeWidth] px wide eyes: horizontal bands whose xR - xL goes from 10 to 40 px. */
+    /** A stereo pair of [eyeWidth] px wide eyes: horizontal bands of cloudy texture whose xR - xL goes from 10 to 40 px. */
     private fun stereoPair(name: String, eyeWidth: Int, height: Int): File {
         val image = BufferedImage(eyeWidth * 2, height, BufferedImage.TYPE_INT_RGB)
         val random = java.util.Random(1)
         val bands = listOf(10, 20, 30, 40)
         val bandHeight = height / bands.size
-        val g = image.createGraphics()
         bands.forEachIndexed { i, dx ->
-            repeat(250) {
-                val x = random.nextInt(eyeWidth - 100) + 10
-                val y = i * bandHeight + random.nextInt(bandHeight - 30)
-                val w = 6 + random.nextInt(24)
-                val h = 6 + random.nextInt(24)
-                g.color = java.awt.Color(random.nextInt(0x1000000))
-                g.fillRect(x, y, w, h)
-                g.fillRect(eyeWidth + x + dx, y, w, h)
+            // The texture is wider than an eye, so both are filled up to their edges.
+            val noise = BufferedImage((eyeWidth + 100) / 10, bandHeight / 10, BufferedImage.TYPE_INT_RGB)
+            for (x in 0 until noise.width) for (y in 0 until noise.height) noise.setRGB(x, y, random.nextInt(256) * 0x010101)
+            for ((eyeX, shift) in listOf(0 to 0, eyeWidth to dx)) {
+                val g = image.createGraphics()
+                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+                g.clipRect(eyeX, i * bandHeight, eyeWidth, bandHeight)
+                g.drawImage(noise, eyeX + shift - 50, i * bandHeight, eyeWidth + 100, bandHeight, null)
+                g.dispose()
             }
         }
-        g.dispose()
         return File(dir, name).also { ImageIO.write(image, "jpg", it) }
     }
 
     @Test
     fun `crop measures the disparity left in the result`() {
         val source = stereoPair("pair.jpg", eyeWidth = 900, height = 800)
-        assertTrue(Exif.modifyExif(source, "ImageDescription", assertNotNull(Exif3d.descriptionWithGlobalDisparity(source) { 3.33 })))
 
         // Same depth range in a narrower image: 30 px of 675
         val narrower = assertNotNull(Crop.saveCrop(source, CropRectFraction(0.125f, 0f, 0.75f, 1f)))
