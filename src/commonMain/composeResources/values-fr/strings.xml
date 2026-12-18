@@ -33,6 +33,7 @@
     <string name="panel_base_measurement">Base=%1$scm</string>
     <string name="panel_mode">Mode= %1$s</string>
     <string name="panel_trigger">Trigger= %1$s</string>
+    <string name="panel_hardware_clock_gap">Écart= %1$s µs</string>
     <string name="panel_device_count">%1$d appareil(s)</string>
     <string name="panel_focal_length">Focale=%1$dmm (équiv. 35mm)</string>
     <string name="exif_updated">EXIF mis à jour</string>
@@ -51,6 +52,15 @@
     <string name="copy_from_image_points_toast">Alignez les arrière-plans des zones à copier en cliquant sur des points homologues des images gauche et droite</string>
     <string name="copy_from_image_paint_right_toast">Cliquez sur l'image droite pour remplacer ce qui est sous le curseur. Maintenez Maj pour l'aperçu. Molette : taille du pinceau. Ctrl + molette : zoom</string>
     <string name="copy_from_image_paint_left_toast">Cliquez sur l'image gauche pour remplacer ce qui est sous le curseur. Maintenez Maj pour l'aperçu. Molette : taille du pinceau. Ctrl + molette : zoom</string>
+    <string name="copy_from_image_brush_size_label">Taille du pinceau (ou molette)</string>
+    <string name="copy_from_image_zoom_label">Zoom (ou Ctrl + molette)</string>
+    <string name="copy_from_image_undo_button">Revenir en arrière</string>
+    <string name="copy_from_image_new_alignment_button">Nouvel alignement</string>
+    <string name="copy_from_image_realign_dialog_title">Confirmer les modifications ?</string>
+    <string name="copy_from_image_realign_dialog_message">Confirmer ce que vous avez peint avec l'alignement actuel avant d'en faire un nouveau ? La confirmation enregistre un point de restauration, auquel la flèche de retour en arrière permet de revenir.</string>
+    <string name="copy_from_image_realign_confirm_button">Confirmer</string>
+    <string name="copy_from_image_exit_dialog_message">Ce que vous avez peint n'est pas enregistré. Appuyez sur Retour arrière pour continuer à peindre.</string>
+    <string name="copy_from_image_exit_ignore_button">Ignorer</string>
     <string name="align_save_button">Enregistrer</string>
     <string name="crop_button">Rogner</string>
     <string name="spot_stereo_issues_button">Repérer les problèmes stéréo</string>

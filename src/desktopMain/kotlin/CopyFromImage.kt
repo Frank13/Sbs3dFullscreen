@@ -21,6 +21,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Which eye-half the "Copy from image" tool reads from and which one it paints into. */
 enum class CopyDirection {
@@ -30,11 +31,11 @@ enum class CopyDirection {
     val targetIsRight: Boolean get() = this == LEFT_TO_RIGHT
 }
 
-// Longest side of the brush mask, in mask pixels - the mask is stored at a reduced resolution
-// (upsampled bilinearly on display and at save time): a full-resolution mask would only cost memory
-// and per-stroke redraw time without visibly changing the result, even with the hard brush, whose
-// edge just gets antialiased over about one mask pixel.
-private const val MaskMaxSide = 1024
+// Longest side of the brush mask, in mask pixels: above it the mask is stored at a reduced resolution
+// (upsampled bilinearly on display and at save time). High enough for the photos this app sees to get a
+// full-resolution mask, which the smallest brush (MinCopyBrushDiameterPx) needs to stay a crisp few
+// pixels rather than a blurred mask pixel.
+private const val MaskMaxSide = 4096
 
 /**
  * The brushes offered by [CopyBrushPicker]. Inside [hardCoreFraction] of the brush radius the copy is
@@ -96,16 +97,23 @@ class CopyFromImageMask(eyeWidth: Int, eyeHeight: Int) {
         val y1 = min(height - 1, ceil(cy + r).toInt())
         // At least about a pixel, so the hard brush's edge is antialiased rather than jagged.
         val soft = max(r * (1f - brush.hardCoreFraction), min(1f, r / 2f))
+        // Squared distances, so the fully opaque core (most of a big dab, at full resolution) needs no sqrt.
+        val rSq = r * r
+        val coreSq = max(0f, r - soft).let { it * it }
         for (y in y0..y1) {
+            val dy = y + 0.5f - cy
+            val rowStart = y * width
             for (x in x0..x1) {
-                val d = hypot(x + 0.5f - cx, y + 0.5f - cy)
-                if (d >= r) continue
-                val a = if (d <= r - soft) 1f else {
-                    val u = (r - d) / soft
-                    u * u * (3f - 2f * u)
+                val dx = x + 0.5f - cx
+                val dSq = dx * dx + dy * dy
+                if (dSq >= rSq) continue
+                val index = rowStart + x
+                if (dSq <= coreSq) {
+                    alpha[index] = 255.toByte()
+                    continue
                 }
-                val value = (a * 255f).roundToInt()
-                val index = y * width + x
+                val u = (r - sqrt(dSq)) / soft
+                val value = (u * u * (3f - 2f * u) * 255f).roundToInt()
                 if (value > (alpha[index].toInt() and 0xFF)) alpha[index] = value.toByte()
             }
         }
@@ -129,6 +137,26 @@ class CopyFromImageMask(eyeWidth: Int, eyeHeight: Int) {
 }
 
 /**
+ * What was painted with one alignment of the "Copy from image" tool. The confirmed ones are its
+ * restore points (see PhotoToolsState.copyLayers). The source eye is never modified, so each layer
+ * can be applied, or dropped again, on its own from the original photo.
+ */
+class CopyLayer(val left: PointFraction, val right: PointFraction, val mask: CopyFromImageMask, val direction: CopyDirection)
+
+/** Upper limit of PhotoToolsState.copyBrushRadius, a fraction of the eye-half's height. */
+const val MaxCopyBrushRadius = 0.3f
+
+/** Smallest brush diameter, in the photo's pixels - see [minCopyBrushRadius]. */
+private const val MinCopyBrushDiameterPx = 3f
+
+/**
+ * Lower limit of PhotoToolsState.copyBrushRadius for an eye-half [eyeHeight] pixels high: a fixed size in
+ * the photo's pixels (rather than a fraction like [MaxCopyBrushRadius]), for retouching fine details once zoomed in.
+ */
+fun minCopyBrushRadius(eyeHeight: Int): Float =
+    (MinCopyBrushDiameterPx / 2f / eyeHeight.coerceAtLeast(1)).coerceAtMost(MaxCopyBrushRadius)
+
+/**
  * "Copy from image" tool (see AlignButtonsRow's "Copy from image" submenu): repairs one eye-half by
  * painting over it with the matching area of the other eye-half. The user first clicks one matching
  * point on each eye (same as ClickAlign) - that translation is only used to line the source up with
@@ -145,19 +173,35 @@ object CopyFromImage {
         if (direction.targetIsRight) PointFraction(left.x - right.x, left.y - right.y)
         else PointFraction(right.x - left.x, right.y - left.y)
 
-    fun saveCopyFromImage(file: File, direction: CopyDirection, left: PointFraction, right: PointFraction, mask: CopyFromImageMask): SavedFile? {
-        if (mask.isEmpty) return null
+    /**
+     * Applies [layers] in order, so a later one wins where they overlap - like the live preview. Each one reads
+     * its source eye from the original photo, also like the live preview, even if an earlier layer (painted
+     * with the other side, see [CopyLayer.direction]) repainted that eye.
+     */
+    fun saveCopyFromImage(file: File, layers: List<CopyLayer>): SavedFile? {
+        if (layers.all { it.mask.isEmpty }) return null
         val fullMat = AutoAlign.fileToMat(file)
+        val original = if (layers.map { it.direction }.distinct().size > 1) fullMat.clone() else fullMat
+        for (layer in layers) applyLayer(fullMat, original, layer)
+        if (original !== fullMat) original.release()
+        val saved = AutoAlign.writeAlignedResult(file, fullMat)
+        fullMat.release()
+        return saved
+    }
+
+    /** Replaces the area painted in [layer] in the target half of [fullMat], in place, with pixels read from [original]. */
+    private fun applyLayer(fullMat: Mat, original: Mat, layer: CopyLayer) {
+        val direction = layer.direction
         val w = fullMat.width()
         val h = fullMat.height()
         val halfW = w / 2
-        val offset = sourceOffset(direction, left, right)
+        val offset = sourceOffset(direction, layer.left, layer.right)
         val sx = (offset.x * halfW).toDouble()
         val sy = (offset.y * h).toDouble()
         val targetX = if (direction.targetIsRight) halfW else 0
         val sourceX = if (direction.targetIsRight) 0 else halfW
         val target = fullMat.submat(Rect(targetX, 0, halfW, h))
-        val source = fullMat.submat(Rect(sourceX, 0, halfW, h))
+        val source = original.submat(Rect(sourceX, 0, halfW, h))
 
         // dst(x) = src(x + s): a forward translation by -s. Pixels with no source counterpart (shifted
         // in from outside the source eye) are excluded via the warped "valid" mask, so they keep the
@@ -172,7 +216,7 @@ object CopyFromImage {
         translation.release()
         validSrc.release()
 
-        val maskSmall = mask.toMat()
+        val maskSmall = layer.mask.toMat()
         val mask8 = Mat()
         Imgproc.resize(maskSmall, mask8, Size(halfW.toDouble(), h.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
         maskSmall.release()
@@ -200,9 +244,5 @@ object CopyFromImage {
         target32.release()
         target.release()
         source.release()
-
-        val saved = AutoAlign.writeAlignedResult(file, fullMat)
-        fullMat.release()
-        return saved
     }
 }

@@ -338,6 +338,7 @@ class AppViewModel(
     }
 
     fun onMode3DChosen(value: Boolean) {
+        photoTools.chooseCopy3DOff(false)
         mode3D = value
         mode3DPref.save(value)
     }
@@ -852,14 +853,68 @@ class AppViewModel(
         photoTools.chooseCopyBrush(brush)
     }
 
+    /** CopyBrushPicker's size slider. */
+    fun chooseCopyBrushRadius(radius: Float, eyeHeight: Int) {
+        photoTools.chooseCopyBrushRadius(radius, eyeHeight)
+    }
+
+    /** CopyBrushPicker's side button - see PhotoToolsState.switchCopyDirection. */
+    fun switchCopyDirection() {
+        if (isAligning) return
+        val before = photoTools.copyDirection
+        photoTools.switchCopyDirection()
+        val after = photoTools.copyDirection
+        if (after == null || after == before) return
+        Analytics.logEvent(
+            "copy_from_image_switch_side",
+            mapOf("direction" to after.name.lowercase(), "had_painting" to photoTools.copyLayers.isNotEmpty()),
+        )
+    }
+
+    /** "New alignment" button of the "Copy from image" tool - may ask first, see PhotoToolsState.copyRealignPrompt. */
+    fun requestNewCopyAlignment() {
+        if (isAligning) return
+        photoTools.requestNewCopyAlignment()
+    }
+
+    /** The user's answer to that question: confirm (saves a restore point) or discard what was painted. */
+    fun startNewCopyAlignment(keepPainting: Boolean) {
+        photoTools.startNewCopyAlignment(keepPainting)
+    }
+
+    fun dismissCopyRealignPrompt() {
+        photoTools.dismissCopyRealignPrompt()
+    }
+
+    /** "Undo" button of the "Copy from image" tool - one restore point back. */
+    fun undoCopy() {
+        if (isAligning) return
+        photoTools.undoCopy()
+    }
+
+    /** CopyBrushPicker's 3D button - see PhotoToolsState.copy3DOff. */
+    fun chooseCopy3DOff(off: Boolean) {
+        photoTools.chooseCopy3DOff(off)
+    }
+
     /** Mouse-wheel brush resizing - see ImageScreen's onScroll wiring. */
-    fun scaleCopyBrush(factor: Float) {
-        photoTools.scaleCopyBrush(factor)
+    fun scaleCopyBrush(factor: Float, eyeHeight: Int) {
+        photoTools.scaleCopyBrush(factor, eyeHeight)
     }
 
     /** Toggled by Main.kt's onPreviewKeyEvent while Shift is held during the painting phase. */
     fun setCopyUnalignedPreview(active: Boolean) {
         photoTools.updateCopyUnalignedPreview(active)
+    }
+
+    /** Escape in the 3D viewer - may ask first, see PhotoToolsState.copyExitPrompt. Ignored while saving. */
+    fun requestExitCopyFromImage() {
+        if (isAligning) return
+        photoTools.requestExitCopyFromImage()
+    }
+
+    fun dismissCopyExitPrompt() {
+        photoTools.dismissCopyExitPrompt()
     }
 
     /** Discards the "Copy from image" tool without touching disk. */
@@ -873,14 +928,13 @@ class AppViewModel(
      * new file right after the current one and jumps to it, same treatment as [performSaveClickAlign].
      */
     suspend fun performSaveCopyFromImage() {
-        if (isAligning || !photoTools.copyPaintingPhase) return
-        val direction = photoTools.copyDirection ?: return
-        val left = photoTools.copyAlignLeftPoint ?: return
-        val right = photoTools.copyAlignRightPoint ?: return
-        val mask = photoTools.copyMask ?: return
-        val params = mapOf("direction" to direction.name.lowercase())
+        if (isAligning) return
+        val layers = photoTools.allCopyLayers
+        if (layers.isEmpty()) return
+        val directions = layers.map { it.direction }.distinct()
+        val params = mapOf("direction" to (directions.singleOrNull()?.name?.lowercase() ?: "both"))
         runSave("copy_from_image_save", params, afterAttempt = photoTools::cancelCopyFromImage) {
-            CopyFromImage.saveCopyFromImage(it, direction, left, right, mask)
+            CopyFromImage.saveCopyFromImage(it, layers)
         }
     }
 

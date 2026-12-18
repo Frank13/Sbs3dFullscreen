@@ -365,6 +365,8 @@ private fun runApp(args: Array<String>) = application {
             tools.cropMode -> viewModel::cancelCrop
             tools.spotIssuesMode -> viewModel::cancelSpotIssues
             tools.clickAlignMode -> viewModel::cancelClickAlign
+            // Only when operated on the 3D screen itself, not from the remote control window or in 2D.
+            tools.copyFromImageMode && viewModel.mode3D && remoteControlBounds == null -> viewModel::requestExitCopyFromImage
             tools.copyFromImageMode -> viewModel::cancelCopyFromImage
             else -> null
         }
@@ -376,7 +378,8 @@ private fun runApp(args: Array<String>) = application {
             // and arrow keys moving the text caret all rely on this.
             false
         } else if (cancelActiveTool != null) {
-            // While an edit tool is active: Escape cancels it instead of
+            // While an edit tool is active: Escape or Backspace (Samsung's
+            // Odyssey 3D Hub seems to turn the monitor's 3D off on Escape) cancels it instead of
             // exiting fullscreen, Shift/Ctrl still toggle the info panel,
             // and every other key-down is swallowed so nothing else -
             // navigation, auto-align's "A" shortcut - can mutate state out
@@ -424,7 +427,7 @@ private fun runApp(args: Array<String>) = application {
                     true
                 }
                 event.type != KeyEventType.KeyDown -> false
-                event.key == Key.Escape -> {
+                event.key == Key.Escape || event.key == Key.Backspace -> {
                     cancelActiveTool()
                     true
                 }
@@ -557,6 +560,14 @@ private fun runApp(args: Array<String>) = application {
         onCopyPaintStroke = viewModel::paintCopyStroke,
         onScaleCopyBrush = viewModel::scaleCopyBrush,
         onCopyBrushChosen = viewModel::chooseCopyBrush,
+        onCopyBrushRadiusChosen = viewModel::chooseCopyBrushRadius,
+        onSwitchCopyDirection = viewModel::switchCopyDirection,
+        onCopy3DOffChosen = viewModel::chooseCopy3DOff,
+        onNewCopyAlignment = viewModel::requestNewCopyAlignment,
+        onNewCopyAlignmentConfirmed = viewModel::startNewCopyAlignment,
+        onNewCopyAlignmentDismissed = viewModel::dismissCopyRealignPrompt,
+        onUndoCopy = viewModel::undoCopy,
+        onCopyExitDismissed = viewModel::dismissCopyExitPrompt,
         onCancelCopyFromImage = viewModel::cancelCopyFromImage,
         onSaveCopyFromImage = { coroutineScope.launch { viewModel.performSaveCopyFromImage() } },
         onDeleteCurrentImage = { coroutineScope.launch { viewModel.performDeleteCurrentImage() } },
@@ -1152,9 +1163,16 @@ private fun runApp(args: Array<String>) = application {
                                                     copyAlignLeftPoint = viewModel.photoTools.copyAlignLeftPoint,
                                                     copyAlignRightPoint = viewModel.photoTools.copyAlignRightPoint,
                                                     copyMask = viewModel.photoTools.copyMask,
+                                                    copyLayers = viewModel.photoTools.copyLayers,
+                                                    copyRealignPrompt = viewModel.photoTools.copyRealignPrompt,
+                                                    copyExitPrompt = viewModel.photoTools.copyExitPrompt,
                                                     copyUnalignedPreview = viewModel.photoTools.copyUnalignedPreview,
                                                     copyBrushRadius = viewModel.photoTools.copyBrushRadius,
                                                     copyBrush = viewModel.photoTools.copyBrush,
+                                                    showCopy3DButton = viewModel.mode3D,
+                                                    copy3DOff = viewModel.photoTools.copy3DOff,
+                                                    // Operated from the 2D remote window instead (see RemoteCopyEditor).
+                                                    copyDisplayOnly = remoteControlBounds != null,
                                                     pendingNavigation = viewModel.pendingNavigation,
                                                     onConfirmSaveAlignedAndNavigate = {
                                                         coroutineScope.launch { viewModel.confirmSaveAlignedAndNavigate() }
@@ -1406,12 +1424,16 @@ private fun runApp(args: Array<String>) = application {
                                     .focusable()
                                     .onPreviewKeyEvent(handleAppKey),
                             ) {
-                                LaunchedEffect(Unit) { remoteFocusRequester.requestFocus() }
+                                // Also when the copy tool's editor replaces the controls and back: the button
+                                // that had the focus is then gone, and the keys would no longer get here.
+                                LaunchedEffect(viewModel.photoTools.copyFromImageMode) { remoteFocusRequester.requestFocus() }
                                 val file = viewModel.currentImage
                                 RemoteControlContent(
                                     viewModel = viewModel,
                                     photoToolActions = remember(file) { file?.let { photoToolActionsFor(it) } ?: PhotoToolActions() },
                                     photoUnreadable = photoUnreadable,
+                                    onCtrlZoomed = { ctrlUsedForZoom[0] = true },
+                                    onRequestKeyboardFocus = { remoteFocusRequester.requestFocus() },
                                     onExitFullscreen = exitFullscreen,
                                     onDialogOpenChanged = { imageDialogShown = it },
                                     videoAudioDevices = videoAudioDevices,

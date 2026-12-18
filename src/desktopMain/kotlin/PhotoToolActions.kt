@@ -31,8 +31,16 @@ data class PhotoToolActions(
     val onStartCopyFromImage: (CopyDirection) -> Unit = {},
     val onCopyAlignPointSet: (isLeft: Boolean, PointFraction) -> Unit = { _, _ -> },
     val onCopyPaintStroke: (eyeWidth: Int, eyeHeight: Int, from: PointFraction?, to: PointFraction) -> Unit = { _, _, _, _ -> },
-    val onScaleCopyBrush: (Float) -> Unit = {},
+    val onScaleCopyBrush: (factor: Float, eyeHeight: Int) -> Unit = { _, _ -> },
     val onCopyBrushChosen: (CopyBrush) -> Unit = {},
+    val onCopyBrushRadiusChosen: (radius: Float, eyeHeight: Int) -> Unit = { _, _ -> },
+    val onSwitchCopyDirection: () -> Unit = {},
+    val onCopy3DOffChosen: (Boolean) -> Unit = {},
+    val onNewCopyAlignment: () -> Unit = {},
+    val onNewCopyAlignmentConfirmed: (keepPainting: Boolean) -> Unit = {},
+    val onNewCopyAlignmentDismissed: () -> Unit = {},
+    val onUndoCopy: () -> Unit = {},
+    val onCopyExitDismissed: () -> Unit = {},
     val onCancelCopyFromImage: () -> Unit = {},
     val onSaveCopyFromImage: () -> Unit = {},
     val onDeleteCurrentImage: () -> Unit = {},
@@ -57,6 +65,7 @@ data class PhotoToolsUiState(
     val clickAlignMode: Boolean = false,
     val hasClickAlignPoints: Boolean = false,
     val copyFromImageMode: Boolean = false,
+    // Something was painted, with the current alignment or a previous one: can be saved or undone.
     val hasCopyPainting: Boolean = false,
     // The photo couldn't be decoded (0-byte/corrupt/offline OneDrive file - see ImageScreen's
     // decodeFailed): every edit tool would only fail on it, so only Delete is offered.

@@ -6,6 +6,7 @@ package fr.camera3d.camera.shared
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import kotlin.math.roundToLong
 
 /**
  * Holds the specific use of EXIF for 3d attributes : base, trigger mode, extension mode
@@ -16,7 +17,9 @@ private val mapper = jacksonObjectMapper()
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode : String="", val deviceCount : Int=2, val favorite: Boolean = false, val warning: Boolean = false, val warningComment: String = "", val hasLegend: Boolean = false, val isPhantogram: Boolean = false, val phantogramTiltDeg: Int = -1,
-                  val captureTiming: String = ""){
+                  val captureTiming: String = "",
+                  // signed gap (right - left) between the hardware capture timestamps of the two phones, in microseconds, null when unknown
+                  val hardwareClockGapUs: Long? = null){
 
     override fun toString(): String {
         val favStr = if (favorite) """, "favorite": true""" else ""
@@ -28,10 +31,11 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
         val tiltStr = if (phantogramTiltDeg != -1) """, "phantogramTiltDeg": $phantogramTiltDeg""" else ""
         // hardware capture timing diagnostics of the two phones ("key=nanoseconds;..."), "" when unknown
         val timingStr = if (captureTiming.isNotEmpty()) """, "captureTiming": "${captureTiming.replace("\"", "\\\"")}"""" else ""
+        val gapStr = if (hardwareClockGapUs != null) """, "hardwareClockGapUs": $hardwareClockGapUs""" else ""
         // triggerMode alone cannot signal "no 3D data": deviceCount==1 photos never have a
         // triggerMode (see below) yet still carry real baseMm/extMode/deviceCount.
         val has3dData = baseMm != -1 || triggerMode != "" || extMode != "" || deviceCount != 2
-        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty()) return ""
+        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty() && hardwareClockGapUs == null) return ""
         if (!has3dData) {
             val parts = mutableListOf<String>()
             if (favorite) parts.add(""""favorite": true""")
@@ -41,11 +45,12 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
             if (isPhantogram) parts.add(""""isPhantogram": true""")
             if (phantogramTiltDeg != -1) parts.add(""""phantogramTiltDeg": $phantogramTiltDeg""")
             if (timingStr.isNotEmpty()) parts.add(timingStr.removePrefix(", "))
+            if (gapStr.isNotEmpty()) parts.add(gapStr.removePrefix(", "))
             return """{${parts.joinToString(", ")}}"""
         }
-        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr}"""
-        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr}"""
-        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr}"""
+        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr}"""
+        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr}"""
+        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr}"""
     }
     companion object {
         fun parse(json : String): Desc3d {
@@ -57,6 +62,7 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                 val node = mapper.readTree(json)
                 if (node == null || !node.isObject) return Desc3d()
                 val d = Desc3d()
+                val captureTiming = node.stringOr("captureTiming", d.captureTiming)
                 return Desc3d(
                     baseMm = node.intOr("baseMm", d.baseMm),
                     triggerMode = node.stringOr("triggerMode", d.triggerMode),
@@ -68,7 +74,8 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                     hasLegend = node.booleanOr("hasLegend", d.hasLegend),
                     isPhantogram = node.booleanOr("isPhantogram", d.isPhantogram),
                     phantogramTiltDeg = node.intOr("phantogramTiltDeg", d.phantogramTiltDeg),
-                    captureTiming = node.stringOr("captureTiming", d.captureTiming),
+                    captureTiming = captureTiming,
+                    hardwareClockGapUs = node.longOrNull("hardwareClockGapUs") ?: legacyGapUs(captureTiming),
                 )
             }
             catch (e: Exception) {
@@ -86,6 +93,14 @@ private fun JsonNode.stringOr(name: String, default: String): String = prop(name
 
 private fun JsonNode.intOr(name: String, default: Int): Int =
     prop(name)?.let { if (it.isNumber) it.intValue() else it.asString().trim().toIntOrNull() } ?: default
+
+private fun JsonNode.longOrNull(name: String): Long? =
+    prop(name)?.let { if (it.isNumber) it.longValue() else it.asString().trim().toLongOrNull() }
+
+/** older photos store the gap in nanoseconds inside captureTiming ("gapNs=412345;...") */
+private fun legacyGapUs(captureTiming: String): Long? =
+    captureTiming.split(";").firstOrNull { it.startsWith("gapNs=") }
+        ?.substringAfter("=")?.toLongOrNull()?.let { (it / 1000.0).roundToLong() }
 
 private fun JsonNode.booleanOr(name: String, default: Boolean): Boolean =
     prop(name)?.let { if (it.isBoolean) it.booleanValue() else it.asString().trim().toBooleanStrictOrNull() } ?: default

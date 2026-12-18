@@ -33,6 +33,7 @@
     <string name="panel_base_measurement">Base=%1$scm</string>
     <string name="panel_mode">Mode= %1$s</string>
     <string name="panel_trigger">Trigger= %1$s</string>
+    <string name="panel_hardware_clock_gap">Gap= %1$s µs</string>
     <string name="panel_device_count">%1$d device(s)</string>
     <string name="panel_focal_length">Focal=%1$dmm (35mm equiv.)</string>
     <string name="exif_updated">EXIF updated</string>
@@ -51,6 +52,15 @@
     <string name="copy_from_image_points_toast">Align the backgrounds of the areas to copy by clicking matching points on the left and right images</string>
     <string name="copy_from_image_paint_right_toast">Click on the right image to replace what's under the cursor. Hold Shift to preview. Mouse wheel: brush size. Ctrl + wheel: zoom</string>
     <string name="copy_from_image_paint_left_toast">Click on the left image to replace what's under the cursor. Hold Shift to preview. Mouse wheel: brush size. Ctrl + wheel: zoom</string>
+    <string name="copy_from_image_brush_size_label">Brush size (or mouse wheel)</string>
+    <string name="copy_from_image_zoom_label">Zoom (or Ctrl + wheel)</string>
+    <string name="copy_from_image_undo_button">Undo</string>
+    <string name="copy_from_image_new_alignment_button">New alignment</string>
+    <string name="copy_from_image_realign_dialog_title">Confirm the changes?</string>
+    <string name="copy_from_image_realign_dialog_message">Confirm what you painted with the current alignment before making a new one? Confirming saves a restore point you can go back to with the Undo arrow.</string>
+    <string name="copy_from_image_realign_confirm_button">Confirm</string>
+    <string name="copy_from_image_exit_dialog_message">The changes you painted haven't been saved. Press Backspace to go on painting.</string>
+    <string name="copy_from_image_exit_ignore_button">Ignore</string>
     <string name="align_save_button">Save</string>
     <string name="crop_button">Crop</string>
     <string name="spot_stereo_issues_button">Spot stereo issues</string>

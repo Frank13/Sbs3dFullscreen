@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -135,6 +137,7 @@ import sbs3dViewer.resources.outline_3d_24
 import sbs3dViewer.resources.panel_base_measurement
 import sbs3dViewer.resources.panel_device_count
 import sbs3dViewer.resources.panel_focal_length
+import sbs3dViewer.resources.panel_hardware_clock_gap
 import sbs3dViewer.resources.panel_mode
 import sbs3dViewer.resources.panel_trigger
 import sbs3dViewer.resources.stereo_issue_warning_comment_hint
@@ -1211,6 +1214,7 @@ private fun InfoPanelContent(
                 stringResource(Res.string.panel_device_count, desc.deviceCount),
                 desc.extMode.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.panel_mode, it) },
                 desc.triggerMode.takeIf { it.isNotEmpty() && desc.deviceCount != 1 }?.let { stringResource(Res.string.panel_trigger, it) },
+                desc.hardwareClockGapUs?.let { stringResource(Res.string.panel_hardware_clock_gap, "%+d".format(it)) },
                 summary.focalLengthIn35mmFilm?.let { stringResource(Res.string.panel_focal_length, it) },
             )
             InfoCard(Modifier.fillMaxWidth()) {
@@ -1405,20 +1409,32 @@ fun VideoFailedToast(visible: Boolean, shiftPercent: Float = InfoPanelShiftPerce
 
 @Composable
 private fun StereoToastHalf(offsetX: Dp, content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier.fillMaxSize().offset(x = offsetX),
-        contentAlignment = Alignment.Center,
-    ) {
+    // Vertically centered in the bottom half rather than in the middle of the screen, so it doesn't
+    // hide what's there (e.g. the copy tool's preview brushes, centered in each eye's photo).
+    Box(Modifier.fillMaxSize().offset(x = offsetX)) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black.copy(alpha = 0.6f))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(ToastAreaHeightFraction),
+            contentAlignment = Alignment.Center,
         ) {
-            content()
+            Box(
+                modifier = Modifier
+                    // A message taller than the area overflows it evenly rather than being cut.
+                    .wrapContentHeight(Alignment.CenterVertically, unbounded = true)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(16.dp),
+            ) {
+                content()
+            }
         }
     }
 }
+
+// Height of the bottom band the 3D toasts are vertically centered in, as a fraction of the screen's.
+private const val ToastAreaHeightFraction = 0.5f
 
 /**
  * Brief confirmation flashed after an EXIF write (e.g. toggling favorite) completes. Bump

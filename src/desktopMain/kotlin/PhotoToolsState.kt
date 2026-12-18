@@ -107,6 +107,20 @@ class PhotoToolsState {
     var copyMask by mutableStateOf<CopyFromImageMask?>(null)
         private set
 
+    // Confirmed paintings, one per previous alignment, oldest first - the restore points undoCopy goes
+    // back through. The current alignment's own painting (copyMask) isn't in there yet.
+    var copyLayers by mutableStateOf<List<CopyLayer>>(emptyList())
+        private set
+
+    // True while the user is asked to confirm or discard copyMask before making a new alignment.
+    var copyRealignPrompt by mutableStateOf(false)
+        private set
+
+    // True from Escape in the 3D viewer until the user saves, ignores or resumes the painting:
+    // ImageScreen then shows the result in 3D, whatever layout was being used.
+    var copyExitPrompt by mutableStateOf(false)
+        private set
+
     // True while Shift is held during the painting phase (see Main.kt's onPreviewKeyEvent): the
     // view temporarily drops the alignment to show the photo as it will be saved.
     var copyUnalignedPreview by mutableStateOf(false)
@@ -121,10 +135,29 @@ class PhotoToolsState {
     var copyBrush by mutableStateOf(CopyBrush.SOFT)
         private set
 
+    // CopyBrushPicker's 3D button, off each time an alignment is completed: while true (and only for the current use of the tool - cleared by
+    // resetAll), painting happens on a flat [left | right] pair shown identically in both halves of the
+    // 3D display, like when picking the points, instead of on the fused 3D photo.
+    var copy3DOff by mutableStateOf(false)
+        private set
+
     val copyFromImageMode: Boolean get() = copyDirection != null
 
     /** True once both alignment points are set - the "Copy from image" tool then paints instead of placing points. */
     val copyPaintingPhase: Boolean get() = copyFromImageMode && copyAlignLeftPoint != null && copyAlignRightPoint != null
+
+    /** Everything painted so far, confirmed or not - what Save writes. Empty = nothing to save or undo. */
+    val allCopyLayers: List<CopyLayer> get() {
+        val left = copyAlignLeftPoint
+        val right = copyAlignRightPoint
+        val mask = copyMask
+        val direction = copyDirection
+        return if (left != null && right != null && mask != null && direction != null && !mask.isEmpty) {
+            copyLayers + CopyLayer(left, right, mask, direction)
+        } else {
+            copyLayers
+        }
+    }
 
     /** The mutual-exclusion guard [startManualAlign]/[startCrop]/[startSpotIssues]/[startClickAlign]/[startCopyFromImage] all share. */
     val anyToolActive: Boolean get() = manualAlignMode || cropMode || spotIssuesMode || clickAlignMode || copyFromImageMode
@@ -149,7 +182,11 @@ class PhotoToolsState {
         copyAlignLeftPoint = null
         copyAlignRightPoint = null
         copyMask = null
+        copyLayers = emptyList()
+        copyRealignPrompt = false
+        copyExitPrompt = false
         copyUnalignedPreview = false
+        copy3DOff = false
     }
 
     /** Applies a finished auto-align/correct-zoom attempt's result - see AppViewModel.performAutoAlign. */
@@ -260,13 +297,72 @@ class PhotoToolsState {
         copyAlignLeftPoint = null
         copyAlignRightPoint = null
         copyMask = null
+        copyLayers = emptyList()
+        copyRealignPrompt = false
+        copyExitPrompt = false
         copyUnalignedPreview = false
+        copy3DOff = false
+    }
+
+    /** Back to picking points - asking first (see [copyRealignPrompt]) if something was painted with the current ones. */
+    fun requestNewCopyAlignment() {
+        if (!copyPaintingPhase) return
+        if (copyMask?.isEmpty == false) copyRealignPrompt = true else startNewCopyAlignment(keepPainting = false)
+    }
+
+    /** Back to picking points; what was painted with the current ones becomes a restore point, or is discarded. */
+    fun startNewCopyAlignment(keepPainting: Boolean) {
+        if (!copyPaintingPhase) return
+        if (keepPainting) copyLayers = allCopyLayers
+        copyRealignPrompt = false
+        copyAlignLeftPoint = null
+        copyAlignRightPoint = null
+        copyMask = null
+        copyUnalignedPreview = false
+    }
+
+    /** Keeps painting with the current alignment. */
+    fun dismissCopyRealignPrompt() {
+        copyRealignPrompt = false
+    }
+
+    /**
+     * Goes back to the previous restore point: drops what was painted since the last one or, if there
+     * is nothing, the last confirmed painting, whose alignment is then current again. Down to the original photo.
+     */
+    fun undoCopy() {
+        if (!copyFromImageMode || copyRealignPrompt) return
+        if (copyMask?.isEmpty == false) {
+            copyMask = null
+            return
+        }
+        val last = copyLayers.lastOrNull() ?: return
+        copyLayers = copyLayers.dropLast(1)
+        copyAlignLeftPoint = last.left
+        copyAlignRightPoint = last.right
+        copyDirection = last.direction
+        copyMask = null
+    }
+
+    /**
+     * CopyBrushPicker's side button: the other eye-half is painted from now on, read from the one painted so far. What
+     * was painted with the current side becomes a restore point (each [CopyLayer] keeps its own side), and the
+     * alignment is kept: the same two points line both eyes up whichever way the copy goes.
+     */
+    fun switchCopyDirection() {
+        val direction = copyDirection ?: return
+        if (copyRealignPrompt || copyExitPrompt) return
+        if (copyMask?.isEmpty == false) copyLayers = allCopyLayers
+        copyMask = null
+        copyDirection = if (direction == CopyDirection.LEFT_TO_RIGHT) CopyDirection.RIGHT_TO_LEFT else CopyDirection.LEFT_TO_RIGHT
     }
 
     /** Records/moves an alignment point during the tool's first phase - same overwrite semantics as [setClickAlignPoint]. */
     fun setCopyAlignPoint(isLeft: Boolean, point: PointFraction) {
         if (!copyFromImageMode || copyPaintingPhase) return
         if (isLeft) copyAlignLeftPoint = point else copyAlignRightPoint = point
+        // Painting starts on the flat layout the points were just picked on; the picker's button turns 3D on.
+        if (copyPaintingPhase) copy3DOff = true
     }
 
     /** Paints one brush segment into the target eye-half's mask - see CopyFromImageMask.stamp. */
@@ -281,14 +377,43 @@ class PhotoToolsState {
         copyBrush = brush
     }
 
-    /** Mouse-wheel brush resizing: [factor] > 1 grows the brush. */
-    fun scaleCopyBrush(factor: Float) {
-        copyBrushRadius = (copyBrushRadius * factor).coerceIn(0.005f, 0.3f)
+    /** Turns 3D off/back on while the "Copy from image" tool is active - see [copy3DOff]. */
+    fun chooseCopy3DOff(off: Boolean) {
+        copy3DOff = off && copyFromImageMode
+    }
+
+    /** Mouse-wheel brush resizing: [factor] > 1 grows the brush. [eyeHeight] sets the smallest size, see minCopyBrushRadius. */
+    fun scaleCopyBrush(factor: Float, eyeHeight: Int) {
+        chooseCopyBrushRadius(copyBrushRadius * factor, eyeHeight)
+    }
+
+    /** CopyBrushPicker's size slider - same limits as the mouse wheel. */
+    fun chooseCopyBrushRadius(radius: Float, eyeHeight: Int) {
+        copyBrushRadius = radius.coerceIn(minCopyBrushRadius(eyeHeight), MaxCopyBrushRadius)
     }
 
     /** Toggled by Main.kt's onPreviewKeyEvent while Shift is held during the painting phase. */
     fun updateCopyUnalignedPreview(active: Boolean) {
         copyUnalignedPreview = active
+    }
+
+    /** Leaves the tool - asking first (see [copyExitPrompt]) if something was painted, confirmed or not. */
+    fun requestExitCopyFromImage() {
+        if (!copyFromImageMode) return
+        if (allCopyLayers.isEmpty()) {
+            cancelCopyFromImage()
+            return
+        }
+        copyExitPrompt = true
+        // Escape turns 3D back on for good: painting resumes in 3D if the dialog is dismissed.
+        copy3DOff = false
+        // Shift's key-up would go to the dialog instead, leaving the preview stuck.
+        copyUnalignedPreview = false
+    }
+
+    /** Goes on with the tool, now with 3D on (see [requestExitCopyFromImage]). */
+    fun dismissCopyExitPrompt() {
+        copyExitPrompt = false
     }
 
     /** Discards the "Copy from image" tool (points/painting or not) without touching disk. */

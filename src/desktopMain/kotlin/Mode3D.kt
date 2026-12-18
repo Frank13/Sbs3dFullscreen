@@ -95,6 +95,10 @@ fun Modifier.shrinkHorizontally(active: Boolean, origin: TransformOrigin): Modif
  * CLAUDE.md describes for every other overlay in this app - so under "3D mode" every
  * ImageScreen/InfoPanel confirmation dialog goes through this instead, keeping each dialog's own
  * title/text/buttons content shared between both renderings.
+ *
+ * [dismissOnBackspace] makes Backspace close the 3D rendering like Escape does, for the dialogs met
+ * while leaving an edit tool with that key (see Main.kt's handleViewerKey). Never set it for a dialog
+ * with a text field, which would no longer get the key.
  */
 @Composable
 fun AdaptiveAlertDialog(
@@ -104,9 +108,11 @@ fun AdaptiveAlertDialog(
     text: @Composable () -> Unit = {},
     confirmButton: @Composable () -> Unit,
     dismissButton: @Composable (() -> Unit)? = null,
+    dismissOnBackspace: Boolean = false,
 ) {
     if (mode3D) {
-        Stereo3DAlertDialog(onDismissRequest = onDismissRequest, title = title, text = text, confirmButton = confirmButton, dismissButton = dismissButton)
+        Stereo3DAlertDialog(onDismissRequest = onDismissRequest, title = title, text = text, confirmButton = confirmButton, dismissButton = dismissButton,
+            dismissOnBackspace = dismissOnBackspace)
     } else {
         AlertDialog(
             onDismissRequest = onDismissRequest,
@@ -140,10 +146,11 @@ fun Stereo3DAlertDialog(
     text: @Composable () -> Unit = {},
     confirmButton: @Composable () -> Unit,
     dismissButton: @Composable (() -> Unit)? = null,
+    dismissOnBackspace: Boolean = false,
 ) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton) }
-        Box(Modifier.fillMaxSize().weight(1f)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton) }
+        Box(Modifier.fillMaxSize().weight(1f)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton, dismissOnBackspace) }
+        Box(Modifier.fillMaxSize().weight(1f)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton, dismissOnBackspace) }
     }
 }
 
@@ -154,6 +161,7 @@ private fun Stereo3DAlertDialogHalf(
     text: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit,
     dismissButton: @Composable (() -> Unit)?,
+    dismissOnBackspace: Boolean,
 ) {
     // Focused (and kept focused - see the doc above) purely so Escape below has an owner to
     // dispatch through; a text() slot's own TextField (see StereoIssueCommentDialog) steals this
@@ -175,7 +183,7 @@ private fun Stereo3DAlertDialogHalf(
                 .focusRequester(cardFocusRequester)
                 .focusable()
                 .onPreviewKeyEvent {
-                    if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                    if (it.type == KeyEventType.KeyDown && (it.key == Key.Escape || (dismissOnBackspace && it.key == Key.Backspace))) {
                         onDismissRequest()
                         true
                     } else {

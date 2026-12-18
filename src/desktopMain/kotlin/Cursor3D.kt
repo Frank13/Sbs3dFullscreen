@@ -128,7 +128,7 @@ val LocalCursorScrubRegistry = compositionLocalOf<CursorScrubRegistry?> { null }
  */
 class CursorDragRegistry {
     /** [onDrag] gets the total displacement since the press, [onTap] the press position (window space). */
-    class Target(val onDragStart: () -> Unit, val onDrag: (total: Offset) -> Unit, val onTap: (Offset) -> Unit) {
+    class Target(val onDragStart: (pressPos: Offset) -> Unit, val onDrag: (total: Offset) -> Unit, val onTap: (Offset) -> Unit) {
         var rect: Rect = Rect.Zero
     }
 
@@ -294,12 +294,12 @@ fun Modifier.cursor3DScrubTarget(onScrub: (Float) -> Unit, onScrubEnd: (Float) -
 
 /**
  * Marks a panel's outer container as movable with the 3D cursor: pressing anywhere on it and moving
- * past the click slop fires [onDragStart] once then [onDrag] with the total displacement since the
+ * past the click slop fires [onDragStart] once (with the press position, window space) then [onDrag] with the total displacement since the
  * press; a press released before that fires [onTap] with its window-space position. See
  * [CursorDragRegistry] for its priority over the other targets. Apply it to the LEFT half's copy only.
  */
 @Composable
-fun Modifier.cursor3DDragTarget(onDragStart: () -> Unit, onDrag: (total: Offset) -> Unit, onTap: (Offset) -> Unit): Modifier {
+fun Modifier.cursor3DDragTarget(onDragStart: (pressPos: Offset) -> Unit, onDrag: (total: Offset) -> Unit, onTap: (Offset) -> Unit): Modifier {
     val registry = LocalCursorDragRegistry.current ?: return this
     val latestOnDragStart = remember { mutableStateOf(onDragStart) }
     val latestOnDrag = remember { mutableStateOf(onDrag) }
@@ -310,7 +310,7 @@ fun Modifier.cursor3DDragTarget(onDragStart: () -> Unit, onDrag: (total: Offset)
         latestOnTap.value = onTap
     }
     val target = remember {
-        CursorDragRegistry.Target({ latestOnDragStart.value() }, { latestOnDrag.value(it) }, { latestOnTap.value(it) })
+        CursorDragRegistry.Target({ latestOnDragStart.value(it) }, { latestOnDrag.value(it) }, { latestOnTap.value(it) })
     }
     DisposableEffect(registry) {
         registry.register(target)
@@ -438,8 +438,9 @@ fun Stereo3DCursorHost(
     onCtrlScroll: ((delta: Float, at: Offset) -> Unit)? = null,
     // Fired with the clamped left-half-local cursor position on every move/press, and null once the
     // pointer leaves the window - see ImageScreen's "Copy from image" brush outline, which follows it.
-    // overTarget = whether that position hovers a registered click/scrub/text/drag target (a control).
-    onCursorMove: (pos: Offset?, overTarget: Boolean) -> Unit = { _, _ -> },
+    // overTarget = whether that position hovers a registered click/scrub/text/drag target (a control),
+    // overPanel = whether it hovers (or is dragging) a movable panel (see CursorDragRegistry).
+    onCursorMove: (pos: Offset?, overTarget: Boolean, overPanel: Boolean) -> Unit = { _, _, _ -> },
     // Mirrors AppViewModel.mode3D (see Mode3D.kt's shrinkHorizontally): when on,
     // every other overlay control is squeezed horizontally by 2, so the cursor dots get the same
     // treatment for visual consistency - squeezed around their own center, which just turns the
@@ -457,6 +458,10 @@ fun Stereo3DCursorHost(
     // ImageScreen.kt's "Copy from image" painting phase, where the brush outline replaces the dot
     // over the photo but the dot is still needed to aim at the Save/Cancel buttons.
     hideDotOffTargets: Boolean = false,
+    // The window is being viewed in plain 2D, both halves side by side (ImageScreen.kt's "Copy from
+    // image" tool on a 2D screen): the cursor is then a single dot that roams over the whole window, and
+    // every "left-half-local" position above is the real, unclamped window position instead.
+    flat: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val registry = remember { CursorHitRegistry() }
@@ -477,6 +482,8 @@ fun Stereo3DCursorHost(
     SideEffect { latestRawClickActive.value = rawClickActive }
     val latestOnRawClick = remember { mutableStateOf(onRawClick) }
     SideEffect { latestOnRawClick.value = onRawClick }
+    val latestFlat = remember { mutableStateOf(flat) }
+    SideEffect { latestFlat.value = flat }
     val latestOnScroll = remember { mutableStateOf(onScroll) }
     SideEffect { latestOnScroll.value = onScroll }
     val latestOnCtrlScroll = remember { mutableStateOf(onCtrlScroll) }
@@ -487,6 +494,7 @@ fun Stereo3DCursorHost(
     fun isOverTarget(pos: Offset) =
         activeDrag != null || dragRegistry.hitTest(pos) != null ||
             registry.hitTest(pos) != null || scrubRegistry.hitTest(pos) != null || textClickRegistry.hitTest(pos) != null
+    fun isOverPanel(pos: Offset) = activeDrag != null || dragRegistry.hitTest(pos) != null
     CompositionLocalProvider(
         LocalCursorHitRegistry provides registry,
         LocalCursorScrubRegistry provides scrubRegistry,
@@ -536,19 +544,20 @@ fun Stereo3DCursorHost(
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val change = event.changes.firstOrNull()
                                 if (change != null) {
-                                    val logical = Offset(change.position.x.coerceIn(0f, halfWidthPx), change.position.y)
+                                    val logical = if (latestFlat.value) change.position
+                                        else Offset(change.position.x.coerceIn(0f, halfWidthPx), change.position.y)
                                     when (event.type) {
                                         PointerEventType.Move -> {
                                             cursorPos = logical
                                             lastMoveTick++
-                                            latestOnCursorMove.value(logical, isOverTarget(logical))
+                                            latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
                                             val scrub = activeScrub
                                             val drag = activeDrag
                                             if (drag != null) {
                                                 val total = logical - dragPressPos
                                                 if (!dragMoved && total.getDistance() > clickSlopPx) {
                                                     dragMoved = true
-                                                    drag.onDragStart()
+                                                    drag.onDragStart(dragPressPos)
                                                 }
                                                 if (dragMoved) drag.onDrag(total)
                                             } else if (scrub != null) {
@@ -560,7 +569,7 @@ fun Stereo3DCursorHost(
                                         PointerEventType.Press -> {
                                             cursorPos = logical
                                             lastMoveTick++
-                                            latestOnCursorMove.value(logical, isOverTarget(logical))
+                                            latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
                                             // A press on a movable panel wins over whatever it
                                             // covers (see CursorDragRegistry). Otherwise:
                                             // A press that lands on a registered scrub target (the
@@ -616,6 +625,8 @@ fun Stereo3DCursorHost(
                                             if (drag != null) {
                                                 activeDrag = null
                                                 if (!dragMoved) drag.onTap(dragPressPos)
+                                                // A drag released off the panel: no longer over it.
+                                                latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
                                             } else if (scrub != null) {
                                                 activeScrub = null
                                                 scrub.onScrubEnd(scrubFraction(scrub, logical))
@@ -658,7 +669,7 @@ fun Stereo3DCursorHost(
                                         PointerEventType.Exit -> {
                                             cursorPos = null
                                             activeDrag = null
-                                            latestOnCursorMove.value(null, false)
+                                            latestOnCursorMove.value(null, false, false)
                                             pressStart = null
                                             pressRawHalfLocal = null
                                             activeScrub = null
@@ -690,7 +701,11 @@ fun Stereo3DCursorHost(
                     // register unconditionally (harmless either way, same rationale as
                     // cursor3DClickTarget's callers), so gating happens here instead.
                     val hoverShiftPercent = (if (useDepthRegistry) depthRegistry.hitTest(pos) else null) ?: CursorShiftPercent
-                    StereoCursorOverlay(pos, halfWidthDp, mode3D, hoverShiftPercent, outlineOnly)
+                    if (flat) {
+                        CursorDot(with(density) { pos.x.toDp() }, with(density) { pos.y.toDp() }, mode3D, outlineOnly)
+                    } else {
+                        StereoCursorOverlay(pos, halfWidthDp, mode3D, hoverShiftPercent, outlineOnly)
+                    }
                 }
             }
         }
