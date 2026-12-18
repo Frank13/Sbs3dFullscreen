@@ -43,6 +43,8 @@ data class PhotoToolActions(
     val onCopyExitDismissed: () -> Unit = {},
     val onCancelCopyFromImage: () -> Unit = {},
     val onSaveCopyFromImage: () -> Unit = {},
+    // Asks for confirmation first (see DeletePhotoDialog); the three below are its choices.
+    val onDeleteRequest: () -> Unit = {},
     val onDeleteCurrentImage: () -> Unit = {},
     val onDeleteKeepingLeft: () -> Unit = {},
     val onDeleteKeepingRight: () -> Unit = {},

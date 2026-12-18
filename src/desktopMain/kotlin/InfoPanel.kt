@@ -213,6 +213,8 @@ fun InfoPanel(
     // dialogs are plain 2D windows; outside a Stereo3DCursorHost, cursor3DClickTarget and
     // cursor3DDepthTarget no-op and the native clickables work as usual.
     stereo: Boolean = true,
+    // True while the caller shows DeletePhotoDialog: hides the panel like its own dialogs do.
+    deletePromptShown: Boolean = false,
 ) {
     // Read off the UI thread and show a spinner meanwhile: EXIF I/O is normally fast, but this
     // guards against a slow/network drive stalling the toggled-open HUD from appearing at all.
@@ -308,24 +310,11 @@ fun InfoPanel(
     )
     val submenus = ToolSubmenus(openSubmenu) { openSubmenu = if (openSubmenu == it) null else it }
 
-    // An unedited stereo pair (GalleryScreen.kt's rawEditedLabel == "raw") gets a 3-way delete
-    // choice (keep left eye as 2D / keep right eye as 2D / delete completely) instead of a plain
-    // confirm, since discarding it loses a pair that was never derived from anything else - an
-    // "_edited"/"_editedN" photo, by contrast, still has its raw original elsewhere, so a plain
-    // confirm is enough.
-    val isRawPhoto = remember(file) { rawEditedLabel(file) == "raw" }
-    var showDeleteConfirmDialog by remember(file) { mutableStateOf(false) }
-    var showDeleteRawChoiceDialog by remember(file) { mutableStateOf(false) }
-    val onDeleteRequest: () -> Unit = {
-        if (isRawPhoto) showDeleteRawChoiceDialog = true else showDeleteConfirmDialog = true
-    }
-
     // Reported up so Main.kt's onPreviewKeyEvent stops hijacking Escape/Space/arrow keys/"A" as
     // app-wide shortcuts while any of the dialogs below is open (see ImageScreen's
     // onDialogShownChanged doc) - under "3D mode" they render in-scene rather than as a
     // separate native window, so those keys would otherwise never reach the dialog itself.
-    val anyDialogOpen = showWarningCommentDialog || showWarningEraseDialog || showLegendDialog ||
-        showDeleteConfirmDialog || showDeleteRawChoiceDialog
+    val anyDialogOpen = showWarningCommentDialog || showWarningEraseDialog || showLegendDialog
     LaunchedEffect(anyDialogOpen) { onDialogOpenChanged(anyDialogOpen) }
     // Toggling the info panel closed (Shift/Ctrl) while a dialog is open removes InfoPanel from
     // composition without ever seeing anyDialogOpen go back to false - reset explicitly so
@@ -336,20 +325,21 @@ fun InfoPanel(
     // still register real cursor3DClickTarget click targets, and since those targets are resolved
     // by the same registry the dialog's own buttons use, an icon happening to sit under/near the
     // dialog card could otherwise still catch a click meant for it.
-    if (!anyDialogOpen && !stereo) {
-        InfoPanelHalf(file, summary, offsetX = 0.dp, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
-    } else if (!anyDialogOpen) {
+    val panelHidden = anyDialogOpen || deletePromptShown
+    if (!panelHidden && !stereo) {
+        InfoPanelHalf(file, summary, offsetX = 0.dp, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools)
+    } else if (!panelHidden) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val halfWidth = maxWidth / 2
             // With 3D mode off (mode3D false), only the left half gets a copy, unshifted.
             val shift = if (mode3D) halfWidth * InfoPanelShiftPercent else 0.dp
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().weight(1f)) {
-                    InfoPanelHalf(file, summary, offsetX = -shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
+                    InfoPanelHalf(file, summary, offsetX = -shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools)
                 }
                 Box(Modifier.fillMaxSize().weight(1f)) {
                     if (mode3D) {
-                        InfoPanelHalf(file, summary, offsetX = shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, onDeleteRequest, showEditTools)
+                        InfoPanelHalf(file, summary, offsetX = shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools)
                     }
                 }
             }
@@ -398,51 +388,63 @@ fun InfoPanel(
             },
         )
     }
-    if (showDeleteConfirmDialog) {
+}
+
+/**
+ * Confirmation before deleting [file], asked by the info panel's Delete button and by the Del key
+ * (see Main.kt's deletePromptShown). Hosted next to InfoPanel rather than inside it, since the key
+ * also works while the panel is closed.
+ */
+@Composable
+fun DeletePhotoDialog(file: File, mode3D: Boolean, actions: PhotoToolActions, onDismiss: () -> Unit) {
+    // An unedited stereo pair (GalleryScreen.kt's rawEditedLabel == "raw") gets a 3-way delete
+    // choice (keep left eye as 2D / keep right eye as 2D / delete completely) instead of a plain
+    // confirm, since discarding it loses a pair that was never derived from anything else - an
+    // "_edited"/"_editedN" photo, by contrast, still has its raw original elsewhere, so a plain
+    // confirm is enough.
+    val isRawPhoto = remember(file) { rawEditedLabel(file) == "raw" }
+    if (isRawPhoto) {
         AdaptiveAlertDialog(
             mode3D = mode3D,
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text(stringResource(Res.string.delete_confirm_dialog_title)) },
-            text = { Text(stringResource(Res.string.delete_confirm_dialog_message)) },
-            confirmButton = {
-                val onClick = { showDeleteConfirmDialog = false; actions.onDeleteCurrentImage() }
-                TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
-                    Text(stringResource(Res.string.delete_button))
-                }
-            },
-            dismissButton = {
-                val onClick = { showDeleteConfirmDialog = false }
-                TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
-                    Text(stringResource(Res.string.cancel))
-                }
-            },
-        )
-    }
-    if (showDeleteRawChoiceDialog) {
-        AdaptiveAlertDialog(
-            mode3D = mode3D,
-            onDismissRequest = { showDeleteRawChoiceDialog = false },
+            onDismissRequest = onDismiss,
             title = { Text(stringResource(Res.string.delete_raw_dialog_title)) },
             text = { Text(stringResource(Res.string.delete_raw_dialog_message)) },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
-                    val onKeepLeft = { showDeleteRawChoiceDialog = false; actions.onDeleteKeepingLeft() }
+                    val onKeepLeft = { onDismiss(); actions.onDeleteKeepingLeft() }
                     TextButton(onClick = onKeepLeft, modifier = Modifier.cursor3DClickTarget(onKeepLeft)) {
                         Text(stringResource(Res.string.delete_keep_left_button))
                     }
-                    val onKeepRight = { showDeleteRawChoiceDialog = false; actions.onDeleteKeepingRight() }
+                    val onKeepRight = { onDismiss(); actions.onDeleteKeepingRight() }
                     TextButton(onClick = onKeepRight, modifier = Modifier.cursor3DClickTarget(onKeepRight)) {
                         Text(stringResource(Res.string.delete_keep_right_button))
                     }
-                    val onDeleteAll = { showDeleteRawChoiceDialog = false; actions.onDeleteCurrentImage() }
+                    val onDeleteAll = { onDismiss(); actions.onDeleteCurrentImage() }
                     TextButton(onClick = onDeleteAll, modifier = Modifier.cursor3DClickTarget(onDeleteAll)) {
                         Text(stringResource(Res.string.delete_completely_button))
                     }
                 }
             },
             dismissButton = {
-                val onClick = { showDeleteRawChoiceDialog = false }
+                TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) {
+                    Text(stringResource(Res.string.cancel))
+                }
+            },
+        )
+    } else {
+        AdaptiveAlertDialog(
+            mode3D = mode3D,
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(Res.string.delete_confirm_dialog_title)) },
+            text = { Text(stringResource(Res.string.delete_confirm_dialog_message)) },
+            confirmButton = {
+                val onClick = { onDismiss(); actions.onDeleteCurrentImage() }
                 TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
+                    Text(stringResource(Res.string.delete_button))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) {
                     Text(stringResource(Res.string.cancel))
                 }
             },

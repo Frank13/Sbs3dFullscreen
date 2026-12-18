@@ -982,6 +982,9 @@ class AppViewModel(
     /** Which eye-half to keep as a standalone 2D photo when deleting an unedited stereo pair - see [performDeleteCurrentImage]. */
     enum class KeepHalfSide { LEFT, RIGHT }
 
+    /** What asked for a delete: the info panel's button or the Del key (analytics only). */
+    enum class DeleteSource { BUTTON, KEY }
+
     /**
      * Deletes the currently shown photo by moving it to the Windows Recycle Bin (see
      * [moveToRecycleBin]), so a mistaken delete can be restored. With [keepHalf] set (InfoPanel's delete tool
@@ -996,7 +999,7 @@ class AppViewModel(
      * delete (e.g. a locked file) simply leaves the photo in place rather than desyncing the list
      * from disk.
      */
-    suspend fun performDeleteCurrentImage(keepHalf: KeepHalfSide? = null) {
+    suspend fun performDeleteCurrentImage(source: DeleteSource, keepHalf: KeepHalfSide? = null) {
         if (!canEditPhotos) return
         val file = currentImage ?: return
         isAligning = true
@@ -1009,7 +1012,7 @@ class AppViewModel(
                 withContext(Dispatchers.IO) { moveToRecycleBin(file) }
                 imageFiles = imageFiles.toMutableList().apply { this[currentImageIndex] = saved.file }
                 photoTools.resetAll()
-                Analytics.logEvent("photo_delete", mapOf("keep_half" to keepHalf.name.lowercase()))
+                Analytics.logEvent("photo_delete", mapOf("keep_half" to keepHalf.name.lowercase(), "source" to source.name.lowercase()))
             } else {
                 val deleted = withContext(Dispatchers.IO) { moveToRecycleBin(file) }
                 if (!deleted) return
@@ -1021,7 +1024,7 @@ class AppViewModel(
                     currentImageIndex = currentImageIndex.coerceAtMost(newFiles.lastIndex)
                     photoTools.resetAll()
                 }
-                Analytics.logEvent("photo_delete", mapOf("keep_half" to "none"))
+                Analytics.logEvent("photo_delete", mapOf("keep_half" to "none", "source" to source.name.lowercase()))
             }
         } finally {
             isAligning = false

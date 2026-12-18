@@ -194,6 +194,9 @@ fun ImageScreen(
     onDiscardAlignedPreviewAndNavigate: () -> Unit = {},
     onCancelPendingNavigation: () -> Unit = {},
     photoToolActions: PhotoToolActions = PhotoToolActions(),
+    // Shows DeletePhotoDialog, whether or not the info panel is open (see Main.kt's deletePromptShown).
+    deletePromptShown: Boolean = false,
+    onDeletePromptDismissed: () -> Unit = {},
     onKeepBestOfEachOnlyChosen: (Boolean) -> Unit = {},
     onFavoritesOnlyChosen: (Boolean) -> Unit = {},
     onExcludeStereoIssuesChosen: (Boolean) -> Unit = {},
@@ -339,7 +342,7 @@ fun ImageScreen(
     // Closed as soon as Save is chosen, while copyExitPrompt lasts until the tool ends.
     val copyExitDialogShown = copyExitPrompt && !isAligning && !copyDisplayOnly
     val anyDialogShown = infoPanelDialogOpen || showShareDialog || showSettingsDialog || pendingNavigation != null ||
-        (copyRealignPrompt && !copyDisplayOnly) || copyExitDialogShown
+        (copyRealignPrompt && !copyDisplayOnly) || copyExitDialogShown || deletePromptShown
     LaunchedEffect(anyDialogShown) {
         onDialogShownChanged(anyDialogShown)
         if (!anyDialogShown) onRequestKeyboardFocus()
@@ -688,6 +691,7 @@ fun ImageScreen(
                         ),
                         actions = photoToolActions,
                         showEditTools = showEditTools,
+                        deletePromptShown = deletePromptShown,
                     )
                 }
                 // After the menu and info panel: its presses win over theirs (see Stereo3DCursorHost),
@@ -764,7 +768,7 @@ fun ImageScreen(
                 // Rendered here rather than after Stereo3DCursorHost's closing brace (as an
                 // ImageScreen-level sibling) so they stay descendants of its pointerInput Box and
                 // LocalCursorHitRegistry CompositionLocalProvider - same reasoning as InfoPanel's
-                // own dialogs (its showDeleteConfirmDialog/showWarningEraseDialog/... below), which
+                // own dialogs (its showWarningCommentDialog/showWarningEraseDialog/...), which
                 // is why the cursor dot stays visible and cursor3DClickTarget works over THOSE but
                 // not over a dialog declared outside this Box under "3D mode" (a sibling
                 // dialog escapes both).
@@ -791,6 +795,9 @@ fun ImageScreen(
                         onDiscard = { photoToolActions.onNewCopyAlignmentConfirmed(false) },
                         onCancel = photoToolActions.onNewCopyAlignmentDismissed,
                     )
+                }
+                if (deletePromptShown) {
+                    DeletePhotoDialog(file, mode3D, photoToolActions, onDismiss = onDeletePromptDismissed)
                 }
                 if (showShareDialog) {
                     ShareTypeDialog(

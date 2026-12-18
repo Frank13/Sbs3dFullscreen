@@ -242,6 +242,12 @@ private fun runApp(args: Array<String>) = application {
     // shortcuts instead of letting them reach the dialog's own TextField/buttons.
     var imageDialogShown by remember { mutableStateOf(false) }
 
+    // DeletePhotoDialog, asked by the info panel's Delete button or the Del key. Shown by ImageScreen,
+    // or by the remote control window when there is one. Dropped when the photo or the screen changes.
+    var deletePromptShown by remember(viewModel.currentImage, viewModel.screen) { mutableStateOf(false) }
+    // What opened it, for the photo_delete analytics event.
+    var deletePromptSource by remember { mutableStateOf(AppViewModel.DeleteSource.BUTTON) }
+
     // The current video's audio output devices (see VideoPlayerState.audioDevices), for the 2D
     // remote control window's "Audio output" picker - the 3D viewer's own menu is hidden there.
     var videoAudioDevices by remember { mutableStateOf<List<AudioDevice>>(emptyList()) }
@@ -482,6 +488,24 @@ private fun runApp(args: Array<String>) = application {
                     }
                     true
                 }
+                Key.Delete -> {
+                    // Same conditions as the info panel's Delete button (see AlignButtonsRow):
+                    // not for a video, a playlist, a running task or an unsaved aligned preview.
+                    if (viewModel.screen == Screen.ImageView && viewModel.currentImage != null &&
+                        viewModel.playingPlaylist == null && !viewModel.isAligning &&
+                        tools.alignedPreview == null && !isEnteringFullscreen
+                    ) {
+                        deletePromptSource = AppViewModel.DeleteSource.KEY
+                        deletePromptShown = true
+                        // The dialog is in the remote control window then: focus it, so that
+                        // the keyboard reaches the dialog even if the viewer had the focus.
+                        if (remoteControlBounds != null) remoteAwtWindow[0]?.let {
+                            it.toFront()
+                            it.requestFocus()
+                        }
+                    }
+                    true
+                }
                 else -> false
             }
         }
@@ -570,9 +594,13 @@ private fun runApp(args: Array<String>) = application {
         onCopyExitDismissed = viewModel::dismissCopyExitPrompt,
         onCancelCopyFromImage = viewModel::cancelCopyFromImage,
         onSaveCopyFromImage = { coroutineScope.launch { viewModel.performSaveCopyFromImage() } },
-        onDeleteCurrentImage = { coroutineScope.launch { viewModel.performDeleteCurrentImage() } },
-        onDeleteKeepingLeft = { coroutineScope.launch { viewModel.performDeleteCurrentImage(AppViewModel.KeepHalfSide.LEFT) } },
-        onDeleteKeepingRight = { coroutineScope.launch { viewModel.performDeleteCurrentImage(AppViewModel.KeepHalfSide.RIGHT) } },
+        onDeleteRequest = {
+            deletePromptSource = AppViewModel.DeleteSource.BUTTON
+            deletePromptShown = true
+        },
+        onDeleteCurrentImage = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource) } },
+        onDeleteKeepingLeft = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource, AppViewModel.KeepHalfSide.LEFT) } },
+        onDeleteKeepingRight = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource, AppViewModel.KeepHalfSide.RIGHT) } },
     )
 
     // Bumped by the window exception handler below to throw away a crashed Window and compose a
@@ -1200,6 +1228,9 @@ private fun runApp(args: Array<String>) = application {
                                                         coroutineScope.launch { viewModel.performShare(type, destination) }
                                                     },
                                                     photoToolActions = photoToolActionsFor(file),
+                                                    // In the 2D remote window instead when there is one, like the info panel.
+                                                    deletePromptShown = deletePromptShown && remoteControlBounds == null,
+                                                    onDeletePromptDismissed = { deletePromptShown = false },
                                                     onImageLoaded = finishEnteringFullscreen,
                                                     onRequestKeyboardFocus = { focusRequester.requestFocus() },
                                                     onDialogShownChanged = { imageDialogShown = it },
@@ -1431,6 +1462,8 @@ private fun runApp(args: Array<String>) = application {
                                 RemoteControlContent(
                                     viewModel = viewModel,
                                     photoToolActions = remember(file) { file?.let { photoToolActionsFor(it) } ?: PhotoToolActions() },
+                                    deletePromptShown = deletePromptShown,
+                                    onDeletePromptDismissed = { deletePromptShown = false },
                                     photoUnreadable = photoUnreadable,
                                     onCtrlZoomed = { ctrlUsedForZoom[0] = true },
                                     onRequestKeyboardFocus = { remoteFocusRequester.requestFocus() },

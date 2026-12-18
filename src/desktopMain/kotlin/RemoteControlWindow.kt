@@ -71,6 +71,8 @@ import kotlin.time.Duration.Companion.milliseconds
 fun RemoteControlContent(
     viewModel: AppViewModel,
     photoToolActions: PhotoToolActions,
+    deletePromptShown: Boolean,
+    onDeletePromptDismissed: () -> Unit,
     photoUnreadable: Boolean,
     onCtrlZoomed: () -> Unit,
     onRequestKeyboardFocus: () -> Unit,
@@ -83,7 +85,9 @@ fun RemoteControlContent(
     var exifFailedToken by remember { mutableStateOf(0) }
     var infoPanelDialogOpen by remember { mutableStateOf(false) }
     var menuDialogOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(infoPanelDialogOpen, menuDialogOpen) { onDialogOpenChanged(infoPanelDialogOpen || menuDialogOpen) }
+    LaunchedEffect(infoPanelDialogOpen, menuDialogOpen, deletePromptShown) {
+        onDialogOpenChanged(infoPanelDialogOpen || menuDialogOpen || deletePromptShown)
+    }
     val scrollState = rememberScrollState()
     Box(modifier = Modifier.fillMaxSize().background(RemoteBackground)) {
         val copyFile = viewModel.currentImage.takeIf { viewModel.photoTools.copyFromImageMode }
@@ -183,7 +187,11 @@ fun RemoteControlContent(
                                 actions = photoToolActions,
                                 showEditTools = viewModel.playingPlaylist == null,
                                 stereo = false,
+                                deletePromptShown = deletePromptShown,
                             )
+                            if (deletePromptShown) {
+                                DeletePhotoDialog(file, mode3D = false, photoToolActions, onDismiss = onDeletePromptDismissed)
+                            }
                         } else if (file != null) {
                             Text(file.name, color = Color.White, modifier = Modifier.padding(start = 24.dp, bottom = 24.dp))
                         }

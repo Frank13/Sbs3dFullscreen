@@ -139,7 +139,7 @@ class AppViewModelNavigationTest {
         vm.startClickAlign()
         assertFalse(vm.photoTools.cropMode || vm.photoTools.manualAlignMode || vm.photoTools.spotIssuesMode || vm.photoTools.clickAlignMode)
 
-        vm.performDeleteCurrentImage()
+        vm.performDeleteCurrentImage(AppViewModel.DeleteSource.BUTTON)
         assertTrue(photoFiles[0].exists(), "a playlist photo must not be deleted from the slideshow")
         assertEquals(photoFiles, vm.imageFiles)
     }
