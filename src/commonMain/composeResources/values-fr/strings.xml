@@ -291,4 +291,9 @@
     <string name="whats_new_v170_item_1">Nouveau mode d'alignement automatique vertical</string>
     <string name="whats_new_v170_item_2">Choix de la position de la fenêtre stéréo après l'alignement automatique</string>
     <string name="whats_new_v170_item_3">Corrections de bugs et petites améliorations</string>
+
+    <!-- v1.8.0 -->
+    <string name="whats_new_v180_item_1">Outil « Copier depuis l'image » repensé</string>
+    <string name="whats_new_v180_item_2">Affichage de la disparité globale dans le panneau d'informations</string>
+    <string name="whats_new_v180_item_3">Corrections de bugs et petites améliorations</string>
 </resources>

@@ -1,6 +1,6 @@
 ---
 name: whats-new-release
-description: Prepare a new SBS 3D Viewer release publication - first checks the Windows app is in sync with the Camera 3D Android app (stops and proposes a sync if not), proposes up to 3 "What's new" items from the git history, bumps appVersion, writes the EN/FR strings, and tells the user which Microsoft Store screenshots are now outdated and must be regenerated and re-uploaded. Use when the user wants to publish/release a new version or add a "What's new" entry.
+description: Prepare a new SBS 3D Viewer release publication - first checks the Windows app is in sync with the Camera 3D Android app (stops and proposes a sync if not), offers a code review of the changes since the last release, proposes up to 3 "What's new" items from the git history, bumps appVersion, writes the EN/FR strings, and tells the user which Microsoft Store screenshots are now outdated and must be regenerated and re-uploaded. Use when the user wants to publish/release a new version or add a "What's new" entry.
 ---
 
 Prepare the publication of a new release. Reword the user's prompt in idiomatic English first (project rule), then follow these steps.
@@ -45,9 +45,23 @@ Get-ChildItem "$android\app\src\main\java" -Recurse -Filter *.kt |
 if ($diffs) { $diffs } else { "IN SYNC" }
 ```
 
-- If it prints `IN SYNC`, say so in one line and go on to step 2.
-- Otherwise **stop the skill here**: list the differences to the user, explain that the release would ship code out of step with the Android app, and propose to sync first (run `./tools/sync-from-android.ps1`, fix the sync script's file list for any `SHARED FILE NOT IN SYNC SCRIPT` entry, then `./gradlew.bat compileKotlinDesktop`). Ask with one `AskUserQuestion` (header "Sync") offering "Sync with Android now" (recommended) and "Release without syncing". Only continue to step 2 if they explicitly choose to release without syncing; after a sync, tell them to re-run `/whats-new-release` once the build is green (the sync itself is a change to review and commit, and step 3's history must include it).
+- If it prints `IN SYNC`, say so in one line and go on to step 1b.
+- Otherwise **stop the skill here**: list the differences to the user, explain that the release would ship code out of step with the Android app, and propose to sync first (run `./tools/sync-from-android.ps1`, fix the sync script's file list for any `SHARED FILE NOT IN SYNC SCRIPT` entry, then `./gradlew.bat compileKotlinDesktop`). Ask with one `AskUserQuestion` (header "Sync") offering "Sync with Android now" (recommended) and "Release without syncing". Only continue to step 1b if they explicitly choose to release without syncing; after a sync, tell them to re-run `/whats-new-release` once the build is green (the sync itself is a change to review and commit, and step 3's history must include it).
 - A `DIFFERENT` file may also mean someone edited the Windows copy, which is forbidden (project rule) - point it out, never "fix" it by editing the Windows copy.
+
+### 1b. Optional code review of the release changes
+
+Find the last release commit `<baseline>` as described in step 3, then list what changed since: `git log --oneline <baseline>..HEAD` and `git diff --stat <baseline>..HEAD`. If there are uncommitted source changes (`git status --short`), mention them: the range below doesn't cover them.
+
+Skip this step, saying so in one line, if the changes are only strings, translations, docs or build config. Otherwise show a short summary (number of commits, main files touched) and ask with one `AskUserQuestion` (header "Code review") whether to run a code review before releasing.
+
+If the user agrees, invoke the `code-review` skill at `medium` effort (unless the user asks for another level) on `<baseline>..HEAD` or, if a range isn't accepted, on the list of changed source files. Never pass `--fix`.
+
+Present the findings, then ask the user which ones to fix before continuing. Fix only those they pick:
+- A finding in a file synced from Android (under a `fr/camera3d/camera` folder, or `strings_shared.xml`) is never fixed in the Windows copy: report it, and with the user's agreement fix the Android original. The apps are then out of step, so go back to step 1 and sync.
+- After any fix, run `./gradlew.bat compileKotlinDesktop compileTestKotlinDesktop`. The fixes are uncommitted, so step 3's `<baseline>..HEAD` doesn't show them: take them into account there too.
+
+Then continue with step 2.
 
 ### 2. Version
 
@@ -118,5 +132,6 @@ If any screenshot is outdated, **always ask the user** (one `AskUserQuestion`, h
 
 - Never edit existing release entries or strings, only add.
 - Always start with the Android sync check (step 1); stop and propose a sync if it fails.
+- Always offer the code review (step 1b) unless there is no code change; never run it, or fix a finding, without the user's agreement.
 - 1 to 3 items per release (3 is a maximum), each under ~60 characters; the optional last item may be the generic "Bug fixes and small improvements".
 - Nothing is committed or published unless the user asks.
