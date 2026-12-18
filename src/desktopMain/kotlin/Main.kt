@@ -243,8 +243,11 @@ private fun runApp(args: Array<String>) = application {
     var imageDialogShown by remember { mutableStateOf(false) }
 
     // DeletePhotoDialog, asked by the info panel's Delete button or the Del key. Shown by ImageScreen,
-    // or by the remote control window when there is one. Dropped when the photo or the screen changes.
-    var deletePromptShown by remember(viewModel.currentImage, viewModel.screen) { mutableStateOf(false) }
+    // or by the remote control window when there is one. Holds the photo it's about, and is dropped when
+    // the photo or the screen changes. Always the same state object, as the remote window keeps callbacks setting it.
+    var deletePromptFile by remember { mutableStateOf<File?>(null) }
+    val deletePromptShown = deletePromptFile != null && deletePromptFile == viewModel.currentImage && viewModel.screen == Screen.ImageView
+    LaunchedEffect(viewModel.currentImage, viewModel.screen) { deletePromptFile = null }
     // What opened it, for the photo_delete analytics event.
     var deletePromptSource by remember { mutableStateOf(AppViewModel.DeleteSource.BUTTON) }
 
@@ -360,6 +363,16 @@ private fun runApp(args: Array<String>) = application {
         viewModel.closeImageView()
     }
 
+    // For a dialog shown in the remote control window, if there is one: the keyboard must reach it even
+    // if the viewer had the focus, and it must be visible even if that window was minimized.
+    fun focusRemoteWindow() {
+        if (remoteControlBounds == null) return
+        val remoteWindow = remoteAwtWindow[0] ?: return
+        (remoteWindow as? java.awt.Frame)?.let { it.extendedState = it.extendedState and java.awt.Frame.ICONIFIED.inv() }
+        remoteWindow.toFront()
+        remoteWindow.requestFocus()
+    }
+
     // Shared by the viewer window's root Box and the remote control window (see
     // RemoteControlWindow.kt), so the viewer shortcuts work whichever of the two has focus.
     val handleViewerKey: (KeyEvent) -> Boolean = { event ->
@@ -371,9 +384,13 @@ private fun runApp(args: Array<String>) = application {
             tools.cropMode -> viewModel::cancelCrop
             tools.spotIssuesMode -> viewModel::cancelSpotIssues
             tools.clickAlignMode -> viewModel::cancelClickAlign
-            // Only when operated on the 3D screen itself, not from the remote control window or in 2D.
-            tools.copyFromImageMode && viewModel.mode3D && remoteControlBounds == null -> viewModel::requestExitCopyFromImage
-            tools.copyFromImageMode -> viewModel::cancelCopyFromImage
+            tools.copyFromImageMode -> {
+                {
+                    viewModel.requestExitCopyFromImage()
+                    // Its dialog is in the remote control window when there is one.
+                    if (tools.copyExitPrompt) focusRemoteWindow()
+                }
+            }
             else -> null
         }
         if (imageDialogShown) {
@@ -496,13 +513,9 @@ private fun runApp(args: Array<String>) = application {
                         tools.alignedPreview == null && !isEnteringFullscreen
                     ) {
                         deletePromptSource = AppViewModel.DeleteSource.KEY
-                        deletePromptShown = true
-                        // The dialog is in the remote control window then: focus it, so that
-                        // the keyboard reaches the dialog even if the viewer had the focus.
-                        if (remoteControlBounds != null) remoteAwtWindow[0]?.let {
-                            it.toFront()
-                            it.requestFocus()
-                        }
+                        deletePromptFile = viewModel.currentImage
+                        // The dialog is in the remote control window when there is one.
+                        focusRemoteWindow()
                     }
                     true
                 }
@@ -596,7 +609,7 @@ private fun runApp(args: Array<String>) = application {
         onSaveCopyFromImage = { coroutineScope.launch { viewModel.performSaveCopyFromImage() } },
         onDeleteRequest = {
             deletePromptSource = AppViewModel.DeleteSource.BUTTON
-            deletePromptShown = true
+            deletePromptFile = file
         },
         onDeleteCurrentImage = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource) } },
         onDeleteKeepingLeft = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource, AppViewModel.KeepHalfSide.LEFT) } },
@@ -1230,7 +1243,7 @@ private fun runApp(args: Array<String>) = application {
                                                     photoToolActions = photoToolActionsFor(file),
                                                     // In the 2D remote window instead when there is one, like the info panel.
                                                     deletePromptShown = deletePromptShown && remoteControlBounds == null,
-                                                    onDeletePromptDismissed = { deletePromptShown = false },
+                                                    onDeletePromptDismissed = { deletePromptFile = null },
                                                     onImageLoaded = finishEnteringFullscreen,
                                                     onRequestKeyboardFocus = { focusRequester.requestFocus() },
                                                     onDialogShownChanged = { imageDialogShown = it },
@@ -1463,7 +1476,7 @@ private fun runApp(args: Array<String>) = application {
                                     viewModel = viewModel,
                                     photoToolActions = remember(file) { file?.let { photoToolActionsFor(it) } ?: PhotoToolActions() },
                                     deletePromptShown = deletePromptShown,
-                                    onDeletePromptDismissed = { deletePromptShown = false },
+                                    onDeletePromptDismissed = { deletePromptFile = null },
                                     photoUnreadable = photoUnreadable,
                                     onCtrlZoomed = { ctrlUsedForZoom[0] = true },
                                     onRequestKeyboardFocus = { remoteFocusRequester.requestFocus() },

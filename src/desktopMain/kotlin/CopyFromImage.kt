@@ -1,12 +1,14 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asComposeImageBitmap
-import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Rect as SkiaRect
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -37,6 +39,10 @@ enum class CopyDirection {
 // pixels rather than a blurred mask pixel.
 private const val MaskMaxSide = 4096
 
+// Side of the square tiles the mask is drawn with, in mask pixels - a power of 2, see TileShift.
+private const val TileShift = 8
+private const val TileSize = 1 shl TileShift
+
 /**
  * The brushes offered by [CopyBrushPicker]. Inside [hardCoreFraction] of the brush radius the copy is
  * fully opaque; from there to the edge it fades smoothly to 0. Below 1, that limit is also drawn as
@@ -52,8 +58,9 @@ enum class CopyBrush(val hardCoreFraction: Float) {
  * The painted area of the "Copy from image" tool: one alpha byte per mask pixel over the TARGET
  * eye-half (see [CopyDirection]), 255 = fully replaced by the aligned source pixel, 0 = untouched.
  * Kept separate from the photo itself (rather than painting straight into a bitmap copy) so the
- * live preview only needs to redraw this small mask, not the whole full-resolution photo, on every
- * mouse move - see ImageScreen's CopyFromImageHalf, which composites it on the fly.
+ * live preview only needs to update this mask, not the whole full-resolution photo, on every
+ * mouse move - see ImageScreen's CopyFromImageHalf, which composites it on the fly. A full-resolution
+ * mask is over 10 MB, so it's drawn as small tiles of which only those a stroke changed are rebuilt.
  *
  * Each dab takes the max with what's already there rather than accumulating, so going back over an
  * area within one stroke doesn't harden [CopyBrush.SOFT]'s edge.
@@ -63,6 +70,12 @@ class CopyFromImageMask(eyeWidth: Int, eyeHeight: Int) {
     val width = (eyeWidth * scale).roundToInt().coerceAtLeast(1)
     val height = (eyeHeight * scale).roundToInt().coerceAtLeast(1)
     private val alpha = ByteArray(width * height)
+
+    // Row by row. A null image: nothing painted there yet. Only used on the UI thread, like stamp.
+    private val tileColumns = (width + TileSize - 1) / TileSize
+    private val tileRows = (height + TileSize - 1) / TileSize
+    private val tileImages = arrayOfNulls<Image>(tileColumns * tileRows)
+    private val tileDirty = BooleanArray(tileColumns * tileRows)
 
     // Bumped on every stamp so Compose redraws the preview - the ByteArray itself isn't observable.
     var version by mutableStateOf(0)
@@ -103,29 +116,63 @@ class CopyFromImageMask(eyeWidth: Int, eyeHeight: Int) {
         for (y in y0..y1) {
             val dy = y + 0.5f - cy
             val rowStart = y * width
+            val tileRowStart = (y shr TileShift) * tileColumns
             for (x in x0..x1) {
                 val dx = x + 0.5f - cx
                 val dSq = dx * dx + dy * dy
                 if (dSq >= rSq) continue
                 val index = rowStart + x
-                if (dSq <= coreSq) {
-                    alpha[index] = 255.toByte()
-                    continue
+                val value = if (dSq <= coreSq) 255 else {
+                    val u = (r - sqrt(dSq)) / soft
+                    (u * u * (3f - 2f * u) * 255f).roundToInt()
                 }
-                val u = (r - sqrt(dSq)) / soft
-                val value = (u * u * (3f - 2f * u) * 255f).roundToInt()
-                if (value > (alpha[index].toInt() and 0xFF)) alpha[index] = value.toByte()
+                if (value > (alpha[index].toInt() and 0xFF)) {
+                    alpha[index] = value.toByte()
+                    tileDirty[tileRowStart + (x shr TileShift)] = true
+                }
             }
         }
     }
 
-    /** Alpha-only bitmap for the live preview's DstIn compositing - see ImageScreen's CopyFromImageHalf. */
-    fun toImageBitmap(): ImageBitmap {
-        val bitmap = Bitmap()
-        bitmap.allocPixels(ImageInfo(width, height, ColorType.ALPHA_8, ColorAlphaType.PREMUL))
-        bitmap.installPixels(alpha)
-        bitmap.setImmutable()
-        return bitmap.asComposeImageBitmap()
+    /**
+     * Draws the mask's alpha over the [drawnWidth] x [drawnHeight] area at [left], [top] of [canvas], for the live
+     * preview's compositing - see ImageScreen's CopyFromImageHalf. Reads [version], so a Compose draw
+     * block calling this is redrawn after each stroke segment.
+     */
+    fun draw(canvas: Canvas, left: Float, top: Float, drawnWidth: Float, drawnHeight: Float) {
+        if (isEmpty) return
+        canvas.save()
+        canvas.translate(left, top)
+        canvas.scale(drawnWidth / width, drawnHeight / height)
+        // No antialiasing: it would blend the edges shared by two tiles into visible seams.
+        Paint().use { paint ->
+            paint.isAntiAlias = false
+            for (tile in tileImages.indices) {
+                val image = tileImage(tile) ?: continue
+                val x = (tile % tileColumns * TileSize).toFloat()
+                val y = (tile / tileColumns * TileSize).toFloat()
+                val w = image.width.toFloat()
+                val h = image.height.toFloat()
+                canvas.drawImageRect(image, SkiaRect.makeWH(w, h), SkiaRect.makeXYWH(x, y, w, h), SamplingMode.LINEAR, paint, true)
+            }
+        }
+        canvas.restore()
+    }
+
+    /** The up-to-date image of [tile]. The replaced one is freed right away: what was already drawn with it keeps its own reference. */
+    private fun tileImage(tile: Int): Image? {
+        if (!tileDirty[tile]) return tileImages[tile]
+        val x0 = tile % tileColumns * TileSize
+        val y0 = tile / tileColumns * TileSize
+        val w = min(TileSize, width - x0)
+        val h = min(TileSize, height - y0)
+        val bytes = ByteArray(w * h)
+        for (row in 0 until h) alpha.copyInto(bytes, row * w, (y0 + row) * width + x0, (y0 + row) * width + x0 + w)
+        val image = Image.makeRaster(ImageInfo(w, h, ColorType.ALPHA_8, ColorAlphaType.PREMUL), bytes, w)
+        tileImages[tile]?.close()
+        tileImages[tile] = image
+        tileDirty[tile] = false
+        return image
     }
 
     /** Single-channel 8-bit Mat of the mask at its own (reduced) resolution - see [CopyFromImage.saveCopyFromImage]. */

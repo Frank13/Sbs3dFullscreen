@@ -548,6 +548,12 @@ fun Stereo3DCursorHost(
                                         else Offset(change.position.x.coerceIn(0f, halfWidthPx), change.position.y)
                                     when (event.type) {
                                         PointerEventType.Move -> {
+                                            // The release went elsewhere, e.g. to a 2D dialog opened during the drag.
+                                            if (rectDragStart != null && !change.pressed) {
+                                                rectDragStart = null
+                                                pressRawHalfLocal = null
+                                                latestOnRectDragChange.value(null, null)
+                                            }
                                             cursorPos = logical
                                             lastMoveTick++
                                             latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))

@@ -87,6 +87,19 @@ class GlobalDisparityTest {
     }
 
     @Test
+    fun `a measured disparity doesn't replace a plain text description`() {
+        for (caption in listOf("My holidays", "2024", "{not json")) {
+            val source = realJpeg("source.jpg")
+            assertTrue(Exif.modifyExif(source, "ImageDescription", caption))
+            val dest = realJpeg("dest.jpg")
+
+            assertNull(Exif.copyExif(source, dest, Exif3d.descriptionWithGlobalDisparity(source) { 4.5 }))
+
+            assertEquals(caption, Exif.getExifTag(dest, "ImageDescription"))
+        }
+    }
+
+    @Test
     fun `manual align and keep half update the saved disparity`() {
         val source = jpegWithDisparity("source.jpg", 3.0)
 

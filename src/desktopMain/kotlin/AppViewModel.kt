@@ -907,7 +907,7 @@ class AppViewModel(
         photoTools.updateCopyUnalignedPreview(active)
     }
 
-    /** Escape in the 3D viewer - may ask first, see PhotoToolsState.copyExitPrompt. Ignored while saving. */
+    /** Escape or Backspace - may ask first, see PhotoToolsState.copyExitPrompt. Ignored while saving. */
     fun requestExitCopyFromImage() {
         if (isAligning) return
         photoTools.requestExitCopyFromImage()

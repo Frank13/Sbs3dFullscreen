@@ -116,8 +116,8 @@ class PhotoToolsState {
     var copyRealignPrompt by mutableStateOf(false)
         private set
 
-    // True from Escape in the 3D viewer until the user saves, ignores or resumes the painting:
-    // ImageScreen then shows the result in 3D, whatever layout was being used.
+    // True from Escape or Backspace until the user saves, ignores or resumes the painting: ImageScreen
+    // then shows the plain result (in 3D under "3D mode"), whatever layout was being used.
     var copyExitPrompt by mutableStateOf(false)
         private set
 
@@ -307,7 +307,13 @@ class PhotoToolsState {
     /** Back to picking points - asking first (see [copyRealignPrompt]) if something was painted with the current ones. */
     fun requestNewCopyAlignment() {
         if (!copyPaintingPhase) return
-        if (copyMask?.isEmpty == false) copyRealignPrompt = true else startNewCopyAlignment(keepPainting = false)
+        if (copyMask?.isEmpty != false) {
+            startNewCopyAlignment(keepPainting = false)
+            return
+        }
+        copyRealignPrompt = true
+        // Shift's key-up would go to the dialog instead, leaving the preview stuck.
+        copyUnalignedPreview = false
     }
 
     /** Back to picking points; what was painted with the current ones becomes a restore point, or is discarded. */

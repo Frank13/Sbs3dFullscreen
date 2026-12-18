@@ -1,4 +1,5 @@
 import fr.camera3d.camera.shared.Desc3d
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -77,14 +78,24 @@ object Exif3d {
 
     /**
      * The ImageDescription to save with an edited copy of [file] once its global disparity went through
-     * [update]. Null if nothing changes - the original tag, maybe a plain text written by another app,
-     * must then be kept - or if [file]'s EXIF can't be read.
+     * [update]. Null if the original tag must be kept: nothing changes, it's a plain text written by
+     * another app (a caption is worth more than the disparity), or [file]'s EXIF can't be read.
      */
     fun descriptionWithGlobalDisparity(file: File, update: (Double?) -> Double?): String? {
+        if (hasForeignDescription(file)) return null
         val current = readDescForUpdate(file) ?: return null
         val updated = current.copy(globalDisparityPercent = update(current.globalDisparityPercent))
         return if (updated == current) null else updated.toString()
     }
+
+    /** True if the ImageDescription is a text that isn't a Desc3d JSON object, which Desc3d.parse reads as an empty Desc3d. */
+    private fun hasForeignDescription(file: File): Boolean {
+        val text = runCatching { Exif.getExifTag(file, "ImageDescription") }.getOrNull()
+        if (text.isNullOrBlank()) return false
+        return runCatching { jsonMapper.readTree(text).isObject }.getOrDefault(false).not()
+    }
+
+    private val jsonMapper = jacksonObjectMapper()
 
     /** Success(null) when the file simply has no Desc3d; Failure when its EXIF can't be read/parsed. */
     private fun readDesc(file: File): Result<Desc3d?> = runCatching {

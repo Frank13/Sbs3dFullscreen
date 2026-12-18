@@ -96,7 +96,7 @@ fun Modifier.shrinkHorizontally(active: Boolean, origin: TransformOrigin): Modif
  * ImageScreen/InfoPanel confirmation dialog goes through this instead, keeping each dialog's own
  * title/text/buttons content shared between both renderings.
  *
- * [dismissOnBackspace] makes Backspace close the 3D rendering like Escape does, for the dialogs met
+ * [dismissOnBackspace] makes Backspace close either rendering like Escape does, for the dialogs met
  * while leaving an edit tool with that key (see Main.kt's handleViewerKey). Never set it for a dialog
  * with a text field, which would no longer get the key.
  */
@@ -114,8 +114,19 @@ fun AdaptiveAlertDialog(
         Stereo3DAlertDialog(onDismissRequest = onDismissRequest, title = title, text = text, confirmButton = confirmButton, dismissButton = dismissButton,
             dismissOnBackspace = dismissOnBackspace)
     } else {
+        // Backspace only reaches the dialog if something in it has the focus.
+        val focusRequester = remember { FocusRequester() }
+        if (dismissOnBackspace) LaunchedEffect(Unit) { focusRequester.requestFocus() }
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            modifier = if (!dismissOnBackspace) Modifier else Modifier
+                .onPreviewKeyEvent {
+                    val dismiss = it.type == KeyEventType.KeyDown && it.key == Key.Backspace
+                    if (dismiss) onDismissRequest()
+                    dismiss
+                }
+                .focusRequester(focusRequester)
+                .focusable(),
             title = title,
             text = text,
             confirmButton = confirmButton,

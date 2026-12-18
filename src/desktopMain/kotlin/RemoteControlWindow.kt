@@ -227,7 +227,7 @@ private fun RemoteCopyEditor(
     onDialogOpenChanged: (Boolean) -> Unit,
 ) {
     val tools = viewModel.photoTools
-    // This window can be closed with the new-alignment dialog still up.
+    // This window can be closed with one of the tool's dialogs still up.
     DisposableEffect(Unit) { onDispose { onDialogOpenChanged(false) } }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -242,6 +242,7 @@ private fun RemoteCopyEditor(
                 copyMask = tools.copyMask,
                 copyLayers = tools.copyLayers,
                 copyRealignPrompt = tools.copyRealignPrompt,
+                copyExitPrompt = tools.copyExitPrompt,
                 copyUnalignedPreview = tools.copyUnalignedPreview,
                 copyBrushRadius = tools.copyBrushRadius,
                 copyBrush = tools.copyBrush,

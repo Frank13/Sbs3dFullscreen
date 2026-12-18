@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -413,6 +414,15 @@ fun ImageScreen(
     // Window x of the half the current stroke started in, null between strokes: a stroke straying over
     // the midline goes on relative to that half instead of jumping to the other side of the photo.
     val copyStrokeHalfX = remember { mutableStateOf<Float?>(null) }
+    // A stroke interrupted by a dialog or by leaving the tool ends there: the mouse release may then
+    // never be reported as a stroke's, and the next one must not be joined to it.
+    val copyStrokesAllowed = copyPainting && !anyDialogShown
+    LaunchedEffect(copyStrokesAllowed) {
+        if (!copyStrokesAllowed) {
+            lastCopyPaint.value = null
+            copyStrokeHalfX.value = null
+        }
+    }
     // The cursor is over the brush picker: with the two eyes side by side, inactive preview brushes
     // then show what its buttons and slider do (see CopyBrushOutline's call below).
     var copyCursorOverPicker by remember { mutableStateOf(false) }
@@ -545,7 +555,7 @@ fun ImageScreen(
                     }
                     lastPanPos.value = current
                 } else if (copyPainting) {
-                    if (start == null || current == null || bitmap == null) {
+                    if (start == null || current == null || bitmap == null || !copyStrokesAllowed) {
                         lastCopyPaint.value = null
                         copyStrokeHalfX.value = null
                     } else {
@@ -560,7 +570,7 @@ fun ImageScreen(
                 } else if (spotIssuesMode) {
                     spotIssueDragStartPx = start
                     spotIssueDragCurrentPx = current
-                } else {
+                } else if (cropMode) {
                     cropDragStartPx = start
                     cropDragCurrentPx = current
                 }
@@ -1602,8 +1612,8 @@ private fun logicalToEyeFraction(
  * The "Copy from image" view, while painting and while picking points: both eye-halves laid out like [StereoImage] (aligned on the
  * two clicked points unless [aligned] is off), with the target eye-half (see [CopyDirection])
  * showing the source eye's aligned pixels wherever [mask] has been painted - composited live on
- * the GPU (source drawn into a layer, then masked with DstIn) so a stroke only has to rebuild the
- * small mask bitmap, not the full-resolution photo. The saved result is computed the same way at
+ * the GPU (source drawn into a layer, then masked with DstIn) so a stroke only has to update the
+ * mask tiles it touched, not the full-resolution photo. The saved result is computed the same way at
  * full resolution by CopyFromImage.saveCopyFromImage. [zoom]/[zoomPan] apply to both halves alike,
  * see [StereoImage]. [layers] are the paintings already confirmed with previous alignments, drawn under
  * [mask]'s. [comparison] shows both eyes in each half instead, see [ClickAlignComparisonLayout].
@@ -1622,15 +1632,13 @@ private fun CopyFromImageView(
     zoomPan: Offset,
     comparison: Boolean,
 ) {
-    // Reading version here (not in ImageScreen) keeps per-stroke recomposition local to this view.
-    val maskVersion = mask?.version
-    val maskBitmap = remember(mask, maskVersion) { mask?.takeIf { !it.isEmpty }?.toImageBitmap() }
+    // The masks are only read while drawing (see CopyFromImageMask.draw), so a stroke recomposes nothing here.
     // Each layer keeps the side it was painted with (see CopyLayer.direction), so both eyes may have some.
     val confirmedAreas = remember(layers) {
-        layers.map { PaintedArea(it.mask.toImageBitmap(), CopyFromImage.sourceOffset(it.direction, it.left, it.right), it.direction.targetIsRight) }
+        layers.map { PaintedArea(it.mask, CopyFromImage.sourceOffset(it.direction, it.left, it.right), it.direction.targetIsRight) }
     }
-    val paintedAreas = if (maskBitmap == null || left == null || right == null) confirmedAreas
-        else confirmedAreas + PaintedArea(maskBitmap, CopyFromImage.sourceOffset(direction, left, right), direction.targetIsRight)
+    val paintedAreas = if (mask == null || left == null || right == null) confirmedAreas
+        else confirmedAreas + PaintedArea(mask, CopyFromImage.sourceOffset(direction, left, right), direction.targetIsRight)
     val eyePair = @Composable {
         Row(Modifier.fillMaxSize()) {
             for (isLeftEye in listOf(true, false)) {
@@ -1650,7 +1658,7 @@ private fun CopyFromImageView(
 }
 
 /** One painting to composite over the target eye-half: its mask, and where its pixels come from (see CopyFromImage.sourceOffset). */
-private class PaintedArea(val mask: ImageBitmap, val sourceOffset: PointFraction, val targetIsRight: Boolean)
+private class PaintedArea(val mask: CopyFromImageMask, val sourceOffset: PointFraction, val targetIsRight: Boolean)
 
 @Composable
 private fun CopyFromImageHalf(
@@ -1696,15 +1704,14 @@ private fun CopyFromImageHalf(
                     dstSize = eyeDstSize,
                     filterQuality = FilterQuality.High,
                 )
-                drawImage(
-                    image = area.mask,
-                    srcOffset = IntOffset.Zero,
-                    srcSize = IntSize(area.mask.width, area.mask.height),
-                    dstOffset = IntOffset((dst.x - origin.x * sx).roundToInt(), (dst.y - origin.y * sy).roundToInt()),
-                    dstSize = eyeDstSize,
-                    blendMode = BlendMode.DstIn,
-                    filterQuality = FilterQuality.Low,
+                // The tiles go through a layer of their own, so that DstIn also clears where there is none.
+                drawContext.canvas.saveLayer(bounds, Paint().apply { blendMode = BlendMode.DstIn })
+                area.mask.draw(
+                    drawContext.canvas.nativeCanvas,
+                    (dst.x - origin.x * sx).roundToInt().toFloat(), (dst.y - origin.y * sy).roundToInt().toFloat(),
+                    eyeDstSize.width.toFloat(), eyeDstSize.height.toFloat(),
                 )
+                drawContext.canvas.restore()
                 drawContext.canvas.restore()
             }
         }
