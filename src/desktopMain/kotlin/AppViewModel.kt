@@ -83,6 +83,8 @@ private val useNewOpenCv5Pref = BooleanPref("useNewOpenCv5", false)
 // Default = CameraSync3D's own default for its SPM mode.
 private val alignWindowModePref = EnumPref("alignWindowMode", SpmWindowMode.INFINITY_AT_1_30, SpmWindowMode::valueOf)
 private val demoModePref = BooleanPref("demoMode", false)
+private val idleMediaPathPref = StringPref("idleMediaPath", "")
+private val idleMediaHalfWidthPref = BooleanPref("idleMediaHalfWidth", false)
 private val audioOutputDeviceIdPref = StringPref("audioOutputDeviceId", "")
 
 /** Pause between the end of a comment reading and the next slide, when the reading extended the slide (same as CameraSync3D). */
@@ -177,7 +179,14 @@ class AppViewModel(
     // screen" switch on the Welcome screen when the viewer's 3D display is another screen.
     var demoMode by mutableStateOf(demoModePref.load())
         private set
-    // That switch: while on, the idle window on the 3D display (see Main.kt / DemoMirror.kt)
+    // Welcome settings' "Idle screen": the SBS photo or video shown by IdleScreen.kt instead of the
+    // title and logo (null = those), and whether its eye-halves are half-width (squeezed) - its own
+    // flag rather than halveLeftRightImages, like PlaylistItem.isHalfWidth. Persisted.
+    var idleMediaFile by mutableStateOf(idleMediaPathPref.load().takeIf { it.isNotEmpty() }?.let(::File))
+        private set
+    var idleMediaHalfWidth by mutableStateOf(idleMediaHalfWidthPref.load())
+        private set
+    // Demo mode's switch: while on, the idle window on the 3D display (see Main.kt / DemoMirror.kt)
     // mirrors the 2D app window, flat, once per eye-half. Session-only, never persisted, so a
     // demo setup doesn't keep mirroring the next time the app starts.
     var duplicateOn3DScreen by mutableStateOf(false)
@@ -347,6 +356,18 @@ class AppViewModel(
         demoMode = value
         demoModePref.save(value)
         if (!value) duplicateOn3DScreen = false
+    }
+
+    /** Null goes back to the default title and logo. A video is refused (missing-VLC sheet) without VLC. */
+    fun onIdleMediaChosen(file: File?) {
+        if (file != null && file.extension.lowercase() in VideoExtensions && !requireVlc()) return
+        idleMediaFile = file
+        idleMediaPathPref.save(file?.absolutePath ?: "")
+    }
+
+    fun onIdleMediaHalfWidthChosen(value: Boolean) {
+        idleMediaHalfWidth = value
+        idleMediaHalfWidthPref.save(value)
     }
 
     fun onDuplicateOn3DScreenChosen(value: Boolean) {

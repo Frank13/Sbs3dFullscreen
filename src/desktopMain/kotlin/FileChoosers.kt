@@ -28,20 +28,25 @@ import javax.swing.filechooser.FileSystemView
 fun chooseFiles(window: java.awt.Window, title: String, extensions: Array<String>): List<File> =
     chooseFiles(window, title, extensions, lastFilesDirectory)
 
+/** Same as [chooseFiles], for a single file; null when cancelled. */
+fun chooseFile(window: java.awt.Window, title: String, extensions: Array<String>): File? =
+    chooseFiles(window, title, extensions, lastFilesDirectory, multiSelection = false).firstOrNull()
+
 /** Same as [chooseFiles], opening in (and remembering) the Music folder - for the playlist soundtrack. */
 fun chooseMusicFiles(window: java.awt.Window, title: String, extensions: Array<String>): List<File> =
     chooseFiles(window, title, extensions, lastMusicDirectory)
 
-private fun chooseFiles(window: java.awt.Window, title: String, extensions: Array<String>, directory: LastDirectoryPreference): List<File> {
+private fun chooseFiles(window: java.awt.Window, title: String, extensions: Array<String>, directory: LastDirectoryPreference, multiSelection: Boolean = true): List<File> {
     val chooser = newFileChooser(directory.getOrDefault())
     chooser.dialogTitle = title
-    chooser.isMultiSelectionEnabled = true
+    chooser.isMultiSelectionEnabled = multiSelection
     chooser.fileFilter = FileNameExtensionFilter(extensions.joinToString(", ") { "*.$it" }, *extensions)
     chooser.accessory = ImagePreviewAccessory(chooser)
     val approved = chooser.showOpenDialog(window) == JFileChooser.APPROVE_OPTION
     directory.save(chooser.currentDirectory)
     return if (approved) {
-        chooser.selectedFiles.toList()
+        // selectedFiles is only filled in multi-selection mode.
+        if (multiSelection) chooser.selectedFiles.toList() else listOfNotNull(chooser.selectedFile)
     } else {
         emptyList()
     }

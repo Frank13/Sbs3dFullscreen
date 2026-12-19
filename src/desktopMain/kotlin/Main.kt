@@ -322,6 +322,9 @@ private fun runApp(args: Array<String>) = application {
     // drawn, then the viewer is brought in front of it in one step (see the viewer window's
     // LaunchedEffect(isEnteringFullscreen, idleCoversViewer)).
     var idleCoversViewer by remember { mutableStateOf(false) }
+    // The user's own photo/video for the idle screen, if any (see IdleMedia.kt): one instance shared
+    // by the idle window and the viewer opening over it.
+    val idleMedia = remember(viewModel.idleMediaFile) { viewModel.idleMediaFile?.let(::IdleMedia) }
     // The idle window's AWT window while it exists, for IdleWindowZOrder (not Compose state).
     val idleAwtWindow = remember { arrayOfNulls<java.awt.Window>(1) }
     // The app window's AWT window while it exists, mirrored by demo mode's "Duplicate on 3D
@@ -921,6 +924,11 @@ private fun runApp(args: Array<String>) = application {
                                         onMode3DChosen = viewModel::onMode3DChosen,
                                         demoMode = viewModel.demoMode,
                                         onDemoModeChosen = viewModel::onDemoModeChosen,
+                                        idleMediaFile = viewModel.idleMediaFile,
+                                        idleMediaHalfWidth = viewModel.idleMediaHalfWidth,
+                                        idleMediaFailed = idleMedia?.failed == true,
+                                        onIdleMediaChosen = viewModel::onIdleMediaChosen,
+                                        onIdleMediaHalfWidthChosen = viewModel::onIdleMediaHalfWidthChosen,
                                         demoDuplicating = viewModel.duplicateOn3DScreen.takeIf { canDuplicateOn3DScreen },
                                         screens = viewModel.screenWatcher.screens,
                                         screenMode = viewModel.screenWatcher.mode,
@@ -1327,7 +1335,7 @@ private fun runApp(args: Array<String>) = application {
                                 }
 
                                 if (isEnteringFullscreen && inViewer) {
-                                    if (enteringOverIdle) IdleScreen(mode3D = viewModel.mode3D) else FullscreenLoadingOverlay()
+                                    if (enteringOverIdle) IdleScreen(viewModel.mode3D, idleMedia, viewModel.idleMediaHalfWidth) else FullscreenLoadingOverlay()
                                 }
 
                                 if (viewModel.playlistEditor.isCopying) {
@@ -1406,6 +1414,14 @@ private fun runApp(args: Array<String>) = application {
                 else -> null
             }
         }
+        if (idleMedia != null) {
+            IdleMediaEffects(
+                media = idleMedia,
+                windowExists = idleScreen != null,
+                // Until the viewer uncovers itself, the idle screen is still what's on that display.
+                playing = idleWindowShown && (onIdleScreens || isEnteringFullscreen) && !mirroring,
+            )
+        }
         if (idleScreen != null) {
             key(idleScreen) {
                 // Maximized on that screen, exactly like the viewer (see enterFullscreen): a window
@@ -1450,10 +1466,10 @@ private fun runApp(args: Array<String>) = application {
                         // Paused under the viewer (inViewer), keeping its last frame, so leaving the
                         // viewer uncovers the mirror rather than the idle screen.
                         DemoMirrorScreen(source = { appAwtWindow[0] }, active = mirroring) {
-                            IdleScreen(mode3D = viewModel.mode3D)
+                            IdleScreen(viewModel.mode3D, idleMedia, viewModel.idleMediaHalfWidth)
                         }
                     } else {
-                        IdleScreen(mode3D = viewModel.mode3D)
+                        IdleScreen(viewModel.mode3D, idleMedia, viewModel.idleMediaHalfWidth)
                     }
                 }
             }

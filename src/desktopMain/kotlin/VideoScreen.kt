@@ -310,9 +310,10 @@ fun PlaylistVideoSlide(
  * neither factor below rescales anything; once either does, the combined frame must be cropped in
  * half first, or the "shrunk" content ends up as one squeezed block with black bars down the
  * middle, half of it being the wrong eye's content bleeding into the other half's box.
+ * Also draws the idle screen's custom photo or video, see IdleScreen.kt.
  */
 @Composable
-private fun VideoFrame(bitmap: ImageBitmap, squeezeOutput: Boolean, isHalfWidth: Boolean) {
+internal fun VideoFrame(bitmap: ImageBitmap, squeezeOutput: Boolean, isHalfWidth: Boolean) {
     val halfWidth = bitmap.width / 2
     Row(modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {

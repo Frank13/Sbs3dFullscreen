@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,13 @@ import sbs3dViewer.resources.image_settings_3D_mode_help
 import sbs3dViewer.resources.image_settings_3D_mode_toggle_label
 import sbs3dViewer.resources.welcome_settings_audio_unavailable
 import sbs3dViewer.resources.welcome_settings_language_label
+import sbs3dViewer.resources.welcome_settings_idle_choose
+import sbs3dViewer.resources.welcome_settings_idle_default
+import sbs3dViewer.resources.welcome_settings_idle_failed
+import sbs3dViewer.resources.welcome_settings_idle_half_width
+import sbs3dViewer.resources.welcome_settings_idle_help
+import sbs3dViewer.resources.welcome_settings_idle_label
+import sbs3dViewer.resources.welcome_settings_idle_reset
 import sbs3dViewer.resources.welcome_settings_demo_mode_help
 import sbs3dViewer.resources.welcome_settings_demo_mode_label
 import sbs3dViewer.resources.welcome_settings_demo_mode_needs_two_screens
@@ -50,6 +58,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -106,6 +115,12 @@ fun WelcomeScreen(
     onMode3DChosen: (Boolean) -> Unit,
     demoMode: Boolean = false,
     onDemoModeChosen: (Boolean) -> Unit = {},
+    // The idle screen's custom photo/video (null = the default title and logo), see IdleMedia.kt.
+    idleMediaFile: File? = null,
+    idleMediaHalfWidth: Boolean = false,
+    idleMediaFailed: Boolean = false,
+    onIdleMediaChosen: (File?) -> Unit = {},
+    onIdleMediaHalfWidthChosen: (Boolean) -> Unit = {},
     // Demo mode's Tab hint: null hides it (Tab unavailable), else whether the 3D screen is duplicating.
     demoDuplicating: Boolean? = null,
     screens: List<ConnectedScreen> = emptyList(),
@@ -216,6 +231,7 @@ fun WelcomeScreen(
 
         if (showSettings) {
             WelcomeSettingsDialog(
+                window = window,
                 language = language,
                 onLanguageChosen = onLanguageChosen,
                 useNewOpenCv5 = useNewOpenCv5,
@@ -230,6 +246,11 @@ fun WelcomeScreen(
                 onMode3DChosen = onMode3DChosen,
                 demoMode = demoMode,
                 onDemoModeChosen = onDemoModeChosen,
+                idleMediaFile = idleMediaFile,
+                idleMediaHalfWidth = idleMediaHalfWidth,
+                idleMediaFailed = idleMediaFailed,
+                onIdleMediaChosen = onIdleMediaChosen,
+                onIdleMediaHalfWidthChosen = onIdleMediaHalfWidthChosen,
                 screens = screens,
                 screenMode = screenMode,
                 currentScreenGdiDeviceName = currentScreenGdiDeviceName,
@@ -308,6 +329,7 @@ private fun SettingsSection(icon: ImageVector, title: String, content: @Composab
  */
 @Composable
 private fun WelcomeSettingsDialog(
+    window: java.awt.Window,
     language: String?,
     onLanguageChosen: (String?) -> Unit,
     useNewOpenCv5: Boolean,
@@ -322,6 +344,11 @@ private fun WelcomeSettingsDialog(
     onMode3DChosen: (Boolean) -> Unit,
     demoMode: Boolean,
     onDemoModeChosen: (Boolean) -> Unit,
+    idleMediaFile: File?,
+    idleMediaHalfWidth: Boolean,
+    idleMediaFailed: Boolean,
+    onIdleMediaChosen: (File?) -> Unit,
+    onIdleMediaHalfWidthChosen: (Boolean) -> Unit,
     screens: List<ConnectedScreen>,
     screenMode: ScreenMode?,
     currentScreenGdiDeviceName: String?,
@@ -414,6 +441,17 @@ private fun WelcomeSettingsDialog(
                         Switch(checked = demoMode, onCheckedChange = { trackMenuItem("welcome_demo_mode"); onDemoModeChosen(it) })
                     }
                     Spacer(Modifier.height(16.dp))
+                    SettingsSection(icon = Icons.Filled.Wallpaper, title = stringResource(Res.string.welcome_settings_idle_label)) {
+                        IdleMediaSettings(
+                            window = window,
+                            file = idleMediaFile,
+                            halfWidth = idleMediaHalfWidth,
+                            failed = idleMediaFailed,
+                            onFileChosen = onIdleMediaChosen,
+                            onHalfWidthChosen = onIdleMediaHalfWidthChosen,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
                     SettingsSection(icon = Icons.AutoMirrored.Filled.VolumeUp, title = stringResource(Res.string.image_settings_audio_output_label)) {
                         if (audioDevices.isEmpty()) {
                             Text(
@@ -478,6 +516,52 @@ private fun WelcomeSettingsDialog(
             OutlinedButton(onClick = onDismiss) { Text(stringResource(Res.string.ok)) }
         },
     )
+}
+
+/** The idle screen's photo or video: choose it, say whether it's half-width, or go back to the logo. */
+@Composable
+private fun IdleMediaSettings(
+    window: java.awt.Window,
+    file: File?,
+    halfWidth: Boolean,
+    failed: Boolean,
+    onFileChosen: (File?) -> Unit,
+    onHalfWidthChosen: (Boolean) -> Unit,
+) {
+    val chooseLabel = stringResource(Res.string.welcome_settings_idle_choose)
+    Text(stringResource(Res.string.welcome_settings_idle_help), style = MaterialTheme.typography.bodySmall)
+    Spacer(Modifier.height(8.dp))
+    Text(file?.name ?: stringResource(Res.string.welcome_settings_idle_default), fontWeight = FontWeight.SemiBold)
+    if (file != null && failed) {
+        Text(
+            stringResource(Res.string.welcome_settings_idle_failed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (file != null) {
+        val toggle = { value: Boolean -> trackMenuItem("welcome_idle_half_width"); onHalfWidthChosen(value) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { toggle(!halfWidth) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = halfWidth, onCheckedChange = toggle)
+            Text(stringResource(Res.string.welcome_settings_idle_half_width))
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = {
+        trackMenuItem("welcome_idle_choose")
+        chooseFile(window, chooseLabel, (PhotoExtensions + VideoExtensions).toTypedArray())?.let(onFileChosen)
+    }) { Text(chooseLabel) }
+    if (file != null) {
+        TextButton(onClick = { trackMenuItem("welcome_idle_reset"); onFileChosen(null) }) {
+            Text(stringResource(Res.string.welcome_settings_idle_reset))
+        }
+    }
 }
 
 @Composable

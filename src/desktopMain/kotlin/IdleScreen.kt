@@ -39,10 +39,19 @@ private const val IdleSpacingHeightFraction = 0.06f
  * floating at [IdleTitleShiftPercent] with the app logo below it at [IdleLogoShiftPercent], each
  * duplicated once per eye-half and shifted in opposite directions. Under [mode3D] each
  * eye-half is squeezed by 2 ([SqueezedPerEyeHalf]) so the 3D monitor's stretch restores the proportions.
+ *
+ * [media], the SBS photo or video chosen in the Welcome settings, replaces both the title and the
+ * logo ([mediaHalfWidth]: its eye-halves are stored squeezed). They come back if it can't be read,
+ * and the screen just stays black while it loads.
  */
 @Composable
-fun IdleScreen(mode3D: Boolean) {
+fun IdleScreen(mode3D: Boolean, media: IdleMedia? = null, mediaHalfWidth: Boolean = false) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (media != null) {
+            val frame = media.frame
+            if (frame != null) VideoFrame(frame, squeezeOutput = mode3D, isHalfWidth = mediaHalfWidth)
+            if (frame != null || !media.failed) return@Box
+        }
         SqueezedPerEyeHalf(active = mode3D) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val halfWidth = maxWidth / 2
