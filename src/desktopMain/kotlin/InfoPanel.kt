@@ -128,6 +128,7 @@ import sbs3dViewer.resources.video_playback_failed_message
 import sbs3dViewer.resources.photo_metadata_read_failed
 import sbs3dViewer.resources.exif_update_failed
 import sbs3dViewer.resources.save_finished_success
+import sbs3dViewer.resources.screens_odyssey_hub_not_running_warning
 import sbs3dViewer.resources.share_failed_toast
 import sbs3dViewer.resources.spot_stereo_issues_button
 import sbs3dViewer.resources.exif_updated
@@ -150,6 +151,7 @@ import sbs3dViewer.resources.stereo_issue_warning_comment_will_be_erased
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 // Same sign convention as Playlist's titleZPercent/subtitleZPercent (negative = toward the
 // viewer): -1% makes the panel read as floating just in front of the screen rather than behind it.
@@ -1487,6 +1489,25 @@ fun ExifUpdatedToast(updateToken: Int, shiftPercent: Float = InfoPanelShiftPerce
 fun ScreenConnectedStereoToast(event: ScreenWatcher.NewScreenEvent?, shiftPercent: Float = InfoPanelShiftPercent) {
     StereoToast(trigger = event, shiftPercent = shiftPercent) {
         event?.let { Text(screenConnectedMessage(it.screen), color = Color.White, fontSize = 18.sp) }
+    }
+}
+
+/** How long [OdysseyHubStereoToast] stays up: two sentences to read, unlike the other toasts. */
+private val OdysseyHubToastDuration = 8.seconds
+
+/**
+ * 3D counterpart of ScreensUi.kt's OdysseyHubWarningPanel, flashed when the viewer opens on the
+ * Samsung 3D monitor without its Hub (a double-click launch never shows the 2D screens' band).
+ */
+@Composable
+fun OdysseyHubStereoToast(visible: Boolean, shiftPercent: Float = InfoPanelShiftPercent) {
+    StereoToast(trigger = true.takeIf { visible }, shiftPercent = shiftPercent, duration = OdysseyHubToastDuration) {
+        Text(
+            stringResource(Res.string.screens_odyssey_hub_not_running_warning),
+            color = WarningColor,
+            fontSize = Stereo3DMinFontSize,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

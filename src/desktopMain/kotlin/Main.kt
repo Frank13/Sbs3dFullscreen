@@ -886,6 +886,10 @@ private fun runApp(args: Array<String>) = application {
                                 // same screens, but the Samsung warning above wins when both apply.
                                 val showDuplicateWarning = (viewModel.screen == Screen.Welcome || viewModel.screen == Screen.Gallery) &&
                                     viewModel.screenWatcher.showDuplicateModeWarning
+                                // Samsung 3D monitor without its Odyssey 3D Hub running: independent of
+                                // the two above, so it gets its own band, stacked over theirs.
+                                val showOdysseyHubWarning = (viewModel.screen == Screen.Welcome || viewModel.screen == Screen.Gallery) &&
+                                    viewModel.screenWatcher.showOdysseyHubWarning
                                 Column(modifier = Modifier.fillMaxSize()) {
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                 when (viewModel.screen) {
@@ -1280,6 +1284,11 @@ private fun runApp(args: Array<String>) = application {
                                     ?.takeIf { System.currentTimeMillis() - it.atMs < 3000 }
                                 if (inViewer) {
                                     ScreenConnectedStereoToast(newScreenEvent)
+                                    // Only when the viewer itself is on the Samsung 3D monitor.
+                                    OdysseyHubStereoToast(
+                                        visible = viewModel.screenWatcher.showOdysseyHubWarning &&
+                                            viewModel.screenWatcher.currentScreens.any { it.isSamsung3D },
+                                    )
                                 } else {
                                     ScreenConnectedToast(newScreenEvent)
                                 }
@@ -1289,6 +1298,9 @@ private fun runApp(args: Array<String>) = application {
                                         Box(Modifier.fillMaxSize().background(Color.Black))
                                     }
                                 }
+                                }
+                                if (showOdysseyHubWarning) {
+                                    OdysseyHubWarningPanel(onClose = viewModel.screenWatcher::dismissOdysseyHubWarning)
                                 }
                                 if (showSamsung3DWarning) {
                                     Samsung3DNotAloneWarningPanel(onClose = viewModel.screenWatcher::dismissSamsung3DNotAloneWarning)

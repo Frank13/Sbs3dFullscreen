@@ -51,6 +51,7 @@ import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.close
 import sbs3dViewer.resources.screens_samsung_3d_not_alone_warning
 import sbs3dViewer.resources.screens_duplicate_mode_warning
+import sbs3dViewer.resources.screens_odyssey_hub_not_running_warning
 import sbs3dViewer.resources.screens_built_in_display
 import sbs3dViewer.resources.screens_current
 import sbs3dViewer.resources.screens_list_title
@@ -273,7 +274,12 @@ fun Samsung3DNotAloneWarningPanel(onClose: () -> Unit) =
 fun DuplicateModeWarningPanel(onClose: () -> Unit) =
     ScreenSetupWarningPanel(Res.string.screens_duplicate_mode_warning, onClose)
 
-/** The red band itself; [message]'s %1$s/%2$s are drawn as the Windows and P key caps. */
+/** The Samsung 3D monitor's software isn't running (see [ScreenWatcher.showOdysseyHubWarning]). */
+@Composable
+fun OdysseyHubWarningPanel(onClose: () -> Unit) =
+    ScreenSetupWarningPanel(Res.string.screens_odyssey_hub_not_running_warning, onClose)
+
+/** The red band itself; [message]'s %1$s/%2$s, if any, are drawn as the Windows and P key caps. */
 @Composable
 private fun ScreenSetupWarningPanel(message: StringResource, onClose: () -> Unit) {
         Box(

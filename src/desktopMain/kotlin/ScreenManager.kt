@@ -427,6 +427,22 @@ class ScreenWatcher {
         samsung3DWarningDismissedFor = screenSetKey
     }
 
+    /** Whether the Odyssey 3D Hub is running; null when not applicable (no Samsung 3D monitor) or unknown. */
+    private var odysseyHubRunning by mutableStateOf<Boolean?>(null)
+
+    private val odysseyHubCheck = OdysseyHubCheck()
+
+    /** The user closed the "Hub not running" warning: it stays closed until the app is restarted. */
+    private var odysseyHubWarningDismissed by mutableStateOf(false)
+
+    /** The Samsung 3D monitor is active but its Hub isn't running, and the user hasn't closed the warning. */
+    val showOdysseyHubWarning: Boolean
+        get() = odysseyHubRunning == false && !odysseyHubWarningDismissed
+
+    fun dismissOdysseyHubWarning() {
+        odysseyHubWarningDismissed = true
+    }
+
     /** Same per-screen-set dismissal as [samsung3DWarningDismissedFor], for the duplicate-mode warning. */
     private var duplicateWarningDismissedFor by mutableStateOf<String?>(null)
 
@@ -492,10 +508,17 @@ class ScreenWatcher {
             screens = screens,
             mode = ScreenManager.screenMode(screens),
             currentGdiDeviceName = hwnd?.let(ScreenManager::gdiDeviceNameOf),
+            odysseyHubRunning = if (screens.any { it.isSamsung3D }) odysseyHubCheck.poll() else null,
         )
     }
 
-    class PollResult(val screens: List<ConnectedScreen>, val mode: ScreenMode?, val currentGdiDeviceName: String?)
+    class PollResult(
+        val screens: List<ConnectedScreen>,
+        val mode: ScreenMode?,
+        val currentGdiDeviceName: String?,
+        /** See [OdysseyHubCheck]; null when not checked or unknown. */
+        val odysseyHubRunning: Boolean? = null,
+    )
 
     /** Applies a [poll] result - on the UI thread, since it writes Compose state. */
     fun apply(result: PollResult) {
@@ -511,5 +534,6 @@ class ScreenWatcher {
         if (result.screens != screens) screens = result.screens
         mode = result.mode
         currentGdiDeviceName = result.currentGdiDeviceName
+        odysseyHubRunning = result.odysseyHubRunning
     }
 }

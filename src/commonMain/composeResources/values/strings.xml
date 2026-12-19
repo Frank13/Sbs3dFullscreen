@@ -149,6 +149,7 @@
     <string name="screens_mode_duplicate_and_extend">Duplicate and extend</string>
     <string name="screens_settings_unavailable">Could not list the connected screens</string>
     <string name="screens_samsung_3d_not_alone_warning">The Samsung 3D90X screen must be the only active screen to display in 3D. Press the %1$s + %2$s keys at the same time and select “Second screen only”.</string>
+    <string name="screens_odyssey_hub_not_running_warning">The Odyssey 3D Hub app is not running: the Samsung screen needs it to display in 3D. Start “Odyssey 3D Hub” from the Windows Start menu, or install it from the Samsung website.</string>
     <string name="screens_duplicate_mode_warning">Duplicating screens creates black bands on both sides that off-center the left and right images. Press %1$s + %2$s to select another mode.</string>
     <string name="close">Close</string>
     <string name="screens_built_in_display">Built-in display</string>
