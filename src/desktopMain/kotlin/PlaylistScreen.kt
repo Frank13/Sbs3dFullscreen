@@ -50,11 +50,13 @@ import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.Playlist
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
+import fr.camera3d.camera.feature_playlists.domain.GoogleFontStyle
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
 import fr.camera3d.camera.feature_playlists.ui.ComposablePlaylistItem
 import fr.camera3d.camera.feature_playlists.ui.PlaylistScreenCallbacks
 import fr.camera3d.camera.feature_playlists.ui.PlaylistScreenStrings
 import fr.camera3d.camera.feature_playlists.ui.PortablePlaylistScreen
+import fr.camera3d.camera.feature_playlists.ui.GoogleFontPickerStrings
 import fr.camera3d.camera.feature_playlists.ui.TextStyleEditorStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
@@ -513,4 +515,65 @@ internal fun textStyleEditorStrings() = TextStyleEditorStrings(
     fontFamilyCursive = stringResource(Res.string.text_style_font_family_cursive),
     depthSection = stringResource(Res.string.text_style_depth_section),
     depthPercent = stringResource(Res.string.text_style_depth),
+    fontPicker = googleFontPickerStrings(),
+)
+
+/** Labels of the shared Google font picker, opened from the text style editor */
+@Composable
+private fun googleFontPickerStrings() = GoogleFontPickerStrings(
+    title = stringResource(Res.string.font_picker_title),
+    moreFonts = stringResource(Res.string.font_picker_more_fonts),
+    previewText = stringResource(Res.string.font_picker_preview_text),
+    search = stringResource(Res.string.font_picker_search),
+    sansSerif = stringResource(Res.string.text_style_font_family_sans_serif),
+    serif = stringResource(Res.string.text_style_font_family_serif),
+    display = stringResource(Res.string.font_picker_category_display),
+    handwriting = stringResource(Res.string.font_picker_category_handwriting),
+    monospace = stringResource(Res.string.text_style_font_family_monospace),
+    recentFonts = stringResource(Res.string.font_picker_recent),
+    allFonts = stringResource(Res.string.font_picker_all_fonts),
+    filters = stringResource(Res.string.font_picker_filters),
+    resetFilters = stringResource(Res.string.font_picker_reset_filters),
+    showFonts = stringResource(Res.string.font_picker_show_fonts),
+    mood = stringResource(Res.string.font_picker_mood),
+    theme = stringResource(Res.string.font_picker_theme),
+    season = stringResource(Res.string.font_picker_season),
+    variants = stringResource(Res.string.font_picker_variants),
+    realBold = stringResource(Res.string.font_picker_real_bold),
+    realItalic = stringResource(Res.string.font_picker_real_italic),
+    sortBy = stringResource(Res.string.font_picker_sort_by),
+    sortBestMatch = stringResource(Res.string.font_picker_sort_best_match),
+    sortPopular = stringResource(Res.string.font_picker_sort_popular),
+    sortNewest = stringResource(Res.string.font_picker_sort_newest),
+    sortName = stringResource(Res.string.font_picker_sort_name),
+    styles = mapOf(
+        GoogleFontStyle.CALM to stringResource(Res.string.font_picker_style_calm),
+        GoogleFontStyle.HAPPY to stringResource(Res.string.font_picker_style_happy),
+        GoogleFontStyle.PLAYFUL to stringResource(Res.string.font_picker_style_playful),
+        GoogleFontStyle.CUTE to stringResource(Res.string.font_picker_style_cute),
+        GoogleFontStyle.CHILDLIKE to stringResource(Res.string.font_picker_style_childlike),
+        GoogleFontStyle.VINTAGE to stringResource(Res.string.font_picker_style_vintage),
+        GoogleFontStyle.FUTURISTIC to stringResource(Res.string.font_picker_style_futuristic),
+        GoogleFontStyle.FANCY to stringResource(Res.string.font_picker_style_fancy),
+        GoogleFontStyle.SOPHISTICATED to stringResource(Res.string.font_picker_style_sophisticated),
+        GoogleFontStyle.LOUD to stringResource(Res.string.font_picker_style_loud),
+        GoogleFontStyle.ARTISTIC to stringResource(Res.string.font_picker_style_artistic),
+        GoogleFontStyle.BRUSH to stringResource(Res.string.font_picker_style_brush),
+        GoogleFontStyle.BLACKLETTER to stringResource(Res.string.font_picker_style_blackletter),
+        GoogleFontStyle.MEDIEVAL to stringResource(Res.string.font_picker_style_medieval),
+        GoogleFontStyle.ART_DECO to stringResource(Res.string.font_picker_style_art_deco),
+        GoogleFontStyle.PIXEL to stringResource(Res.string.font_picker_style_pixel),
+        GoogleFontStyle.STENCIL to stringResource(Res.string.font_picker_style_stencil),
+        GoogleFontStyle.TECHNO to stringResource(Res.string.font_picker_style_techno),
+        GoogleFontStyle.WOODTYPE to stringResource(Res.string.font_picker_style_woodtype),
+        GoogleFontStyle.DISTRESSED to stringResource(Res.string.font_picker_style_distressed),
+        GoogleFontStyle.BLOBBY to stringResource(Res.string.font_picker_style_blobby),
+        GoogleFontStyle.CHRISTMAS to stringResource(Res.string.font_picker_style_christmas),
+        GoogleFontStyle.HALLOWEEN to stringResource(Res.string.font_picker_style_halloween),
+        GoogleFontStyle.VALENTINES_DAY to stringResource(Res.string.font_picker_style_valentines_day),
+        GoogleFontStyle.LUNAR_NEW_YEAR to stringResource(Res.string.font_picker_style_lunar_new_year),
+    ),
+    noFont = stringResource(Res.string.font_picker_no_font),
+    downloadError = stringResource(Res.string.font_picker_download_error),
+    cancel = stringResource(Res.string.cancel),
 )

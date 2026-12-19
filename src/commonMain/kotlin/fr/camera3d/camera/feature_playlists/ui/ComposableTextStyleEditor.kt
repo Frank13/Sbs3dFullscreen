@@ -44,6 +44,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -107,6 +108,7 @@ data class TextStyleEditorStrings(
     val fontFamilySansSerif: String,
     val fontFamilyMonospace: String,
     val fontFamilyCursive: String,
+    val fontPicker: GoogleFontPickerStrings,
 ) {
     fun fontFamilyLabel(family: TextFontFamily) = when (family) {
         TextFontFamily.DEFAULT -> fontFamilyDefault
@@ -213,6 +215,15 @@ private fun ComposableEditTextStyleDialog(
     var editedZPercent by remember { mutableStateOf(zPercent) }
     val previewTitleStyle = if (editingTarget == TextStyleTarget.TITLE) editedStyle else titleStyle
     val previewSubtitleStyle = if (editingTarget == TextStyleTarget.SUBTITLE) editedStyle else subtitleStyle
+    val editedText = when (editingTarget) {
+        TextStyleTarget.TITLE -> titleText
+        TextStyleTarget.SUBTITLE -> subtitleText
+        TextStyleTarget.CREDITS -> creditsText
+        TextStyleTarget.COMMENT -> commentText
+    }
+    // a Google font just picked isn't in the playlist's fonts yet (they are reloaded when the style is saved)
+    val editedFont = rememberGoogleFont(editedStyle)
+    val previewFonts = LocalPlaylistFonts.current + editedFont.fonts
 
     PortableOkCancelDialog(
         dialogTitle = label,
@@ -222,19 +233,21 @@ private fun ComposableEditTextStyleDialog(
         okCallback = { onSave(editedStyle, editedZPercent) },
         // In portrait the preview stays visible while scrolling through the fields below it.
         portraitPinnedHeader = {
-            ComposableEditTextStylePreviewPane(
-                titleText = titleText,
-                previewTitleStyle = previewTitleStyle,
-                subtitleText = subtitleText,
-                previewSubtitleStyle = previewSubtitleStyle,
-                creditsText = if (editingTarget == TextStyleTarget.CREDITS) creditsText else null,
-                creditsSpeedPercent = creditsSpeedPercent,
-                commentText = if (editingTarget == TextStyleTarget.COMMENT) commentText else null,
-                editedStyle = editedStyle,
-                strings = strings,
-                previewOverlay = previewOverlay,
-                previewBackground = previewBackground,
-            )
+            CompositionLocalProvider(LocalPlaylistFonts provides previewFonts) {
+                ComposableEditTextStylePreviewPane(
+                    titleText = titleText,
+                    previewTitleStyle = previewTitleStyle,
+                    subtitleText = subtitleText,
+                    previewSubtitleStyle = previewSubtitleStyle,
+                    creditsText = if (editingTarget == TextStyleTarget.CREDITS) creditsText else null,
+                    creditsSpeedPercent = creditsSpeedPercent,
+                    commentText = if (editingTarget == TextStyleTarget.COMMENT) commentText else null,
+                    editedStyle = editedStyle,
+                    strings = strings,
+                    previewOverlay = previewOverlay,
+                    previewBackground = previewBackground,
+                )
+            }
         },
         content = {
             ComposableEditTextStyleFieldsPane(
@@ -245,6 +258,8 @@ private fun ComposableEditTextStyleDialog(
                 strings = strings,
                 onEditedStyleChange = { editedStyle = it },
                 onEditedZPercentChange = { editedZPercent = it },
+                editedText = editedText,
+                editedFontStatus = editedFont.status,
             )
         },
     )
@@ -346,6 +361,8 @@ private fun ComposableEditTextStyleFieldsPane(
     strings: TextStyleEditorStrings,
     onEditedStyleChange: (TextStyleConfig) -> Unit,
     onEditedZPercentChange: (Float) -> Unit,
+    editedText: String = "", // text shown in the fonts of the font picker
+    editedFontStatus: GoogleFontStatus = GoogleFontStatus.READY,
 ) {
     Column(
         Modifier
@@ -357,7 +374,7 @@ private fun ComposableEditTextStyleFieldsPane(
             Text(zDocumentation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(12.dp))
-        ComposableTextStyleFields(editedStyle, strings, withBottom, onEditedStyleChange)
+        ComposableTextStyleFields(editedStyle, strings, withBottom, editedText, editedFontStatus, onEditedStyleChange)
     }
 }
 
@@ -395,7 +412,14 @@ private fun ComposableCreditsRollPreview(credits: String, style: TextStyleConfig
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ComposableTextStyleFields(style: TextStyleConfig, strings: TextStyleEditorStrings, withBottom: Boolean, onChange: (TextStyleConfig) -> Unit) {
+private fun ComposableTextStyleFields(
+    style: TextStyleConfig,
+    strings: TextStyleEditorStrings,
+    withBottom: Boolean,
+    text: String,
+    fontStatus: GoogleFontStatus,
+    onChange: (TextStyleConfig) -> Unit,
+) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard(strings.fontOptionsSection) {
             LabeledSlider(strings.fontSize, style.fontSizePercent, 2f..30f, unit = "%", decimals = 1) { onChange(style.copy(fontSizePercent = it)) }
@@ -404,12 +428,14 @@ private fun ComposableTextStyleFields(style: TextStyleConfig, strings: TextStyle
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextFontFamily.entries.forEach { family ->
                     FilterChip(
-                        selected = style.fontFamily == family,
-                        onClick = { onChange(style.copy(fontFamily = family)) },
+                        selected = style.googleFont == null && style.fontFamily == family,
+                        onClick = { onChange(style.copy(fontFamily = family, googleFont = null)) },
                         label = { Text(strings.fontFamilyLabel(family)) },
                     )
                 }
+                ComposableGoogleFontChip(style.googleFont, text, strings.fontPicker) { onChange(style.copy(googleFont = it)) }
             }
+            ComposableGoogleFontStatus(fontStatus, strings.fontPicker)
 
             FlowRow(
                 modifier = Modifier.padding(top = 8.dp),

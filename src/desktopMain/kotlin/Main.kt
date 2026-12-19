@@ -41,6 +41,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import fr.camera3d.camera.feature_playlists.domain.isVideoFilename
+import fr.camera3d.camera.feature_playlists.ui.LocalGoogleFontsLoader
 import fr.camera3d.camera.feature_playlists.ui.LocalPlaylistFonts
 import fr.camera3d.camera.feature_playlists.ui.fullscreenScrollDurationMs
 import kotlinx.coroutines.Dispatchers
@@ -860,10 +861,11 @@ private fun runApp(args: Array<String>) = application {
                     }
                 }
 
-                // the fonts embedded in the folder of the playlist being played or edited (Playlist.embedFonts)
+                // the embedded fonts (Playlist.embedFonts) and Google fonts of the playlist being played or edited
                 val playlistFonts = rememberPlaylistFonts(viewModel.playingPlaylist ?: viewModel.playlistEditor.editing,
                     viewModel.playlistEditor.embeddedFontsVersion)
-                CompositionLocalProvider(LocalAppLocale provides viewModel.language, LocalPlaylistFonts provides playlistFonts) {
+                CompositionLocalProvider(LocalAppLocale provides viewModel.language, LocalPlaylistFonts provides playlistFonts,
+                    LocalGoogleFontsLoader provides PlaylistEmbeddedFonts.googleFontsLoader) {
                     // stringResource() re-reads Locale.getDefault() when it's newly composed,
                     // so the subtree must be recreated (via key()) whenever the language changes.
                     key(viewModel.language) {

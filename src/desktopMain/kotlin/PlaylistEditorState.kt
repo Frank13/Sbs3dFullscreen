@@ -67,6 +67,11 @@ class PlaylistEditorState(
     }
     private val writer = writerExecutor.asCoroutineDispatcher()
 
+    // Downloads the Google fonts to embed, apart from [writer] so that a slow network never delays a save.
+    private val fontDownloadExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "playlist-font-download").apply { isDaemon = true }
+    }
+
     // Playlists found under playlistsRoot, shown on the PlaylistList screen.
     var all by mutableStateOf<List<Playlist>>(emptyList())
         private set
@@ -764,6 +769,7 @@ class PlaylistEditorState(
             afterWrite()
             // a style, subtitle or comment change can change the fonts the playlist uses
             if (PlaylistEmbeddedFonts.sync(updated)) onUi { embeddedFontsVersion++ }
+            downloadFontsToEmbed(updated)
             if (updated.indexUnreadable) {
                 // persist() just moved the unreadable index aside: the banner can now offer it.
                 val recovery = computeIndexRecovery(updated.copy(indexUnreadable = false))
@@ -772,6 +778,26 @@ class PlaylistEditorState(
                         editing = editing?.copy(indexUnreadable = false)
                         indexRecovery = recovery
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Copies the Google fonts [playlist] embeds into its folder once downloaded, if some aren't in the app
+     * yet (usually they are: the style editor downloads the font it previews). Called on [writer].
+     */
+    private fun downloadFontsToEmbed(playlist: Playlist) {
+        val missing = PlaylistEmbeddedFonts.missingEmbeddedFonts(playlist)
+        if (missing.isEmpty()) return
+        fontDownloadExecutor.execute {
+            val failure = runCatching { PlaylistEmbeddedFonts.download(missing) }.exceptionOrNull()
+            onUi {
+                // its fonts may have changed during the download
+                val current = editing?.takeIf { isStillEditing(playlist) } ?: playlist
+                enqueue("embed_fonts") {
+                    if (failure != null) throw failure
+                    if (PlaylistEmbeddedFonts.sync(current)) onUi { embeddedFontsVersion++ }
                 }
             }
         }

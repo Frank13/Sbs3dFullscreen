@@ -10,6 +10,9 @@ package fr.camera3d.camera.feature_playlists.domain
  * in a [RESOURCE_DIR] folder (Android assets, desktop resources). When the playlist embeds its fonts,
  * the files of the families and variants its texts use are copied into the playlist folder, under the
  * same names, and the playlist is then displayed with them instead of the system fonts.
+ * The Google fonts chosen in the font picker ([GoogleFontsCatalog]) are embedded the same way, except that
+ * their files are downloaded (see GoogleFontsStore) instead of bundled. Fonts are identified here by
+ * their name in the index ([TextStyleConfig.fontName]).
  */
 object PlaylistFonts {
     /** Folder of the bundled font files: Android `assets/` subfolder, desktop resources subfolder */
@@ -28,12 +31,12 @@ object PlaylistFonts {
 
     /**
      * A font saved in the playlist folder, as listed in the index's embeddedFonts table: its name, the one
-     * the styles use (the family keyword, e.g. "serif", for a bundled font; its real name for an imported
+     * the styles use (the family keyword, e.g. "serif", for a bundled font; its real name for a Google
      * one) and the files of the variants used, regular first
      */
     data class EmbeddedFont(val name: String, val files: List<FontFile>)
 
-    private fun fourVariants(baseName: String) = listOf(
+    internal fun fourVariants(baseName: String) = listOf(
         FontFile("$baseName-Regular.ttf", bold = false, italic = false),
         FontFile("$baseName-Bold.ttf", bold = true, italic = false),
         FontFile("$baseName-Italic.ttf", bold = false, italic = true),
@@ -46,6 +49,18 @@ object PlaylistFonts {
     private val DROID_SANS_MONO = listOf(FontFile("DroidSansMono.ttf", bold = false, italic = false))
     private val COMING_SOON = listOf(FontFile("ComingSoon.ttf", bold = false, italic = false))
 
+    /** Start of the filenames of the Google font [name]: "Open Sans" gives "OpenSans" */
+    internal fun baseFilename(name: String): String = name.filter { it.isLetterOrDigit() }
+
+    /**
+     * Font files of the font named [fontName], regular first. Only the regular one for a font missing
+     * from the catalog (e.g. chosen with a newer version of the app).
+     */
+    fun filesOf(fontName: String): List<FontFile> =
+        TextFontFamily.fromKeyword(fontName)?.let { filesOf(it) }
+            ?: GoogleFontsCatalog.find(fontName)?.variants?.map { it.file }
+            ?: fourVariants(baseFilename(fontName)).take(1)
+
     /** Font files of [family], regular first */
     fun filesOf(family: TextFontFamily): List<FontFile> = when (family) {
         TextFontFamily.DEFAULT, TextFontFamily.SANS_SERIF -> ROBOTO // Android's default font is its sans-serif
@@ -57,12 +72,15 @@ object PlaylistFonts {
     /** Every bundled font filename */
     val allFilenames: Set<String> = TextFontFamily.entries.flatMap { filesOf(it) }.map { it.filename }.toSet()
 
+    /** true if [filename] is a font file the apps may have copied in a playlist folder */
+    fun isKnownFilename(filename: String): Boolean = filename in allFilenames || GoogleFontsCatalog.findFile(filename) != null
+
     /**
      * Font file drawing [style]: its own variant if the family has one, else the regular file (the
      * variant is then synthesized)
      */
     private fun fileFor(style: TextStyleConfig): FontFile {
-        val files = filesOf(style.fontFamily)
+        val files = filesOf(style.fontName)
         return files.firstOrNull { it.bold == style.bold && it.italic == style.italic } ?: files.first()
     }
 
@@ -78,27 +96,53 @@ object PlaylistFonts {
      * style used, plus the regular file of each family used (a family is only loaded from the playlist
      * folder when its regular file is there, see [presentFiles])
      */
-    fun usedFilenames(playlist: Playlist): Set<String> =
-        usedStyles(playlist).flatMap { listOf(fileFor(it).filename, filesOf(it.fontFamily).first().filename) }.toSet()
+    fun usedFilenames(playlist: Playlist): Set<String> = usedStyles(playlist).flatMap { filenamesFor(it) }.toSet()
+
+    /** Names of the font files needed to draw [style]: the regular file of its font and the one of its variant */
+    fun filenamesFor(style: TextStyleConfig): Set<String> =
+        setOf(filesOf(style.fontName).first().filename, fileFor(style).filename)
+
+    /** Names of the Google fonts [playlist] uses */
+    fun usedGoogleFonts(playlist: Playlist): Set<String> = usedStyles(playlist).mapNotNull { it.googleFont }.toSet()
+
+    /** The [usedFilenames] of its Google fonts only */
+    fun usedGoogleFilenames(playlist: Playlist): Set<String> =
+        usedStyles(playlist).filter { it.googleFont != null }.flatMap { filenamesFor(it) }.toSet()
+
+    /** Font files to copy into a playlist folder ([toAdd]) and to delete from it ([toDelete]) */
+    data class FolderChanges(val toAdd: Set<String>, val toDelete: Set<String>)
 
     /**
-     * The index's embeddedFonts table: one entry per family the playlist uses, named after it (e.g.
+     * What makes a playlist folder holding [presentFiles] hold exactly the font files [playlist] needs: its
+     * [usedFilenames] when it embeds its fonts, none otherwise. Only deletes the files the apps may have
+     * copied there, never the user's own fonts.
+     */
+    fun folderChanges(playlist: Playlist, presentFiles: Set<String>): FolderChanges {
+        val wanted = if (playlist.embedFonts) usedFilenames(playlist) else emptySet()
+        return FolderChanges(
+            toAdd = wanted - presentFiles,
+            toDelete = (presentFiles - wanted).filter { isKnownFilename(it) }.toSet(),
+        )
+    }
+
+    /**
+     * The index's embeddedFonts table: one entry per font the playlist uses, named after it (e.g.
      * "serif", like the styles' font), with its regular file and the variant files its texts use
      */
     fun embeddedFonts(playlist: Playlist): List<EmbeddedFont> =
-        usedStyles(playlist).groupBy { it.fontFamily }
-            .map { (family, styles) ->
+        usedStyles(playlist).groupBy { it.fontName }
+            .map { (fontName, styles) ->
                 val used = styles.map { fileFor(it) }.toSet()
-                EmbeddedFont(family.keyword, filesOf(family).filterIndexed { i, f -> i == 0 || f in used })
+                EmbeddedFont(fontName, filesOf(fontName).filterIndexed { i, f -> i == 0 || f in used })
             }
             .sortedBy { it.name }
 
     /**
-     * Font files of [family] found in a playlist folder, according to [isPresent]. Empty if its regular
-     * file is missing, so the family then falls back to the system font.
+     * Font files of the font named [fontName] found in a playlist folder, according to [isPresent]. Empty if its regular
+     * file is missing, so the font then falls back to the system font.
      */
-    fun presentFiles(family: TextFontFamily, isPresent: (filename: String) -> Boolean): List<FontFile> {
-        val files = filesOf(family)
+    fun presentFiles(fontName: String, isPresent: (filename: String) -> Boolean): List<FontFile> {
+        val files = filesOf(fontName)
         if (!isPresent(files.first().filename)) return emptyList()
         return files.filter { isPresent(it.filename) }
     }

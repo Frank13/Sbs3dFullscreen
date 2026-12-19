@@ -5,7 +5,8 @@ package fr.camera3d.camera.feature_playlists.domain
 
 /**
  * Generic font family of a text. [keyword] is how the playlist index names it (CSS-like, e.g.
- * `font : "serif"`): a custom font will be named the same way, by its own name (e.g. "Lobster").
+ * `font : "serif"`): a Google font is named the same way, by its own name (e.g. "Lobster"), see
+ * [TextStyleConfig.googleFont].
  */
 enum class TextFontFamily(val keyword: String) {
     DEFAULT("default"), SERIF("serif"), SANS_SERIF("sans-serif"), MONOSPACE("monospace"), CURSIVE("cursive");
@@ -38,7 +39,11 @@ data class TextStyleConfig(
     val shadow: Boolean = false, // extruded "3D block letters" look, see Text3D
     val shadowDepthPercent: Float = 10f, // % of font size
     val shadowColorHex: String = "#606060",
+    val googleFont: String? = null, // name of a Google font (e.g. "Lobster"), used instead of fontFamily
 ) {
+    /** Name of the font in the playlist index: the Google font if there is one, else the generic family keyword */
+    val fontName: String get() = googleFont ?: fontFamily.keyword
+
     companion object {
         val TITLE_DEFAULT = TextStyleConfig()
         val SUBTITLE_DEFAULT = TextStyleConfig(fontSizePercent = 10f, topPercent = 55f)

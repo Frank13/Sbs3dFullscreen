@@ -57,7 +57,7 @@ fun yamlDoubleQuoted(s: String) : String =
  * YAML definition for a title/subtitle/credits text style. All fields are nullable: a missing field
  * means "inherit the built-in default" (TextStyleConfig.TITLE_DEFAULT / SUBTITLE_DEFAULT / CREDITS_DEFAULT).
  */
-data class YamlTextStyleV1(val font : String? = null, // generic family keyword (TextFontFamily.keyword), e.g. "serif"
+data class YamlTextStyleV1(val font : String? = null, // generic family keyword (TextFontFamily.keyword), e.g. "serif", or Google font name
                            val fontFamily : String? = null, // legacy, read-only: TextFontFamily name, e.g. "SERIF"
                            val fontSizePercent : Float? = null, // % of slide height
                            val fontSizeSp : Float? = null, // legacy, read-only: converted to a % on import
@@ -96,6 +96,7 @@ fun YamlTextStyleV1?.toTextStyleConfig(default: TextStyleConfig) : TextStyleConf
         shadow = shadow ?: default.shadow,
         shadowDepthPercent = shadowDepthPercent ?: default.shadowDepthPercent,
         shadowColorHex = shadowColorHex ?: default.shadowColorHex,
+        googleFont = font?.trim()?.takeIf { it.isNotEmpty() && TextFontFamily.fromKeyword(it) == null },
     )
 }
 
@@ -105,7 +106,7 @@ fun YamlTextStyleV1?.toTextStyleConfig(default: TextStyleConfig) : TextStyleConf
  * line, to nest the block in a list item (e.g. a photo's commentStyle).
  */
 fun TextStyleConfig.toYamlBlock(blockName: String, default: TextStyleConfig, indent: String = "") : String {
-    val fields = (if (fontFamily != default.fontFamily) {"$indent  font : \"${fontFamily.keyword}\"\n"} else {""}) +
+    val fields = (if (fontName != default.fontName) {"$indent  font : ${yamlDoubleQuoted(fontName)}\n"} else {""}) +
             (if (fontSizePercent != default.fontSizePercent) {"$indent  fontSizePercent : $fontSizePercent\n"} else {""}) +
             (if (bold != default.bold) {"$indent  bold : $bold\n"} else {""}) +
             (if (italic != default.italic) {"$indent  italic : $italic\n"} else {""}) +
@@ -282,9 +283,8 @@ fun PlaylistToYAML(p: Playlist) : String{
             if (p.isCommentTts) {"isCommentTts : true\n"} else {""} +
             if (p.ttsLanguage != "") {"ttsLanguage : ${yamlDoubleQuoted(p.ttsLanguage)}\n"} else {""} +
             // embeddedFonts lists the fonts saved in the playlist folder, by the name the styles' "font" uses
-            // ("serif"... for the bundled fonts, the real name for an imported one), with the file of each variant
-            // used (regular/bold/italic/boldItalic). Recomputed from the styles on each save and not read back
-            // yet: it is the table imported fonts will be declared in
+            // ("serif"... for the bundled fonts, the real name for a Google one), with the file of each variant
+            // used (regular/bold/italic/boldItalic). Recomputed from the styles on each save, never read back
             if (p.embedFonts) {"embedFonts : true\nembeddedFonts :\n" +
                     PlaylistFonts.embeddedFonts(p).joinToString("") { font ->
                         "- name : ${yamlDoubleQuoted(font.name)}\n" +

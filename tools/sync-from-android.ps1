@@ -54,6 +54,8 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\PlaylistStorage.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\TextStyleConfig.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\PlaylistFonts.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_playlists\domain\GoogleFontsCatalog.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_playlists\service\googleFonts\GoogleFontsStore.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\AutoAlignCore.kt"; SourceSet = "commonMain" }
     # SPM-like auto-alignment (Mat-in/Mat-out; autoalignSpm.kt is only its Android Bitmap wrapper) and
     # the pure-Kotlin 3x3 / focal length helpers it uses.
@@ -82,7 +84,13 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PortableFullscreenScroll.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\StyledPositionedText.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\ComposableTextStyleEditor.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_playlists\ui\PortableGoogleFontPicker.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\ui\PortableCreditsRoll.kt"; SourceSet = "commonMain" }
+)
+
+# Java resources read by the files above, copied verbatim (src/main/resources -> src/commonMain/resources).
+$resourcesToSync = @(
+    "google_fonts\catalog.tsv" # font list of GoogleFontsCatalog.kt, see Android's tools/update-google-fonts-catalog.py
 )
 
 # Vector drawables backing the Exif3d info panel's icons (3D characteristic glyph, legend bubbles).
@@ -339,6 +347,22 @@ foreach ($entry in $filesToSync) {
 }
 
 Write-Host "`nDone: $copied/$($filesToSync.Count) files synced."
+
+# --- Java resources sync (verbatim) ---
+$resourcesCopied = 0
+foreach ($name in $resourcesToSync) {
+    $sourcePath = Join-Path $AndroidProjectPath "app\src\main\resources\$name"
+    $destPath = Join-Path $repoRoot "src\commonMain\resources\$name"
+    if (-not (Test-Path $sourcePath)) {
+        Write-Warning "Skipping missing resource: $sourcePath"
+        continue
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path $destPath) | Out-Null
+    Copy-Item -Path $sourcePath -Destination $destPath -Force
+    Write-Host "Synced $name -> src\commonMain\resources\$name"
+    $resourcesCopied++
+}
+Write-Host "Done: $resourcesCopied/$($resourcesToSync.Count) resources synced."
 
 # --- Drawable sync (rewritten, not verbatim - see $drawablesToSync's comment above) ---
 $androidDrawableDir = Join-Path $AndroidProjectPath "app\src\main\res\drawable"

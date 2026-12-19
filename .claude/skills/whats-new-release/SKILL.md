@@ -29,6 +29,15 @@ foreach ($m in [regex]::Matches($script, 'Path = "([^"]+)"; SourceSet = "(\w+)"'
     if (-not (Test-Path $dst)) { $diffs += "NOT YET SYNCED: $dst"; continue }
     if ((Get-FileHash $src).Hash -ne (Get-FileHash $dst).Hash) { $diffs += "DIFFERENT: $($m.Groups[1].Value)" }
 }
+# Verbatim-copied Java resources
+$block = [regex]::Match($script, '(?s)\$resourcesToSync = @\((.*?)\n\)').Groups[1].Value
+foreach ($m in [regex]::Matches($block, '(?m)^\s*"([^"]+)"')) {
+    $n = $m.Groups[1].Value
+    $src = "$android\app\src\main\resources\$n"; $dst = "src\commonMain\resources\$n"
+    if (-not (Test-Path $src) -or -not (Test-Path $dst)) { $diffs += "MISSING resource: $n"; continue }
+    # line by line: git may have changed the line endings of either copy
+    if (Compare-Object (Get-Content $src) (Get-Content $dst)) { $diffs += "DIFFERENT resource: $n" }
+}
 # Drawables (compared after the same rewrite the sync script applies)
 $block = [regex]::Match($script, '(?s)\$drawablesToSync = @\((.*?)\)').Groups[1].Value
 foreach ($m in [regex]::Matches($block, '"([^"]+\.xml)"')) {
