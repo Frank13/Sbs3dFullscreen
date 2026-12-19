@@ -64,6 +64,10 @@
     <string name="copy_from_image_exit_ignore_button">Ignore</string>
     <string name="align_save_button">Save</string>
     <string name="crop_button">Crop</string>
+    <string name="crop_preview_button">Preview (Enter)</string>
+    <string name="crop_edit_button">Edit (Enter)</string>
+    <string name="crop_ratio_label">Aspect ratio</string>
+    <string name="crop_ratio_free_option">Free</string>
     <string name="spot_stereo_issues_button">Spot stereo issues</string>
     <string name="delete_button">Delete</string>
     <string name="delete_confirm_dialog_title">Delete photo?</string>

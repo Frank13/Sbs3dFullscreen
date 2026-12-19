@@ -904,7 +904,7 @@ private fun AlignButtonsRow(
                 Text(stringResource(Res.string.crop_button), fontSize = buttonFontSize)
             }
         }
-        // Cancel/Save pair for the crop tool - Save is only enabled once a rectangle has actually
+        // Cancel/Save pair for the crop tool (its preview button is in CropRatioPicker) - Save is only enabled once a rectangle has actually
         // been drawn (see PhotoToolsState.cropRect), same "nothing to commit yet" gating as the
         // manual-align pair above.
         if (cropMode) {
@@ -982,8 +982,8 @@ private fun AlignButtonsRow(
         }
         // Cancel/Save pair for "Spot stereo issues" - Save is only enabled once at least one
         // rectangle has been drawn (see PhotoToolsState.spotIssueRects), same "nothing to commit yet"
-        // gating as the crop/manual-align pairs above. Unlike the crop pair, the tool stays active
-        // (rather than moving to review-only) after each rectangle so further ones can be drawn.
+        // gating as the crop/manual-align pairs above. Unlike the crop tool's
+        // single rectangle, further ones can be drawn after each.
         if (spotIssuesMode) {
             Button(
                 onClick = onCancelSpotIssues,

@@ -39,18 +39,30 @@ class PhotoToolsState {
         private set
 
     // True while the crop tool is active for the current photo (see Exif3dInfoPanel's Crop
-    // button) - from the click on "Crop" until Cancel/Save, covering both the drag-to-draw phase
-    // (cropRect still null) and the review phase once a rectangle has been released. Mirrors
+    // button) - from the click on "Crop" until Cancel/Save, covering the drag-to-draw phase
+    // (cropRect still null), its adjustment once drawn, and its preview (cropPreview). Mirrors
     // manualAlignMode's role of locking out the other tools/navigation while active - see Main.kt's
     // onPreviewKeyEvent.
     var cropMode by mutableStateOf(false)
         private set
 
-    // The finalized crop rectangle (fraction of one eye-half's width/height, resolution
-    // independent - see CropRectFraction), set once the user releases the drag in ImageScreen's
-    // onCropDragEnd. Null while still drawing - drives both ImageScreen's "only show the crop area"
-    // preview and AlignButtonsRow's Save button (only enabled once non-null).
+    // The crop rectangle drawn so far (fraction of one eye-half's width/height, resolution
+    // independent - see CropRectFraction), set each time the user releases a drag
+    // that draws, resizes or moves it (ImageScreen's onRectDragEnd). Null until then - CropRatioPicker's
+    // Preview and AlignButtonsRow's Save buttons are only enabled once non-null.
     var cropRect by mutableStateOf<CropRectFraction?>(null)
+        private set
+
+    // Only the crop area is shown, as it will be saved, instead of the whole photo with its handles:
+    // toggled by CropRatioPicker's Preview button and the Enter key.
+    var cropPreview by mutableStateOf(false)
+        private set
+
+    // The rectangle as last drawn or adjusted: cropRect is refitted inside it when the ratio is changed, so trying several ratios doesn't shrink the crop area each time.
+    private var drawnCropRect: CropRectFraction? = null
+
+    // Chosen in CropRatioPicker. Deliberately not cleared by resetAll, so it survives across photos.
+    var cropRatio by mutableStateOf(CropRatio.FREE)
         private set
 
     // True while the "Spot stereo issues" tool is active for the current photo (see
@@ -171,6 +183,8 @@ class PhotoToolsState {
         manualAlignOffsetY = 0f
         cropMode = false
         cropRect = null
+        drawnCropRect = null
+        cropPreview = false
         spotIssuesMode = false
         spotIssueRects = emptyList()
         clickAlignMode = false
@@ -226,12 +240,28 @@ class PhotoToolsState {
         pendingAlignKind = null
         cropMode = true
         cropRect = null
+        drawnCropRect = null
+        cropPreview = false
     }
 
-    /** Records the rectangle drawn in ImageScreen's onCropDragEnd, switching to the review phase. */
+    /** Records the rectangle drawn, resized or moved in ImageScreen's onRectDragEnd. */
     fun finalizeCropRect(rect: CropRectFraction) {
         if (!cropMode) return
         cropRect = rect
+        drawnCropRect = rect
+    }
+
+    /** Preview button/Enter key - see [cropPreview]. Nothing to preview until a rectangle is drawn. */
+    fun toggleCropPreview() {
+        if (!cropMode || cropRect == null) return
+        cropPreview = !cropPreview
+    }
+
+    /** CropRatioPicker's choice, also applied to the rectangle already drawn, if any - see [fitToRatio] for [eyeAspect]. */
+    fun chooseCropRatio(ratio: CropRatio, eyeAspect: Float) {
+        if (!cropMode) return
+        cropRatio = ratio
+        cropRect = drawnCropRect?.fitToRatio(ratio, eyeAspect)
     }
 
     /** Discards the crop tool (drawn rectangle or not) without touching disk. */
@@ -247,7 +277,7 @@ class PhotoToolsState {
     }
 
     /** Appends one rectangle drawn in ImageScreen's onSpotIssueDragEnd - the tool stays active so
-     *  further rectangles can be drawn, unlike [finalizeCropRect]'s single-rectangle review phase. */
+     *  further rectangles can be drawn, unlike [finalizeCropRect]'s single rectangle. */
     fun addSpotIssueRect(rect: IssueRectFraction) {
         if (!spotIssuesMode) return
         spotIssueRects = spotIssueRects + rect

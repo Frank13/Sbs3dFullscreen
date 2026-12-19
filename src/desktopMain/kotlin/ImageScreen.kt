@@ -115,6 +115,10 @@ private const val SettingsMenuShiftPercent = 0f
 // duplication + depth shift as everything else, per the user's spec ("draw a rectangle in 3D").
 private const val CropOverlayShiftPercent = -0.01f
 
+// The crop area's resize handles, and how far from its edges a press still grabs them.
+private val CropHandleRadius = 9.dp
+private val CropHandleReach = 18.dp
+
 // Same rationale as CropOverlayShiftPercent, for the "Spot stereo issues" tool's pink rectangles.
 private const val SpotIssueOverlayShiftPercent = -0.01f
 
@@ -166,6 +170,8 @@ fun ImageScreen(
     manualAlignStepPercent: Float = 0.5f,
     cropMode: Boolean = false,
     cropRect: CropRectFraction? = null,
+    cropRatio: CropRatio = CropRatio.FREE,
+    cropPreview: Boolean = false,
     spotIssuesMode: Boolean = false,
     spotIssueRects: List<IssueRectFraction> = emptyList(),
     clickAlignMode: Boolean = false,
@@ -349,20 +355,20 @@ fun ImageScreen(
         if (!anyDialogShown) onRequestKeyboardFocus()
     }
 
-    // Live drag corners while the crop rectangle is being drawn (left-half-local screen px, same
-    // space Stereo3DCursorHost's cursor uses) - purely ephemeral UI state, reset whenever cropMode
-    // goes false (Cancel/Save/Escape) so a stray in-progress drag never survives past that.
-    var cropDragStartPx by remember(file) { mutableStateOf<Offset?>(null) }
-    var cropDragCurrentPx by remember(file) { mutableStateOf<Offset?>(null) }
+    // The crop rectangle as the current drag (drawing, resizing or moving it) leaves it, in left-half-local
+    // screen px (same space Stereo3DCursorHost's cursor uses), null between drags - purely ephemeral UI
+    // state, reset whenever cropMode goes false (Cancel/Save/Escape) so it never survives past that.
+    var cropDragRectPx by remember(file) { mutableStateOf<Rect?>(null) }
+    // Where the user dragged the ratio picker - not remember(file)-scoped, so it stays put across photos.
+    val cropRatioPickerPosition = remember { mutableStateOf(ToolPanelDefaultPosition) }
     LaunchedEffect(cropMode) {
         if (!cropMode) {
-            cropDragStartPx = null
-            cropDragCurrentPx = null
+            cropDragRectPx = null
         }
     }
 
     // Live drag corners while a "Spot stereo issues" rectangle is being drawn - same treatment as
-    // cropDragStartPx/cropDragCurrentPx, but reset per spotIssuesMode rather than per rectangle
+    // cropDragRectPx, but reset per spotIssuesMode rather than per rectangle
     // (see AppViewModel.addSpotIssueRect): the tool stays active after each release so another
     // rectangle can be drawn immediately.
     var spotIssueDragStartPx by remember(file) { mutableStateOf<Offset?>(null) }
@@ -427,7 +433,7 @@ fun ImageScreen(
     // then show what its buttons and slider do (see CopyBrushOutline's call below).
     var copyCursorOverPicker by remember { mutableStateOf(false) }
     // Where the user dragged the brush picker - not remember(file)-scoped, so it stays put across photos.
-    val copyBrushPickerPosition = remember { mutableStateOf(CopyBrushPickerDefaultPosition) }
+    val copyBrushPickerPosition = remember { mutableStateOf(ToolPanelDefaultPosition) }
     // derivedStateOf so this screen only recomposes when Save becomes enabled, not on every stroke
     // (each one bumps the mask's version).
     val hasCopyPainting by remember(copyMask, copyLayers) { derivedStateOf { copyLayers.isNotEmpty() || (copyMask != null && !copyMask.isEmpty) } }
@@ -470,10 +476,33 @@ fun ImageScreen(
         // comparison layout, and always 0 for a fused 3D photo.
         fun eyeBoxX(pos: Offset) = if ((copyFlat || zoomPerSubBox) && pos.x >= zoomBoxWidthPx) zoomBoxWidthPx else 0f
 
+        // Where one eye's whole photo is drawn while cropping (never zoomed then), in left-half-local px.
+        fun cropPhotoBounds(bitmap: ImageBitmap): Rect {
+            val (offset, size) = fitCrop(IntSize(bitmap.width / 2, bitmap.height), halfWidthPx, boxHeightPx, imageScaleX)
+            return Rect(offset, size)
+        }
+        // The crop rectangle resulting from a drag: the current one resized or moved if the drag started on
+        // it, else a new one, null if that one is too small yet. cropRect itself only changes on release, so
+        // the whole drag is always applied to what it started on.
+        fun cropRectAfterDrag(bitmap: ImageBitmap, start: Offset, end: Offset): Rect? {
+            val bounds = cropPhotoBounds(bitmap)
+            // The 3D display stretches what's on screen 2x horizontally: halved there, the ratio looks right.
+            val screenRatio = cropRatio.value?.let { if (mode3D) it * Mode3DScaleX else it }
+            val current = cropRect?.toPx(bounds)
+            val reach = with(density) { CropHandleReach.toPx() }
+            val grab = current?.let { cropGrabAt(it, start, if (mode3D) reach * Mode3DScaleX else reach, reach) }
+            if (grab != null) return dragCropRect(current, grab, end - start, screenRatio, bounds, MinRectDragPx)
+            fun Offset.insidePhoto() = Offset(x.coerceIn(bounds.left, bounds.right), y.coerceIn(bounds.top, bounds.bottom))
+            val (from, to) = if (screenRatio != null) constrainDragToRatio(start, end, screenRatio, bounds)
+                else start.insidePhoto() to end.insidePhoto()
+            return Rect(minOf(from.x, to.x), minOf(from.y, to.y), maxOf(from.x, to.x), maxOf(from.y, to.y))
+                .takeIf { it.width >= MinRectDragPx && it.height >= MinRectDragPx }
+        }
+
         Stereo3DCursorHost(
             // In click align and copy's point picking, zoomPanning + rawClickActive together: a drag pans, a click still
             // places a point (see Stereo3DCursorHost's rawClickActive doc).
-            rectDragActive = (cropMode && cropRect == null) || spotIssuesMode || (copyPainting && !anyDialogShown) || zoomPanning,
+            rectDragActive = (cropMode && !cropPreview && !anyDialogShown) || spotIssuesMode || (copyPainting && !anyDialogShown) || zoomPanning,
             rawClickActive = clickAlignMode || copyPickingPoints,
             onRawClick = { halfLocal, isRightHalf ->
                 val bitmap = imageBitmap
@@ -571,22 +600,19 @@ fun ImageScreen(
                     spotIssueDragStartPx = start
                     spotIssueDragCurrentPx = current
                 } else if (cropMode) {
-                    cropDragStartPx = start
-                    cropDragCurrentPx = current
+                    cropDragRectPx = if (start != null && current != null && bitmap != null) cropRectAfterDrag(bitmap, start, current) else null
                 }
             },
             onRectDragEnd = onRectDragEnd@{ start, end ->
                 // The brush already painted (or the pan already moved) along the drag in onRectDragChange.
                 if (copyPainting || zoomPanning) return@onRectDragEnd
                 val bitmap = imageBitmap
-                if (bitmap != null) {
+                if (bitmap != null && spotIssuesMode) {
                     val frac = computeDragFraction(bitmap, imageScaleX, halfWidthPx, boxHeightPx, start, end)
-                    if (frac != null) {
-                        if (spotIssuesMode) {
-                            photoToolActions.onSpotIssueRectAdded(IssueRectFraction(frac[0], frac[1], frac[2], frac[3]))
-                        } else {
-                            photoToolActions.onCropRectFinalized(CropRectFraction(frac[0], frac[1], frac[2], frac[3]))
-                        }
+                    if (frac != null) photoToolActions.onSpotIssueRectAdded(IssueRectFraction(frac[0], frac[1], frac[2], frac[3]))
+                } else if (bitmap != null && cropMode && start != end) {
+                    cropRectAfterDrag(bitmap, start, end)?.let {
+                        photoToolActions.onCropRectFinalized(it.toCropFraction(cropPhotoBounds(bitmap)))
                     }
                 }
                 if (spotIssuesMode) {
@@ -630,11 +656,11 @@ fun ImageScreen(
                         }
                     } else if (clickAlignMode && mode3D) {
                         ClickAlignComparisonLayout(bitmap, imageScaleX, zoom, zoomPan)
-                    } else if (fullscreenScrollPhoto != null && fullscreenScrollDurationMs != null && !manualAlignMode && !cropMode && cropRect == null) {
+                    } else if (fullscreenScrollPhoto != null && fullscreenScrollDurationMs != null && !manualAlignMode && !cropMode) {
                         FullscreenScrollStereoImage(bitmap, fullscreenScrollPhoto, fullscreenScrollDurationMs, if (mode3D) 0.5f else 1f,
                             scrollSpeedLimitPercent, onFullscreenScrollDurationMs)
                     } else {
-                        StereoImage(bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect, zoom, zoomPan)
+                        StereoImage(bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect.takeIf { cropPreview }, zoom, zoomPan)
                     }
                     if (clickAlignMode && !(clickAlignPreviewActive && preview != null)) {
                         ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, clickAlignLeftPoint, clickAlignRightPoint, zoom, zoomPan)
@@ -644,12 +670,10 @@ fun ImageScreen(
                     }
                     playlistComment?.let { PlaylistCommentOverlay(it) }
                 }
-                val dragStart = cropDragStartPx
-                val dragCurrent = cropDragCurrentPx
-                if (dragStart != null && dragCurrent != null) {
-                    CropDrawOverlay(dragStart, dragCurrent)
-                }
                 imageBitmap?.let { bitmap ->
+                    if (cropMode && !cropPreview) {
+                        (cropDragRectPx ?: cropRect?.toPx(cropPhotoBounds(bitmap)))?.let { CropDrawOverlay(it, mode3D) }
+                    }
                     SpotIssueRectsOverlayIfAny(
                         bitmap, imageScaleX, halfWidthPx, boxHeightPx,
                         spotIssueRects, spotIssueDragStartPx, spotIssueDragCurrentPx,
@@ -756,6 +780,20 @@ fun ImageScreen(
                             }
                             photoToolActions.onCopy3DOffChosen(!copy3DOff)
                         }),
+                    )
+                }
+                // Drawn on top for the same reason as the brush picker above.
+                if (cropMode && imageBitmap != null && !anyDialogShown) {
+                    val bitmap = imageBitmap
+                    // imageScaleX without the 3D display's squeeze: only the stretch of half-width content.
+                    val contentStretchX = if (mode3D) imageScaleX / Mode3DScaleX else imageScaleX
+                    CropRatioPicker(
+                        selected = cropRatio,
+                        onChosen = { photoToolActions.onCropRatioChosen(it, bitmap.width / 2 * contentStretchX / bitmap.height) },
+                        position = cropRatioPickerPosition,
+                        mode3D = mode3D,
+                        isPreviewing = cropPreview,
+                        onTogglePreview = if (cropRect != null && !isAligning) photoToolActions.onToggleCropPreview else null,
                     )
                 }
                 DecodeFailedToast(visible = decodeFailed && imageBitmap == null)
@@ -1064,33 +1102,28 @@ private fun CopyRealignDialog(mode3D: Boolean, onConfirm: () -> Unit, onDiscard:
 }
 
 /**
- * Live feedback while dragging out a crop rectangle (see Exif3dInfoPanel's Crop button and
- * ImageScreen's onCropDragEnd): everything outside [dragStartPx]/[dragCurrentPx]'s rectangle is
- * blacked out and the rectangle itself gets a white outline, duplicated per half and offset by
- * [CropOverlayShiftPercent] like every other overlay - both corners are already in left-half-local
+ * The crop area while it's being drawn or adjusted (see Exif3dInfoPanel's Crop button and
+ * ImageScreen's cropRectAfterDrag): everything outside [rectPx] is darkened and the rectangle itself
+ * gets a white outline with round handles, duplicated per half and offset by
+ * [CropOverlayShiftPercent] like every other overlay - [rectPx] is already in left-half-local
  * screen px (see Stereo3DCursorHost), so both halves draw the identical rectangle, just shifted
  * apart for the 3D read.
  */
 @Composable
-private fun CropDrawOverlay(dragStartPx: Offset, dragCurrentPx: Offset) {
-    val rectPx = Rect(
-        left = minOf(dragStartPx.x, dragCurrentPx.x),
-        top = minOf(dragStartPx.y, dragCurrentPx.y),
-        right = maxOf(dragStartPx.x, dragCurrentPx.x),
-        bottom = maxOf(dragStartPx.y, dragCurrentPx.y),
-    )
+private fun CropDrawOverlay(rectPx: Rect, mode3D: Boolean) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
         val shift = halfWidth * CropOverlayShiftPercent
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().weight(1f)) { CropDrawOverlayHalf(rectPx, offsetX = -shift / 2) }
-            Box(Modifier.fillMaxSize().weight(1f)) { CropDrawOverlayHalf(rectPx, offsetX = shift / 2) }
+            // Clipped: the handles of an area reaching the edge of a half would spill over into the other eye.
+            Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { CropDrawOverlayHalf(rectPx, mode3D, offsetX = -shift / 2) }
+            Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { CropDrawOverlayHalf(rectPx, mode3D, offsetX = shift / 2) }
         }
     }
 }
 
 @Composable
-private fun CropDrawOverlayHalf(rectPx: Rect, offsetX: Dp) {
+private fun CropDrawOverlayHalf(rectPx: Rect, mode3D: Boolean, offsetX: Dp) {
     Canvas(Modifier.fillMaxSize().offset(x = offsetX)) {
         val maskColor = Color.Black.copy(alpha = 0.7f)
         if (rectPx.top > 0f) {
@@ -1106,15 +1139,34 @@ private fun CropDrawOverlayHalf(rectPx: Rect, offsetX: Dp) {
             drawRect(maskColor, topLeft = Offset(rectPx.right, rectPx.top), size = Size(size.width - rectPx.right, rectPx.height))
         }
         drawRect(Color.White, topLeft = rectPx.topLeft, size = rectPx.size, style = Stroke(width = 2.dp.toPx()))
+        // Half as wide under "3D mode", so that they look round once stretched by the 3D display.
+        val scaleX = if (mode3D) Mode3DScaleX else 1f
+        fun drawHandleDisc(center: Offset, radius: Float, color: Color) =
+            drawOval(color, Offset(center.x - radius * scaleX, center.y - radius), Size(radius * 2 * scaleX, radius * 2))
+        val handles = with(rectPx) {
+            listOf(topLeft, topCenter, topRight, centerLeft, centerRight, bottomLeft, bottomCenter, bottomRight)
+        }
+        handles.forEach { center ->
+            drawHandleDisc(center, CropHandleRadius.toPx(), Color.White)
+            drawHandleDisc(center, CropHandleRadius.toPx() - 2.dp.toPx(), SpotIssuePinkColor)
+        }
     }
 }
 
+/** This crop rectangle in screen px, [photo] being where the whole eye photo is drawn. Inverse of [toCropFraction]. */
+private fun CropRectFraction.toPx(photo: Rect) = Rect(
+    Offset(photo.left + x * photo.width, photo.top + y * photo.height),
+    Size(width * photo.width, height * photo.height),
+)
+
+private fun Rect.toCropFraction(photo: Rect) = CropRectFraction(
+    (left - photo.left) / photo.width, (top - photo.top) / photo.height, width / photo.width, height / photo.height,
+)
+
 /**
  * Converts a raw drag (left-half-local screen px, same space Stereo3DCursorHost's cursor uses)
- * into a fraction (0..1) of one eye-half's width/height - shared by the crop tool's onCropRectFinalized
- * and "Spot stereo issues"' onSpotIssueRectAdded (see Stereo3DCursorHost's onRectDragEnd), since
- * both draw a rectangle by drag against the same full, uncropped eye-half (neither tool is
- * start-able while the other, or manual-align, is active - see AppViewModel.startCrop/startSpotIssues).
+ * into a fraction (0..1) of one eye-half's width/height, for "Spot stereo issues"'
+ * onSpotIssueRectAdded (see Stereo3DCursorHost's onRectDragEnd).
  * Returns null if the drag was too small ([MinRectDragPx], an accidental click rather than a
  * deliberate rectangle) or the image hasn't been measured yet.
  */
@@ -1275,9 +1327,9 @@ private fun SpotIssueRectsOverlayHalf(rectsPx: List<Rect>, offsetX: Dp) {
  * halves are cropped live to their common overlapping region - the same math
  * ManualAlign.saveManualAlign applies to the actual file at save time, so this preview is WYSIWYG.
  *
- * [cropRect], once the crop tool's rectangle has been released (see ImageScreen's onCropDragEnd),
+ * [cropRect], passed while the crop tool's preview is on (see PhotoToolsState.cropPreview),
  * further restricts both halves to that same relative fraction - same "only show what would be
- * saved" WYSIWYG treatment, and this is literally what makes the post-release screen "the preview
+ * saved" WYSIWYG treatment, and this is literally what makes "the preview
  * shows only the crop area": no separate cropped bitmap is materialized, this just draws a smaller
  * source rect. Mutually exclusive with [manualAlignOffsetX]/[manualAlignOffsetY] in practice (the
  * crop tool can't be started while manual-align is active - see AppViewModel.startCrop), so when

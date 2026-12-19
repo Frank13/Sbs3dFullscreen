@@ -52,8 +52,10 @@ import sbs3dViewer.resources.copy_from_image_new_alignment_button
 import sbs3dViewer.resources.copy_from_image_undo_button
 import sbs3dViewer.resources.copy_from_image_zoom_label
 
-// Same depth as InfoPanel's HUD: floating just in front of the screen.
-private const val BrushPickerShiftPercent = -0.01f
+/** Depth of the movable tool panels ([CopyBrushPicker], [CropRatioPicker]), same as InfoPanel's HUD: floating just in front of the screen. */
+internal const val ToolPanelShiftPercent = -0.01f
+/** Minimum distance between a movable tool panel and the edges of the screen. */
+internal val ToolPanelMargin = 16.dp
 
 // Wide enough for the Undo + "New alignment" row in French, the longer of the two languages.
 private val PickerWidth = 280.dp
@@ -66,7 +68,6 @@ private val SliderValueGap = 6.dp
 private val SliderWidth = SliderRowWidth - SliderValueWidth - SliderValueGap
 private val SliderHeight = 40.dp
 private const val SoftBrushEdgeAlpha = 0.3f
-private val PickerMargin = 16.dp
 private val BrushButtonSize = 48.dp
 private val Active3DButtonColor = Color(0xFF1976D2)
 private const val DisabledContentAlpha = 0.35f
@@ -84,8 +85,30 @@ private sealed interface PickerButton {
     data object NewAlignment : PickerButton
 }
 
-/** Initial [CopyBrushPicker] position: right edge, vertically centered, clear of the menu, label and info panel. */
-val CopyBrushPickerDefaultPosition = Offset(1f, 0.5f)
+/** Initial position of a movable tool panel: right edge, vertically centered, clear of the menu, label and info panel. */
+val ToolPanelDefaultPosition = Offset(1f, 0.5f)
+
+/** Placement and look shared by the movable tool panels' outer container. */
+@Composable
+internal fun Modifier.toolPanel(x: Dp, y: Dp, width: Dp, height: Dp, mode3D: Boolean, shiftPercent: Float): Modifier {
+    val shape = RoundedCornerShape(16.dp)
+    return this
+        .offset(x = x, y = y)
+        .size(width, height)
+        .shrinkHorizontally(mode3D, TransformOrigin(0f, 0f))
+        .clip(shape)
+        .background(Color.Black.copy(alpha = 0.7f))
+        .border(1.dp, Color.White.copy(alpha = 0.4f), shape)
+        .cursor3DDepthTarget(shiftPercent)
+}
+
+/** Grip dots: the hint that the panel can be moved. */
+@Composable
+internal fun ToolPanelGrip() {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(5) { Box(Modifier.size(5.dp).background(Color.White.copy(alpha = 0.7f), CircleShape)) }
+    }
+}
 
 /**
  * Floating panel of the "Copy from image" tool: its [CopyBrush], Undo and "New alignment". It can be
@@ -131,10 +154,10 @@ fun CopyBrushPicker(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
-        val shift = halfWidth * BrushPickerShiftPercent
+        val shift = halfWidth * ToolPanelShiftPercent
         val visibleWidth = if (mode3D) PickerWidth * Mode3DScaleX else PickerWidth
-        val freeWidth = ((if (mode3D) halfWidth else maxWidth) - visibleWidth - PickerMargin * 2).coerceAtLeast(1.dp)
-        val freeHeight = (maxHeight - PickerHeight - PickerMargin * 2).coerceAtLeast(1.dp)
+        val freeWidth = ((if (mode3D) halfWidth else maxWidth) - visibleWidth - ToolPanelMargin * 2).coerceAtLeast(1.dp)
+        val freeHeight = (maxHeight - PickerHeight - ToolPanelMargin * 2).coerceAtLeast(1.dp)
         val freeWidthPx = with(LocalDensity.current) { freeWidth.toPx() }
         val freeHeightPx = with(LocalDensity.current) { freeHeight.toPx() }
 
@@ -185,8 +208,8 @@ fun CopyBrushPicker(
             },
         )
 
-        val x = PickerMargin + freeWidth * position.value.x
-        val y = PickerMargin + freeHeight * position.value.y
+        val x = ToolPanelMargin + freeWidth * position.value.x
+        val y = ToolPanelMargin + freeHeight * position.value.y
         val panel = @Composable { panelX: Dp, target: Modifier, onButtonPositioned: (PickerButton, Rect) -> Unit ->
             CopyBrushPickerPanel(
                 selected, panelX, y, mode3D, is3DOn,
@@ -237,24 +260,14 @@ private fun CopyBrushPickerPanel(
     onButtonPositioned: (PickerButton, Rect) -> Unit,
 ) {
     fun reportRect(button: PickerButton) = Modifier.onGloballyPositioned { onButtonPositioned(button, it.boundsInWindow()) }
-    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
-            .offset(x = x, y = y)
-            .size(PickerWidth, PickerHeight)
-            .shrinkHorizontally(mode3D, TransformOrigin(0f, 0f))
-            .clip(shape)
-            .background(Color.Black.copy(alpha = 0.7f))
-            .border(1.dp, Color.White.copy(alpha = 0.4f), shape)
-            .cursor3DDepthTarget(if (mode3D) BrushPickerShiftPercent else 0f)
+            .toolPanel(x, y, PickerWidth, PickerHeight, mode3D, if (mode3D) ToolPanelShiftPercent else 0f)
             .then(dragTarget),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        // Grip dots: the hint that the panel can be moved.
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(5) { Box(Modifier.size(5.dp).background(Color.White.copy(alpha = 0.7f), CircleShape)) }
-        }
+        ToolPanelGrip()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val tileShape = RoundedCornerShape(8.dp)
             Row(
@@ -424,9 +437,9 @@ private fun NewAlignmentButton(enabled: Boolean, modifier: Modifier) {
     }
 }
 
-private fun actionButtonContentColor(enabled: Boolean) = Color.White.copy(alpha = if (enabled) 1f else DisabledContentAlpha)
+internal fun actionButtonContentColor(enabled: Boolean) = Color.White.copy(alpha = if (enabled) 1f else DisabledContentAlpha)
 
-private fun Modifier.actionButtonBackground(enabled: Boolean) = this
+internal fun Modifier.actionButtonBackground(enabled: Boolean) = this
     .background(Color.White.copy(alpha = if (enabled) 0.15f else 0.05f), CircleShape)
     .border(1.dp, Color.White.copy(alpha = if (enabled) 0.4f else 0.15f), CircleShape)
 

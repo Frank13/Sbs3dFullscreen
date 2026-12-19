@@ -120,7 +120,7 @@ class CursorScrubRegistry {
 val LocalCursorScrubRegistry = compositionLocalOf<CursorScrubRegistry?> { null }
 
 /**
- * Registry of panels the user can move around (currently just [CopyBrushPicker]).
+ * Registry of panels the user can move around ([CopyBrushPicker], [CropRatioPicker]).
  * [Modifier.cursor3DDragTarget] registers into this. Consulted before every other registry on press,
  * so nothing a movable panel happens to cover (e.g. InfoPanel's Cancel button) can be clicked
  * through it - hence such a panel resolves its own buttons from onTap instead of using
@@ -402,8 +402,7 @@ fun Modifier.cursor3DDepthTarget(shiftPercent: Float): Modifier {
  * DOES land on a registered target (Exif3dInfoPanel's Cancel/Save buttons, most commonly) is always
  * resolved as an ordinary click instead, regardless of [rectDragActive] - otherwise those buttons
  * would be permanently unreachable while a drag tool stays active for multiple rectangles (see
- * spotIssuesMode, which - unlike cropMode - doesn't turn [rectDragActive] off after the first
- * rectangle). Both drag callbacks are read through a SideEffect-refreshed holder, same rationale as
+ * spotIssuesMode, and cropMode, whose rectangle can then be resized, moved or redrawn). Both drag callbacks are read through a SideEffect-refreshed holder, same rationale as
  * [Modifier.cursor3DClickTarget]'s latestOnClick. Unlike the click registry, which tool is active
  * (if any) is entirely the caller's responsibility - ImageScreen.kt dispatches
  * [onRectDragChange]/[onRectDragEnd] to whichever of its tools is currently active, since only

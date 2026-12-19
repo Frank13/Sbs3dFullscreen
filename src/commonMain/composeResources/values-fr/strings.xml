@@ -64,6 +64,10 @@
     <string name="copy_from_image_exit_ignore_button">Ignorer</string>
     <string name="align_save_button">Enregistrer</string>
     <string name="crop_button">Rogner</string>
+    <string name="crop_preview_button">Aperçu (Entrée)</string>
+    <string name="crop_edit_button">Modifier (Entrée)</string>
+    <string name="crop_ratio_label">Proportions</string>
+    <string name="crop_ratio_free_option">Libre</string>
     <string name="spot_stereo_issues_button">Repérer les problèmes stéréo</string>
     <string name="delete_button">Supprimer</string>
     <string name="delete_confirm_dialog_title">Supprimer la photo ?</string>

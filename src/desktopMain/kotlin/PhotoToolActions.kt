@@ -17,6 +17,8 @@ data class PhotoToolActions(
     val onSaveManualAlign: () -> Unit = {},
     val onStartCrop: () -> Unit = {},
     val onCropRectFinalized: (CropRectFraction) -> Unit = {},
+    val onCropRatioChosen: (ratio: CropRatio, eyeAspect: Float) -> Unit = { _, _ -> },
+    val onToggleCropPreview: () -> Unit = {},
     val onCancelCrop: () -> Unit = {},
     val onSaveCrop: () -> Unit = {},
     val onStartSpotIssues: () -> Unit = {},

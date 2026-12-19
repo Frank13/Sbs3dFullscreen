@@ -376,6 +376,8 @@ private fun runApp(args: Array<String>) = application {
 
     // Shared by the viewer window's root Box and the remote control window (see
     // RemoteControlWindow.kt), so the viewer shortcuts work whichever of the two has focus.
+    // True while Enter is held in the crop tool: its auto-repeated key-downs must not toggle the preview again.
+    val cropEnterHeld = remember { BooleanArray(1) }
     val handleViewerKey: (KeyEvent) -> Boolean = { event ->
         val inViewer = viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView
         val tools = viewModel.photoTools
@@ -407,7 +409,7 @@ private fun runApp(args: Array<String>) = application {
             // exiting fullscreen, Shift/Ctrl still toggle the info panel,
             // and every other key-down is swallowed so nothing else -
             // navigation, auto-align's "A" shortcut - can mutate state out
-            // from under the pending edit. Two tool-specific exceptions:
+            // from under the pending edit. Tool-specific exceptions: Enter toggles crop's preview,
             // manual align's arrow keys feed the tick-loop LaunchedEffect
             // above, and click align repurposes Shift (held) for its
             // alignment preview (see ClickAlign.Preview) - the info panel
@@ -438,6 +440,12 @@ private fun runApp(args: Array<String>) = application {
                         KeyEventType.KeyUp -> viewModel.setCopyUnalignedPreview(false)
                         else -> {}
                     }
+                    true
+                }
+                // Alias of CropRatioPicker's Preview button.
+                tools.cropMode && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> {
+                    if (event.type == KeyEventType.KeyDown && !cropEnterHeld[0]) viewModel.toggleCropPreview()
+                    cropEnterHeld[0] = event.type == KeyEventType.KeyDown
                     true
                 }
                 // Ctrl toggles on key-up, unless the wheel zoomed meanwhile -
@@ -582,6 +590,8 @@ private fun runApp(args: Array<String>) = application {
         onSaveManualAlign = { coroutineScope.launch { viewModel.performSaveManualAlign() } },
         onStartCrop = viewModel::startCrop,
         onCropRectFinalized = viewModel::finalizeCropRect,
+        onCropRatioChosen = viewModel::chooseCropRatio,
+        onToggleCropPreview = viewModel::toggleCropPreview,
         onCancelCrop = viewModel::cancelCrop,
         onSaveCrop = { coroutineScope.launch { viewModel.performSaveCrop() } },
         onStartSpotIssues = viewModel::startSpotIssues,
@@ -1199,6 +1209,8 @@ private fun runApp(args: Array<String>) = application {
                                                     manualAlignStepPercent = viewModel.manualAlignStepPercent,
                                                     cropMode = viewModel.photoTools.cropMode,
                                                     cropRect = viewModel.photoTools.cropRect,
+                                                    cropRatio = viewModel.photoTools.cropRatio,
+                                                    cropPreview = viewModel.photoTools.cropPreview,
                                                     spotIssuesMode = viewModel.photoTools.spotIssuesMode,
                                                     spotIssueRects = viewModel.photoTools.spotIssueRects,
                                                     clickAlignMode = viewModel.photoTools.clickAlignMode,

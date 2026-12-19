@@ -645,9 +645,22 @@ class AppViewModel(
         photoTools.startCrop()
     }
 
-    /** Records the rectangle drawn in ImageScreen's onCropDragEnd, switching to the review phase. */
+    /** Records the rectangle drawn, resized or moved in ImageScreen's onRectDragEnd. */
     fun finalizeCropRect(rect: CropRectFraction) {
+        if (isAligning) return
         photoTools.finalizeCropRect(rect)
+    }
+
+    /** Preview button/Enter key of the crop tool - see PhotoToolsState.cropPreview. */
+    fun toggleCropPreview() {
+        if (isAligning) return
+        photoTools.toggleCropPreview()
+    }
+
+    /** Form factor picked in CropRatioPicker. */
+    fun chooseCropRatio(ratio: CropRatio, eyeAspect: Float) {
+        if (isAligning) return
+        photoTools.chooseCropRatio(ratio, eyeAspect)
     }
 
     /** Discards the crop tool (drawn rectangle or not) without touching disk. */
@@ -730,7 +743,7 @@ class AppViewModel(
     }
 
     /** Appends one rectangle drawn in ImageScreen's onSpotIssueDragEnd - the tool stays active so
-     *  further rectangles can be drawn, unlike [finalizeCropRect]'s single-rectangle review phase. */
+     *  further rectangles can be drawn, unlike [finalizeCropRect]'s single rectangle. */
     fun addSpotIssueRect(rect: IssueRectFraction) {
         photoTools.addSpotIssueRect(rect)
     }
