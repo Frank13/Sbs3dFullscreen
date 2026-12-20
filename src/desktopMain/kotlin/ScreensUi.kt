@@ -1,3 +1,5 @@
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -173,24 +175,33 @@ fun ConnectedScreensSection(
             // A remembered id that's no longer a distinct desktop reads as "Ask each time", which
             // is what FullscreenDisplayState.decide() does with it too.
             val selected = fullscreenDisplayId?.takeIf { id -> desktops.any { it.id == id } }
-            FullscreenDisplayRadioRow(stringResource(Res.string.screens_fullscreen_settings_ask), selected == null) {
+            WelcomeSettingsRadioRow(stringResource(Res.string.screens_fullscreen_settings_ask), selected == null) {
                 onFullscreenDisplayChosen(null)
             }
             desktops.forEach { screen ->
-                FullscreenDisplayRadioRow(screenLabel(screen), selected == screen.id) { onFullscreenDisplayChosen(screen.id) }
+                WelcomeSettingsRadioRow(screenLabel(screen), selected == screen.id) { onFullscreenDisplayChosen(screen.id) }
             }
         }
     }
 }
 
+/**
+ * One radio button + label row of a single-choice group in the Welcome settings. The whole row is the
+ * click target: a null onClick drops the button's 48dp touch target, and the offset cancels its own 2dp
+ * padding, so the circle's left edge lines up with the texts above it.
+ */
 @Composable
-private fun FullscreenDisplayRadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun WelcomeSettingsRadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(label)
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.offset(x = (-2).dp))
+        Text(label, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

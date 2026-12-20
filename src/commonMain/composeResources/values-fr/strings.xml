@@ -286,11 +286,11 @@
     <string name="welcome_settings_demo_mode_label">Mode démo</string>
     <string name="welcome_settings_demo_mode_help">Duplique l'écran 2D sur l'écran 3D avec la touche Tab, pour présenter les fonctionnalités de SBS 3D Viewer sur un vidéoprojecteur 3D</string>
     <string name="welcome_settings_demo_mode_needs_two_screens">Le mode démo n'est utile que si un écran 2D et un écran 3D (vidéoprojecteur) sont tous les deux actifs</string>
-    <string name="welcome_settings_idle_label">Écran de veille</string>
+    <string name="welcome_settings_idle_label">Écran de veille 3D</string>
     <string name="welcome_settings_idle_help">Affiché sur l'écran 3D pendant que vous utilisez l'application sur un autre écran. Les vidéos sont lues en boucle, sans le son.</string>
     <string name="welcome_settings_idle_default">Logo SBS 3D Viewer (par défaut)</string>
     <string name="welcome_settings_idle_choose">Choisir une photo ou une vidéo 3D</string>
-    <string name="welcome_settings_idle_half_width">Demi-largeur (images compressées)</string>
+    <string name="welcome_settings_idle_half_width">Image côte-à-côte en demi-largeurs</string>
     <string name="welcome_settings_idle_reset">Revenir au logo par défaut</string>
     <string name="welcome_settings_idle_failed">Impossible de lire ce fichier. Le logo est affiché à la place.</string>
     <string name="welcome_demo_tab_hint">Mode démo : appuyez sur Tab pour afficher cet écran sur l'écran 3D</string>

@@ -1,6 +1,8 @@
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.offset
@@ -16,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Monitor
@@ -24,11 +27,11 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import sbs3dViewer.resources.screens_settings_label
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
 import androidx.compose.ui.draw.clip
 import sbs3dViewer.resources.image_settings_audio_output_label
 import sbs3dViewer.resources.image_settings_halve_left_right_toggle_label
@@ -390,16 +393,9 @@ private fun WelcomeSettingsDialog(
                     // same choices as the viewer's settings menu (see ViewerMenuRows).
                     SettingsSection(icon = Icons.Filled.Tune, title = stringResource(Res.string.menu_spm_window_title)) {
                         AlignWindowChoices.forEach { (mode, label) ->
-                            val choose = { trackMenuItem("welcome_align_window_mode"); onAlignWindowModeChosen(mode) }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = choose),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(selected = alignWindowMode == mode, onClick = choose)
-                                Text(stringResource(label))
+                            WelcomeSettingsRadioRow(stringResource(label), alignWindowMode == mode) {
+                                trackMenuItem("welcome_align_window_mode")
+                                onAlignWindowModeChosen(mode)
                             }
                         }
                     }
@@ -460,18 +456,8 @@ private fun WelcomeSettingsDialog(
                             )
                         }
                         audioDevices.forEach { device ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onAudioOutputDeviceChosen(device.deviceId) },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = audioOutputDeviceId == device.deviceId,
-                                    onClick = { onAudioOutputDeviceChosen(device.deviceId) },
-                                )
-                                Text(device.longName)
+                            WelcomeSettingsRadioRow(device.longName, audioOutputDeviceId == device.deviceId) {
+                                onAudioOutputDeviceChosen(device.deviceId)
                             }
                         }
                     }
@@ -518,7 +504,10 @@ private fun WelcomeSettingsDialog(
     )
 }
 
-/** The idle screen's photo or video: choose it, say whether it's half-width, or go back to the logo. */
+/**
+ * The idle screen's photo or video. None chosen: a button to choose one. One chosen: its name, whether
+ * it's half-width, and a round cross that removes it, going back to the default logo.
+ */
 @Composable
 private fun IdleMediaSettings(
     window: java.awt.Window,
@@ -531,7 +520,31 @@ private fun IdleMediaSettings(
     val chooseLabel = stringResource(Res.string.welcome_settings_idle_choose)
     Text(stringResource(Res.string.welcome_settings_idle_help), style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(8.dp))
-    Text(file?.name ?: stringResource(Res.string.welcome_settings_idle_default), fontWeight = FontWeight.SemiBold)
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            file?.name ?: stringResource(Res.string.welcome_settings_idle_default),
+            modifier = Modifier.weight(1f),
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (file != null) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .clickable { trackMenuItem("welcome_idle_reset"); onFileChosen(null) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(Res.string.welcome_settings_idle_reset),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
     if (file != null && failed) {
         Text(
             stringResource(Res.string.welcome_settings_idle_failed),
@@ -545,22 +558,22 @@ private fun IdleMediaSettings(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .clickable { toggle(!halfWidth) },
+                .toggleable(value = halfWidth, role = Role.Checkbox, onValueChange = toggle)
+                .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = halfWidth, onCheckedChange = toggle)
+            // A null onCheckedChange drops the 48dp touch target (the whole row toggles instead); the
+            // offset cancels the checkbox's own 2dp padding, so its box lines up with the file name.
+            Checkbox(checked = halfWidth, onCheckedChange = null, modifier = Modifier.offset(x = (-2).dp))
+            Spacer(Modifier.width(8.dp))
             Text(stringResource(Res.string.welcome_settings_idle_half_width))
         }
-    }
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = {
-        trackMenuItem("welcome_idle_choose")
-        chooseFile(window, chooseLabel, (PhotoExtensions + VideoExtensions).toTypedArray())?.let(onFileChosen)
-    }) { Text(chooseLabel) }
-    if (file != null) {
-        TextButton(onClick = { trackMenuItem("welcome_idle_reset"); onFileChosen(null) }) {
-            Text(stringResource(Res.string.welcome_settings_idle_reset))
-        }
+    } else {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = {
+            trackMenuItem("welcome_idle_choose")
+            chooseFile(window, chooseLabel, (PhotoExtensions + VideoExtensions).toTypedArray())?.let(onFileChosen)
+        }) { Text(chooseLabel) }
     }
 }
 

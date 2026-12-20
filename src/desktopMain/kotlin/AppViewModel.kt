@@ -179,7 +179,7 @@ class AppViewModel(
     // screen" switch on the Welcome screen when the viewer's 3D display is another screen.
     var demoMode by mutableStateOf(demoModePref.load())
         private set
-    // Welcome settings' "Idle screen": the SBS photo or video shown by IdleScreen.kt instead of the
+    // Welcome settings' "3D idle screen": the SBS photo or video shown by IdleScreen.kt instead of the
     // title and logo (null = those), and whether its eye-halves are half-width (squeezed) - its own
     // flag rather than halveLeftRightImages, like PlaylistItem.isHalfWidth. Persisted.
     var idleMediaFile by mutableStateOf(idleMediaPathPref.load().takeIf { it.isNotEmpty() }?.let(::File))
