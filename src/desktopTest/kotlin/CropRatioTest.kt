@@ -93,6 +93,20 @@ class CropRatioTest {
         }
     }
 
+    /** ImageScreen chooses the same ratio again when "full-width images" is switched */
+    @Test
+    fun choosingTheSameRatioForNewPhotoProportionsRefitsTheCropArea() {
+        val tools = PhotoToolsState()
+        tools.startCrop()
+        tools.chooseCropRatio(CropRatio.RATIO_16_9, eyeAspect = 1f)
+        tools.finalizeCropRect(CropRectFraction(0f, 0f, 0.8f, 0.45f))
+        tools.chooseCropRatio(CropRatio.RATIO_16_9, eyeAspect = 2f)
+        val rect = tools.cropRect!!
+        assertEquals(16f / 9f, rect.width * 2f / rect.height, 0.001f)
+        tools.chooseCropRatio(CropRatio.RATIO_16_9, eyeAspect = 1f)
+        assertEquals(0.8f, tools.cropRect!!.width, 0.001f)
+    }
+
     @Test
     fun previewNeedsARectangleAndEndsWithTheTool() {
         val tools = PhotoToolsState()

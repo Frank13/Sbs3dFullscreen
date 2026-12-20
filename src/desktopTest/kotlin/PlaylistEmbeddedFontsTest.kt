@@ -77,6 +77,13 @@ class PlaylistEmbeddedFontsTest {
             File(dir, "MyOwnFont.ttf").writeText("mine")
             assertTrue(PlaylistEmbeddedFonts.sync(playlist, store))
             assertEquals(setOf("MyOwnFont.ttf"), dir.list()!!.toSet())
+
+            // neither is one named like a Google font, even once the playlist has embedded that font
+            File(dir, "Lobster-Regular.ttf").writeText("mine too")
+            assertFalse(PlaylistEmbeddedFonts.sync(playlist, store))
+            assertFalse(PlaylistEmbeddedFonts.sync(embedding, store))
+            assertFalse(PlaylistEmbeddedFonts.sync(playlist, store))
+            assertEquals("mine too", File(dir, "Lobster-Regular.ttf").readText())
         } finally {
             root.deleteRecursively()
         }

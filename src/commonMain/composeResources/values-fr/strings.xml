@@ -63,7 +63,7 @@
     <string name="copy_from_image_exit_dialog_message">Ce que vous avez peint n'est pas enregistré. Appuyez sur Retour arrière pour continuer à peindre.</string>
     <string name="copy_from_image_exit_ignore_button">Ignorer</string>
     <string name="align_save_button">Enregistrer</string>
-    <string name="crop_button">Rogner</string>
+    <string name="crop_button">Recadrer</string>
     <string name="crop_preview_button">Aperçu (Entrée)</string>
     <string name="crop_edit_button">Modifier (Entrée)</string>
     <string name="crop_ratio_label">Proportions</string>
@@ -194,7 +194,7 @@
     <string name="feedback_send_failed">Le message n'a pas pu être envoyé. Vérifiez votre connexion internet et réessayez.</string>
     <string name="about_link_label">À propos de SBS 3D Viewer</string>
     <string name="about_screen_title">À propos</string>
-    <string name="about_purpose_text">SBS 3D Viewer est une visionneuse de photos et de vidéos 3D pour moniteurs et projecteurs 3D stéréoscopiques.\n\nFonctionnalités principales :\n - affichage des photos JPEG côte à côte (SBS), en pleine ou demi-largeur, et des photos MPO,\n - lecture des vidéos côte à côte en demi-largeur,\n - alignement automatique et manuel,\n - rognage,\n - détection des problèmes stéréo,\n - enrichissement des données EXIF</string>
+    <string name="about_purpose_text">SBS 3D Viewer est une visionneuse de photos et de vidéos 3D pour moniteurs et projecteurs 3D stéréoscopiques.\n\nFonctionnalités principales :\n - affichage des photos JPEG côte à côte (SBS), en pleine ou demi-largeur, et des photos MPO,\n - lecture des vidéos côte à côte en demi-largeur,\n - alignement automatique et manuel,\n - recadrage,\n - détection des problèmes stéréo,\n - enrichissement des données EXIF</string>
     <string name="about_author_label">Auteur : Frank Derville</string>
     <string name="about_license_label">Licence : Apache License 2.0</string>
     <string name="about_version_label">Version : %1$s</string>
@@ -308,4 +308,8 @@
     <string name="whats_new_v180_item_1">Outil « Copier depuis l'image » repensé</string>
     <string name="whats_new_v180_item_2">Affichage de la disparité globale dans le panneau d'informations</string>
     <string name="whats_new_v180_item_3">Corrections de bugs et petites améliorations</string>
+    <!-- v1.9.0 -->
+    <string name="whats_new_v190_item_1">Nouveau choix de polices pour les textes des diaporamas</string>
+    <string name="whats_new_v190_item_2">Recadrage amélioré : formats 4:3 et 16:9, aperçu</string>
+    <string name="whats_new_v190_item_3">Écran de veille 3D personnalisable avec votre photo ou vidéo</string>
 </resources>

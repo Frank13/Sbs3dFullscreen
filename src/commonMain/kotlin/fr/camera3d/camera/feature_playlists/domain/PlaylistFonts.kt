@@ -18,6 +18,13 @@ object PlaylistFonts {
     /** Folder of the bundled font files: Android `assets/` subfolder, desktop resources subfolder */
     const val RESOURCE_DIR = "playlist_fonts"
 
+    /**
+     * File of a playlist folder listing the Google font files the apps copied there, one name per line: a font
+     * of the same name that isn't listed is the user's own (it has the name Google Fonts gives it), and must
+     * never be deleted. Only there when such fonts are embedded.
+     */
+    const val COPIED_FONTS_FILENAME = "embeddedFonts.txt"
+
     /** One font file of a family: [bold]/[italic] is the variant the file draws */
     data class FontFile(val filename: String, val bold: Boolean, val italic: Boolean) {
         /** key of the variant in the index's embeddedFonts table: regular, bold, italic or boldItalic */
@@ -72,9 +79,6 @@ object PlaylistFonts {
     /** Every bundled font filename */
     val allFilenames: Set<String> = TextFontFamily.entries.flatMap { filesOf(it) }.map { it.filename }.toSet()
 
-    /** true if [filename] is a font file the apps may have copied in a playlist folder */
-    fun isKnownFilename(filename: String): Boolean = filename in allFilenames || GoogleFontsCatalog.findFile(filename) != null
-
     /**
      * Font file drawing [style]: its own variant if the family has one, else the regular file (the
      * variant is then synthesized)
@@ -114,16 +118,21 @@ object PlaylistFonts {
 
     /**
      * What makes a playlist folder holding [presentFiles] hold exactly the font files [playlist] needs: its
-     * [usedFilenames] when it embeds its fonts, none otherwise. Only deletes the files the apps may have
-     * copied there, never the user's own fonts.
+     * [usedFilenames] when it embeds its fonts, none otherwise. Only deletes the files the apps copied there,
+     * never the user's own fonts: the bundled ones ([allFilenames]) and [copiedFiles].
+     * @param copiedFiles content of the folder's [COPIED_FONTS_FILENAME], empty if there is none
      */
-    fun folderChanges(playlist: Playlist, presentFiles: Set<String>): FolderChanges {
+    fun folderChanges(playlist: Playlist, presentFiles: Set<String>, copiedFiles: Set<String>): FolderChanges {
         val wanted = if (playlist.embedFonts) usedFilenames(playlist) else emptySet()
         return FolderChanges(
             toAdd = wanted - presentFiles,
-            toDelete = (presentFiles - wanted).filter { isKnownFilename(it) }.toSet(),
+            toDelete = (presentFiles - wanted).filter { it in allFilenames || it in copiedFiles }.toSet(),
         )
     }
+
+    /** What [COPIED_FONTS_FILENAME] must list once [added] were copied into the folder and [deleted] deleted from it */
+    fun updatedCopiedFiles(copiedFiles: Set<String>, presentFiles: Set<String>, added: Set<String>, deleted: Set<String>): Set<String> =
+        copiedFiles.intersect(presentFiles) - deleted + (added - allFilenames)
 
     /**
      * The index's embeddedFonts table: one entry per font the playlist uses, named after it (e.g.

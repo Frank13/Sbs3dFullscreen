@@ -40,18 +40,18 @@ class GoogleFontsStore(private val fontsDir: File, private val previewsDir: File
     /**
      * Downloads the [missingFiles] of [playlist], to display it (e.g. playlist made on another device without
      * embedding its fonts). Never fails: without internet, its texts keep the system font.
-     * @param onError called with the failure, to log it
+     * @param onError called with the failure of each file that can't be downloaded, to log it
      * @return true if a file was downloaded: the fonts must be loaded again
      */
     fun downloadMissingFiles(playlist: Playlist, presentFiles: Set<String>, onError: (Exception) -> Unit): Boolean {
         var downloaded = false
-        try {
-            for (filename in missingFiles(playlist, presentFiles)) {
+        for (filename in missingFiles(playlist, presentFiles)) {
+            try {
                 getFile(filename)
                 downloaded = true
+            } catch (e: Exception) { // maybe only this font, e.g. unknown to the catalog: the others are still tried
+                onError(e)
             }
-        } catch (e: Exception) { // most likely no internet: the other files would fail too
-            onError(e)
         }
         return downloaded
     }

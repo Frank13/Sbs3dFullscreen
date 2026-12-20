@@ -49,9 +49,27 @@ object PlaylistEmbeddedFonts {
     fun sync(playlist: Playlist, store: GoogleFontsStore = googleFontsStore): Boolean {
         val folder = File(playlist.absolutePath)
         if (!folder.isDirectory) return false
-        val changes = PlaylistFonts.folderChanges(playlist, presentFontFiles(folder))
-        var changed = false
-        for (filename in changes.toAdd) {
+        val present = presentFontFiles(folder)
+        val copied = readCopiedFonts(folder)
+        val changes = PlaylistFonts.folderChanges(playlist, present, copied)
+        val added = mutableSetOf<String>()
+        val deleted = mutableSetOf<String>()
+        try {
+            copyFonts(folder, changes.toAdd, store, added)
+            for (filename in changes.toDelete) {
+                if (!File(folder, filename).delete()) throw IOException("cannot delete ${File(folder, filename)}")
+                deleted += filename
+            }
+        } finally { // what was done before a failure must be listed too
+            val updated = PlaylistFonts.updatedCopiedFiles(copied, present, added, deleted)
+            if (updated != copied) writeCopiedFonts(folder, updated)
+        }
+        return added.isNotEmpty() || deleted.isNotEmpty()
+    }
+
+    /** Copies the font files [filenames] into [folder], adding each one copied to [added]. Skips the ones not downloaded yet. */
+    private fun copyFonts(folder: File, filenames: Set<String>, store: GoogleFontsStore, added: MutableSet<String>) {
+        for (filename in filenames) {
             val tmp = File(folder, "$filename.tmp")
             try {
                 val input = if (filename in PlaylistFonts.allFilenames) {
@@ -69,13 +87,19 @@ object PlaylistEmbeddedFonts {
                 tmp.delete()
                 throw e as? IOException ?: IOException("cannot copy font $filename: $e", e)
             }
-            changed = true
+            added += filename
         }
-        for (filename in changes.toDelete) {
-            if (!File(folder, filename).delete()) throw IOException("cannot delete ${File(folder, filename)}")
-            changed = true
-        }
-        return changed
+    }
+
+    /** Names listed in [folder]'s PlaylistFonts.COPIED_FONTS_FILENAME. Throws an IOException if it can't be read (OneDrive offline) */
+    private fun readCopiedFonts(folder: File): Set<String> {
+        val file = File(folder, PlaylistFonts.COPIED_FONTS_FILENAME)
+        return if (file.exists()) file.readLines().filter { it.isNotBlank() }.toSet() else emptySet()
+    }
+
+    private fun writeCopiedFonts(folder: File, filenames: Set<String>) {
+        val file = File(folder, PlaylistFonts.COPIED_FONTS_FILENAME)
+        if (filenames.isEmpty()) file.delete() else file.writeText(filenames.sorted().joinToString("\n"))
     }
 
     /** The Google font files [sync] had to skip: [download] them, then sync again. Blocking IO */
@@ -85,16 +109,21 @@ object PlaylistEmbeddedFonts {
         return store.missingFiles(playlist, presentFontFiles(folder))
     }
 
-    /** Downloads Google font files into the app folder. Blocking network IO, throws an IOException if it can't */
-    fun download(filenames: Set<String>) {
+    /**
+     * Downloads Google font files into the app folder. Blocking network IO, never throws.
+     * @return the failure of each file that couldn't be downloaded
+     */
+    fun download(filenames: Set<String>): Map<String, IOException> {
+        val failures = mutableMapOf<String, IOException>()
         for (filename in filenames) {
             try {
                 googleFontsStore.getFile(filename)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
                 // the cause alone is often just a host name, meaningless to the user
-                throw IOException("cannot download the font $filename (${e.message})", e)
+                failures[filename] = IOException("cannot download the font $filename (${e.message})", e)
             }
         }
+        return failures
     }
 
     /**

@@ -789,18 +789,36 @@ class PlaylistEditorState(
      */
     private fun downloadFontsToEmbed(playlist: Playlist) {
         val missing = PlaylistEmbeddedFonts.missingEmbeddedFonts(playlist)
-        if (missing.isEmpty()) return
+        if (missing.isEmpty()) {
+            reportedFontFailures = null
+            return
+        }
         fontDownloadExecutor.execute {
-            val failure = runCatching { PlaylistEmbeddedFonts.download(missing) }.exceptionOrNull()
-            onUi {
-                // its fonts may have changed during the download
-                val current = editing?.takeIf { isStillEditing(playlist) } ?: playlist
-                enqueue("embed_fonts") {
-                    if (failure != null) throw failure
-                    if (PlaylistEmbeddedFonts.sync(current)) onUi { embeddedFontsVersion++ }
-                }
+            val failures = PlaylistEmbeddedFonts.download(missing)
+            enqueue("embed_fonts") {
+                val current = lastSaved(playlist)
+                if (current != null && PlaylistEmbeddedFonts.sync(current)) onUi { embeddedFontsVersion++ }
+                val failed = if (failures.isEmpty()) null else playlist.absolutePath to failures.keys
+                val alreadyReported = failed == reportedFontFailures
+                reportedFontFailures = failed
+                if (failed != null && !alreadyReported) throw failures.values.first()
             }
         }
+    }
+
+    // Playlist folder and font files of the last download error shown, null once they are all there: they are
+    // tried again on each save, and would show the same error each time. Only used on [writer].
+    private var reportedFontFailures: Pair<String, Set<String>>? = null
+
+    /**
+     * [playlist] as its index now is on disk: it may have been saved again, and the editor closed, since
+     * [playlist] was. Null if it was deleted or renamed, or if its index can't be read. On [writer] only.
+     */
+    private fun lastSaved(playlist: Playlist): Playlist? {
+        val folder = File(playlist.absolutePath)
+        val root = folder.parentFile ?: return null
+        if (!File(folder, PLAYLIST_INDEX_FILENAME).isFile) return null
+        return load(root, folder.name).takeUnless { it.indexUnreadable }
     }
 
     /**

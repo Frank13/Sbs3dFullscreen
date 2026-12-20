@@ -787,9 +787,12 @@ fun ImageScreen(
                     val bitmap = imageBitmap
                     // imageScaleX without the 3D display's squeeze: only the stretch of half-width content.
                     val contentStretchX = if (mode3D) imageScaleX / Mode3DScaleX else imageScaleX
+                    val eyeAspect = bitmap.width / 2 * contentStretchX / bitmap.height
+                    // "Full-width images" switched while cropping: the photo's proportions change, so the crop area is refitted to its ratio.
+                    LaunchedEffect(eyeAspect) { photoToolActions.onCropRatioChosen(cropRatio, eyeAspect) }
                     CropRatioPicker(
                         selected = cropRatio,
-                        onChosen = { photoToolActions.onCropRatioChosen(it, bitmap.width / 2 * contentStretchX / bitmap.height) },
+                        onChosen = { photoToolActions.onCropRatioChosen(it, eyeAspect) },
                         position = cropRatioPickerPosition,
                         mode3D = mode3D,
                         isPreviewing = cropPreview,
