@@ -1,3 +1,5 @@
+import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
+
 /**
  * Every callback of the per-photo edit tools (auto-align/correct zoom, manual and click align, crop,
  * spot stereo issues, delete), grouped so Main.kt -> ImageScreen -> InfoPanel -> InfoPanelHalf ->
@@ -10,6 +12,8 @@ data class PhotoToolActions(
     // AlignKind.VERTICAL or HOMOGRAPHY - the "Auto Align" dropdown's two choices (AFFINE is onCorrectZoom).
     val onAutoAlign: (AlignKind) -> Unit = {},
     val onCorrectZoom: () -> Unit = {},
+    // "Match colors" dropdown: the eye whose colors are kept.
+    val onMatchColors: (ColorMatchReference) -> Unit = {},
     val onSaveAligned: () -> Unit = {},
     val onCancelAligned: () -> Unit = {},
     val onStartManualAlign: () -> Unit = {},

@@ -1,3 +1,4 @@
+import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -99,6 +100,11 @@ import sbs3dViewer.resources.align_manual_align_keyboard_option
 import sbs3dViewer.resources.align_save_button
 import sbs3dViewer.resources.cancel
 import sbs3dViewer.resources.click_align_preview_hint
+import sbs3dViewer.resources.color_match_button
+import sbs3dViewer.resources.color_match_failed
+import sbs3dViewer.resources.color_match_finished_success
+import sbs3dViewer.resources.color_match_left_to_right_option
+import sbs3dViewer.resources.color_match_right_to_left_option
 import sbs3dViewer.resources.copy_from_image_button
 import sbs3dViewer.resources.copy_from_image_left_to_right_option
 import sbs3dViewer.resources.copy_from_image_paint_left_toast
@@ -309,6 +315,7 @@ fun InfoPanel(
         onStartManualAlign = { openSubmenu = null; actions.onStartManualAlign() },
         onStartClickAlign = { openSubmenu = null; actions.onStartClickAlign() },
         onStartCopyFromImage = { openSubmenu = null; actions.onStartCopyFromImage(it) },
+        onMatchColors = { openSubmenu = null; actions.onMatchColors(it) },
     )
     val submenus = ToolSubmenus(openSubmenu) { openSubmenu = if (openSubmenu == it) null else it }
 
@@ -684,7 +691,7 @@ private fun InfoPanelHalf(
 }
 
 /** AlignButtonsRow's dropdown buttons. */
-private enum class ToolSubmenu { AUTO_ALIGN, MANUAL_ALIGN, COPY }
+private enum class ToolSubmenu { AUTO_ALIGN, MANUAL_ALIGN, COPY, COLOR_MATCH }
 
 /** Which of AlignButtonsRow's dropdowns is open ([open], null = none) and how to toggle one, hoisted in InfoPanel. */
 private data class ToolSubmenus(
@@ -711,6 +718,8 @@ private fun AlignButtonsRow(
     val onAutoAlignSubmenuToggle = { submenus.onToggle(ToolSubmenu.AUTO_ALIGN) }
     val onManualAlignSubmenuToggle = { submenus.onToggle(ToolSubmenu.MANUAL_ALIGN) }
     val onCopySubmenuToggle = { submenus.onToggle(ToolSubmenu.COPY) }
+    val colorMatchSubmenuExpanded = openSubmenu == ToolSubmenu.COLOR_MATCH
+    val onColorMatchSubmenuToggle = { submenus.onToggle(ToolSubmenu.COLOR_MATCH) }
     // Material3's default disabled Button colors (a low-alpha tint of MaterialTheme's onSurface,
     // meant for a light/dark *theme surface* background) go nearly invisible against this panel's
     // own Color.Black.copy(alpha = 0.5f) background - MaterialTheme here is the default light
@@ -736,6 +745,7 @@ private fun AlignButtonsRow(
     var autoAlignButtonWidth by remember { mutableStateOf(0.dp) }
     var manualAlignButtonWidth by remember { mutableStateOf(0.dp) }
     var copyButtonWidth by remember { mutableStateOf(0.dp) }
+    var colorMatchButtonWidth by remember { mutableStateOf(0.dp) }
     // The "no tool active" buttons (Auto Align/Correct Zoom/Manual Align/Crop/Spot stereo
     // issues/Delete) all additionally hide while a dropdown ("Auto Align", "Manual Align", "Copy
     // from image") is expanded - the row would otherwise show a confusing mix of the submenu's own
@@ -969,6 +979,27 @@ private fun AlignButtonsRow(
                 Text(stringResource(Res.string.align_save_button), fontSize = buttonFontSize)
             }
         }
+        // "Match colors" opens its own dropdown (which eye's colors to keep), same affordance as
+        // "Copy from image" above. Its result is a pending preview, reviewed with the auto-align
+        // preview's Cancel/Save pair (hasAlignedPreview).
+        if (showsSubmenuButton(ToolSubmenu.COLOR_MATCH)) {
+            Button(
+                onClick = onColorMatchSubmenuToggle,
+                enabled = !isAligning,
+                colors = panelButtonColors,
+                modifier = Modifier.focusProperties { canFocus = false }
+                    .cursor3DClickTarget { if (!isAligning) onColorMatchSubmenuToggle() }
+                    .onSizeChanged { colorMatchButtonWidth = with(density) { it.width.toDp() } },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.color_match_button), fontSize = buttonFontSize)
+                    Icon(
+                        imageVector = if (colorMatchSubmenuExpanded) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                    )
+                }
+            }
+        }
         if (showEditToolButtons) {
             Button(
                 onClick = onStartSpotIssues,
@@ -1049,6 +1080,16 @@ private fun AlignButtonsRow(
                 }
                 ManualAlignSubmenuRow(stringResource(Res.string.copy_from_image_right_to_left_option), mode3D) {
                     onStartCopyFromImage(CopyDirection.RIGHT_TO_LEFT)
+                }
+            }
+        }
+        if (colorMatchSubmenuExpanded) {
+            ManualAlignSubmenuPanel(colorMatchButtonWidth) {
+                ManualAlignSubmenuRow(stringResource(Res.string.color_match_right_to_left_option), mode3D) {
+                    if (!isAligning) onMatchColors(ColorMatchReference.LEFT)
+                }
+                ManualAlignSubmenuRow(stringResource(Res.string.color_match_left_to_right_option), mode3D) {
+                    if (!isAligning) onMatchColors(ColorMatchReference.RIGHT)
                 }
             }
         }
@@ -1533,6 +1574,8 @@ fun AlignResultToast(toast: AlignToast?, shiftPercent: Float = InfoPanelShiftPer
         val rotationDegrees = toast?.rotationDegrees
         val message = if (toast?.readFailed == true) {
             stringResource(Res.string.photo_read_failed)
+        } else if (toast?.colorMatch == true) {
+            stringResource(if (toast.success) Res.string.color_match_finished_success else Res.string.color_match_failed)
         } else if (toast?.success != true) {
             stringResource(Res.string.align_finished_failed)
         } else if (zoomScale != null && rotationDegrees != null) {

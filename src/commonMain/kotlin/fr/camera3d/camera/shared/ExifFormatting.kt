@@ -272,10 +272,12 @@ fun formatExposureTime(value: Double): String {
 
 /**
  * formats the signed gap between the capture timestamps of the two phones (Desc3d.hardwareClockGapUs), unit included :
+ * in s with one decimal above 1 s ("+2.3 s", time between the 2 shots with 1 phone),
  * in ms with one decimal above 1 ms ("+1.2 ms"), otherwise in µs ("-412 µs")
  */
 fun formatHardwareClockGap(gapUs: Long): String =
-    if (gapUs > 1000 || gapUs < -1000) String.format(java.util.Locale.getDefault(), "%+.1f ms", gapUs / 1000.0)
+    if (gapUs > 1_000_000 || gapUs < -1_000_000) String.format(java.util.Locale.getDefault(), "%+.1f s", gapUs / 1_000_000.0)
+    else if (gapUs > 1000 || gapUs < -1000) String.format(java.util.Locale.getDefault(), "%+.1f ms", gapUs / 1000.0)
     else String.format(java.util.Locale.getDefault(), "%+d µs", gapUs)
 
 fun decodeFlashExifCode(code : String?): String {

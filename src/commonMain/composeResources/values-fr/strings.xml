@@ -50,6 +50,11 @@
     <string name="copy_from_image_button">Copier depuis l'image</string>
     <string name="copy_from_image_left_to_right_option">De gauche à droite</string>
     <string name="copy_from_image_right_to_left_option">De droite à gauche</string>
+    <string name="color_match_button">Harmoniser les couleurs</string>
+    <string name="color_match_right_to_left_option">Caler les couleurs de droite sur la gauche</string>
+    <string name="color_match_left_to_right_option">Caler les couleurs de gauche sur la droite</string>
+    <string name="color_match_finished_success">Couleurs harmonisées</string>
+    <string name="color_match_failed">Pas assez de contenu dans l'image pour harmoniser les couleurs</string>
     <string name="copy_from_image_points_toast">Alignez les arrière-plans des zones à copier en cliquant sur des points homologues des images gauche et droite</string>
     <string name="copy_from_image_paint_right_toast">Cliquez sur l'image droite pour remplacer ce qui est sous le curseur. Maintenez Maj pour l'aperçu. Molette : taille du pinceau. Ctrl + molette : zoom</string>
     <string name="copy_from_image_paint_left_toast">Cliquez sur l'image gauche pour remplacer ce qui est sous le curseur. Maintenez Maj pour l'aperçu. Molette : taille du pinceau. Ctrl + molette : zoom</string>

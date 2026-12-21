@@ -1,3 +1,4 @@
+import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,12 @@ class PhotoToolsState {
     // Which algorithm produced alignedPreview - needed so Save knows what to redo against the
     // original file (see AppViewModel.performSaveAligned).
     var pendingAlignKind by mutableStateOf<AlignKind?>(null)
+        private set
+
+    // Set instead of pendingAlignKind when alignedPreview comes from the "Match colors" tool: the eye
+    // whose colors are kept, so Save redoes the matching against the original file (see
+    // AppViewModel.performSaveAligned).
+    var pendingColorMatch by mutableStateOf<ColorMatchReference?>(null)
         private set
 
     // True while the user is nudging the right eye-half with arrow keys (see Main.kt's
@@ -178,6 +185,7 @@ class PhotoToolsState {
     fun resetAll() {
         alignedPreview = null
         pendingAlignKind = null
+        pendingColorMatch = null
         manualAlignMode = false
         manualAlignOffsetX = 0f
         manualAlignOffsetY = 0f
@@ -207,6 +215,14 @@ class PhotoToolsState {
     fun applyAlignedPreview(result: AutoAlign.AutoAlignResult?, kind: AlignKind?) {
         alignedPreview = result?.bitmap
         pendingAlignKind = if (result != null) kind else null
+        pendingColorMatch = null
+    }
+
+    /** Applies a finished "Match colors" attempt's result - see AppViewModel.performColorMatch. */
+    fun applyColorMatchPreview(bitmap: ImageBitmap?, reference: ColorMatchReference) {
+        alignedPreview = bitmap
+        pendingAlignKind = null
+        pendingColorMatch = if (bitmap != null) reference else null
     }
 
     /** Discards the pending auto-align/correct-zoom preview without touching disk - same shape as

@@ -1,3 +1,4 @@
+import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -48,6 +49,8 @@ data class AlignToast(
     val readFailed: Boolean = false,
     val nearFar: NearFarDisparity? = null,
     val eyeWidth: Int = 0,
+    // From the "Match colors" tool rather than an alignment - see AppViewModel.performColorMatch.
+    val colorMatch: Boolean = false,
 )
 
 /**
@@ -990,6 +993,29 @@ class AppViewModel(
     }
 
     /**
+     * "Match colors" tool: computes, on a background thread, the preview of [file] with the other
+     * eye's colors matched on [reference]'s - pending until Save/Cancel, like an auto-align preview
+     * (same alignedPreview, so the same Cancel/Save pair and the same "save before leaving?" dialog).
+     */
+    suspend fun performColorMatch(file: File, reference: ColorMatchReference) {
+        if (!canEditPhotos) return
+        isAligning = true
+        try {
+            val attempt = withContext(Dispatchers.IO) { tryReadPhoto { ColorMatch.preview(file, reference) } }
+            photoTools.applyColorMatchPreview(attempt.value, reference)
+            alignToastCounter++
+            alignToast = AlignToast(
+                success = attempt.value != null,
+                token = alignToastCounter,
+                readFailed = attempt.readFailed,
+                colorMatch = true,
+            )
+        } finally {
+            isAligning = false
+        }
+    }
+
+    /**
      * Redoes the pending align against the original file (not the in-memory preview, to avoid
      * re-compressing an already-lossy preview - mirrors CameraSync3D's save flow, which reapplies
      * the pending align to the original at save time instead of re-encoding the cached preview)
@@ -999,6 +1025,13 @@ class AppViewModel(
      */
     suspend fun performSaveAligned() {
         if (isAligning) return
+        // A "Match colors" preview: redone against the original file too.
+        photoTools.pendingColorMatch?.let { reference ->
+            runSave("color_match_save", mapOf("reference" to reference.name.lowercase()), afterAttempt = {
+                if (saveToast?.success == true) photoTools.resetAll()
+            }) { file -> ColorMatch.save(file, reference) }
+            return
+        }
         val kind = photoTools.pendingAlignKind
         // "auto_align" kept for the homography kind so its history stays comparable.
         val mode = when (kind) {

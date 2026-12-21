@@ -13,6 +13,7 @@ import org.opencv.core.Size
 import org.opencv.features.BFMatcher
 import org.opencv.features.SIFT
 import org.opencv.imgproc.Imgproc
+import java.util.stream.IntStream
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -76,6 +77,15 @@ private const val HISTOGRAM_MAX_TAIL_FRACTION = 0.05
 private const val TRIM_MIN_POINTS = 50
 private const val TRIM_COUNT = 5
 
+/**
+ * Stop rule of the solver for the global disparity measures (after a join or a crop): they only need the
+ * near / far disparities to 0.1 % of the width, not a precise alignment. The image alignment keeps [SpmLoopStop.DEFAULT].
+ * On 14 real photos (SpmSolverBenchmarkInstrumentedTest), the default rule needs 2 to 10 loops; with at most 3,
+ * 12 photos keep the same disparity at 0.1 % and 2 change by 0.1 and 0.3 %, for a solver at most 1 s instead of 2 s.
+ * 2 loops would be enough on these photos: the third one is a margin for the scenes that settle slowly.
+ */
+private val DISPARITY_MEASURE_STOP = SpmLoopStop(maxLoops = 3)
+
 /** Stereo window placement after alignment. */
 enum class SpmWindowMode {
     /** Infinity points get a disparity of 1/30 of the image width (behind the window). */
@@ -129,7 +139,27 @@ class SpmSolution(
     val verticalShift: Double,
     val meanVerticalError: Double,
     val nearFar: NearFarDisparity,
+    /** number of loops run before the mean vertical error was stable (at most MAX_LOOPS), for profiling */
+    val loops: Int = 0,
 )
+
+/**
+ * When [solveSpmAlignment] stops looping: after [maxLoops] loops at most, or when the mean vertical error
+ * changes by less than [minErrorChange] pixels (of the solver) from one loop to the next. A null
+ * [minErrorChange] keeps the original test: same error rounded to 0.0001 px.
+ */
+data class SpmLoopStop(val maxLoops: Int = MAX_LOOPS, val minErrorChange: Double? = null) {
+    companion object {
+        /** the original rule, used to align the images */
+        val DEFAULT = SpmLoopStop()
+    }
+}
+
+/**
+ * Kind of the correction tried by a 1-D search: the cost of a candidate only needs the y' of its matrices,
+ * which is computed by a formula specialized for each kind (see [solveSpmAlignment]).
+ */
+private enum class SpmStepKind { ROTATION, SCALE, PERSPECTIVE_V, PERSPECTIVE_H }
 
 private fun identity3x3() = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 
@@ -157,9 +187,10 @@ private fun perspectiveH3x3(deg: Double, f: Double): DoubleArray {
 /**
  * SPM-like vertical alignment of matched [points] (centered coordinates) of a [width] x [height]
  * parallel pair whose focal length is [focalPx] pixels.
+ * @param stop : when to stop looping, see [SpmLoopStop]
  * @return the solution, or null if there are not enough matches
  */
-fun solveSpmAlignment(points: List<SpmPoint>, width: Int, height: Int, focalPx: Double): SpmSolution? {
+fun solveSpmAlignment(points: List<SpmPoint>, width: Int, height: Int, focalPx: Double, stop: SpmLoopStop = SpmLoopStop.DEFAULT): SpmSolution? {
     val n = points.size
     if (n < MIN_POINTS) return null
     val spmPixel = max(width, height) / SPM_REFERENCE_SIZE
@@ -191,22 +222,52 @@ fun solveSpmAlignment(points: List<SpmPoint>, width: Int, height: Int, focalPx: 
         return if (count > 0) sum / count else 0.0
     }
 
-    fun yOf(h: DoubleArray, x: Double, y: Double) = (h[3] * x + h[4] * y + h[5]) / (h[6] * x + h[7] * y + h[8])
+    // aligned positions of the points not rejected, packed, for the searches
+    val axL = DoubleArray(n); val ayL = DoubleArray(n); val axR = DoubleArray(n); val ayR = DoubleArray(n)
+
+    // sum |y'R - y'L| over the [m] packed points, y' = (h3·x + h4·y + h5) / (h6·x + h7·y + h8) of the step
+    // matrices [sL] / [sR]. Each kind drops the terms its matrices have at 0 (and the division by 1), which
+    // gives exactly the same doubles: adding ±0 or dividing by 1 is exact, only the sign of a zero may change,
+    // and abs() removes it. The points are summed in the same order, so the costs are bit-identical too.
+    fun stepCost(kind: SpmStepKind, sL: DoubleArray, sR: DoubleArray, m: Int): Double {
+        var cost = 0.0
+        when (kind) {
+            SpmStepKind.ROTATION -> { // y' = s·x + c·y
+                val aL = sL[3]; val bL = sL[4]; val aR = sR[3]; val bR = sR[4]
+                for (j in 0 until m) cost += abs((aR * axR[j] + bR * ayR[j]) - (aL * axL[j] + bL * ayL[j]))
+            }
+            SpmStepKind.SCALE -> { // y' = s·y
+                val bL = sL[4]; val bR = sR[4]
+                for (j in 0 until m) cost += abs(bR * ayR[j] - bL * ayL[j])
+            }
+            SpmStepKind.PERSPECTIVE_V -> { // y' = c·y / ((s/f)·y + 1)
+                val bL = sL[4]; val pL = sL[7]; val bR = sR[4]; val pR = sR[7]
+                for (j in 0 until m) cost += abs(bR * ayR[j] / (pR * ayR[j] + 1.0) - bL * ayL[j] / (pL * ayL[j] + 1.0))
+            }
+            SpmStepKind.PERSPECTIVE_H -> { // y' = y / ((s/f)·x + 1)
+                val pL = sL[6]; val pR = sR[6]
+                for (j in 0 until m) cost += abs(ayR[j] / (pR * axR[j] + 1.0) - ayL[j] / (pL * axL[j] + 1.0))
+            }
+        }
+        return cost
+    }
 
     // Exhaustive search of k in [-SEARCH_HALF, SEARCH_HALF] minimising sum |y'R - y'L|; applies the best step.
-    fun searchAndApply(steps: (Int) -> Pair<DoubleArray, DoubleArray>): Int {
+    // The candidates are evaluated in parallel, then the best one is picked in order (the first of equal costs,
+    // as a sequential search would).
+    fun searchAndApply(kind: SpmStepKind, steps: (Int) -> Pair<DoubleArray, DoubleArray>): Int {
+        var m = 0
+        for (i in 0 until n) if (!rejected[i]) { axL[m] = cxL[i]; ayL[m] = cyL[i]; axR[m] = cxR[i]; ayR[m] = cyR[i]; m++ }
+        val candidates = Array(2 * SEARCH_HALF + 1) { steps(it - SEARCH_HALF) }
+        val costs = DoubleArray(candidates.size)
+        IntStream.range(0, candidates.size).parallel().forEach { costs[it] = stepCost(kind, candidates[it].first, candidates[it].second, m) }
         var bestK = 0
         var bestCost = Double.MAX_VALUE
-        for (k in -SEARCH_HALF..SEARCH_HALF) {
-            val (sL, sR) = steps(k)
-            var cost = 0.0
-            for (i in 0 until n) {
-                if (!rejected[i]) cost += abs(yOf(sR, cxR[i], cyR[i]) - yOf(sL, cxL[i], cyL[i]))
-            }
-            if (cost < bestCost) { bestCost = cost; bestK = k }
+        for (i in costs.indices) {
+            if (costs[i] < bestCost) { bestCost = costs[i]; bestK = i - SEARCH_HALF }
         }
         if (bestK != 0) {
-            val (sL, sR) = steps(bestK)
+            val (sL, sR) = candidates[bestK + SEARCH_HALF]
             hL = multiply3x3(sL, hL)
             hR = multiply3x3(sR, hR)
             refresh()
@@ -242,8 +303,11 @@ fun solveSpmAlignment(points: List<SpmPoint>, width: Int, height: Int, focalPx: 
 
     var rotation = 0.0; var size = 0.0; var perspectiveV = 0.0; var perspectiveH = 0.0; var verticalShift = 0.0
     refresh()
-    var previousError = Long.MIN_VALUE
-    for (loop in 0 until MAX_LOOPS) {
+    var previousError = Long.MIN_VALUE // original rule
+    var previousMeanError = Double.NaN // minErrorChange rule
+    var loops = 0
+    for (loop in 0 until stop.maxLoops) {
+        loops++
         for (pass in 0 until PASSES) {
             val step = if (pass == PASSES - 1) FINE_STEP else COARSE_STEP
             repeat(ROUNDS_PER_PASS) {
@@ -253,28 +317,34 @@ fun solveSpmAlignment(points: List<SpmPoint>, width: Int, height: Int, focalPx: 
                 verticalShift -= d
                 refresh()
                 // 2. rotation, split ±half
-                rotation += step * searchAndApply { k ->
+                rotation += step * searchAndApply(SpmStepKind.ROTATION) { k ->
                     Pair(rotation3x3(k * step / 2), rotation3x3(-k * step / 2))
                 }
                 // 3. size, split ±half
-                size += step * searchAndApply { k ->
+                size += step * searchAndApply(SpmStepKind.SCALE) { k ->
                     Pair(scale3x3(1 + k * step / 200), scale3x3(1 - k * step / 200))
                 }
                 // 4. vertical perspective, opposite on each image
-                perspectiveV += step * searchAndApply { k ->
+                perspectiveV += step * searchAndApply(SpmStepKind.PERSPECTIVE_V) { k ->
                     Pair(perspectiveV3x3(k * step, focalPx), perspectiveV3x3(-k * step, focalPx))
                 }
                 // 5. horizontal perspective, opposite on each image
-                perspectiveH += step * searchAndApply { k ->
+                perspectiveH += step * searchAndApply(SpmStepKind.PERSPECTIVE_H) { k ->
                     Pair(perspectiveH3x3(k * step, focalPx), perspectiveH3x3(-k * step, focalPx))
                 }
             }
             rejectOutliers(pass)
         }
         // no logging here: the solver is pure Kotlin, shared with the desktop app and unit-tested on the JVM
-        val error = (meanAbsVerticalError() * 1e4).roundToLong()
-        if (error == previousError) break
-        previousError = error
+        if (stop.minErrorChange == null) {
+            val error = (meanAbsVerticalError() * 1e4).roundToLong()
+            if (error == previousError) break
+            previousError = error
+        } else {
+            val error = meanAbsVerticalError()
+            if (abs(error - previousMeanError) < stop.minErrorChange) break // false for the first loop (NaN)
+            previousMeanError = error
+        }
     }
 
     val dx = (0 until n).filter { !rejected[it] }.map { cxR[it] - cxL[it] }
@@ -282,7 +352,7 @@ fun solveSpmAlignment(points: List<SpmPoint>, width: Int, height: Int, focalPx: 
     return SpmSolution(
         hLeft = hL, hRight = hR, inliers = BooleanArray(n) { !rejected[it] },
         rotationDeg = rotation, sizePercent = size, perspectiveVDeg = perspectiveV, perspectiveHDeg = perspectiveH,
-        verticalShift = verticalShift, meanVerticalError = meanAbsVerticalError(), nearFar = nearFar,
+        verticalShift = verticalShift, meanVerticalError = meanAbsVerticalError(), nearFar = nearFar, loops = loops,
     )
 }
 
@@ -307,27 +377,39 @@ data class SpmAlignResult(
     val inliers: Int,
 )
 
-/** Matches the images and solves their alignment. Returns the solution and its scale (full image pixel -> working pixel factor). */
-private fun solveSpmMats(leftMat: Mat, rightMat: Mat, focal35mm: Float): Pair<SpmSolution, Double>? {
+/**
+ * Input of [solveSpmAlignment] for a pair: the matches in centered working coordinates, the working size,
+ * the focal length in working pixels and [scale] (full image pixel -> working pixel factor).
+ */
+internal class SpmWorkPoints(val points: List<SpmPoint>, val width: Int, val height: Int, val focalPx: Double, val scale: Double)
+
+/** Matches the images (see [detectSpmMatches]) and returns the input of the solver. */
+internal fun prepareSpmPoints(leftMat: Mat, rightMat: Mat, focal35mm: Float): SpmWorkPoints {
     val w = leftMat.cols()
     val h = leftMat.rows()
     val k = min(1.0, WORK_SIZE / max(w, h))
     val workW = w * k
     val workH = h * k
-
     val points = detectSpmMatches(leftMat, rightMat, k)
         .map { (l, r) -> SpmPoint(l.first - workW / 2, l.second - workH / 2, r.first - workW / 2, r.second - workH / 2) }
     val focalPx = focal35mm * sqrt(workW * workW + workH * workH) / FULL_FRAME_DIAGONAL_MM
-    val solution = solveSpmAlignment(points, workW.toInt(), workH.toInt(), focalPx) ?: return null
-    return Pair(solution, k)
+    return SpmWorkPoints(points, workW.toInt(), workH.toInt(), focalPx, k)
+}
+
+/** Matches the images and solves their alignment. Returns the solution and its scale (full image pixel -> working pixel factor). */
+private fun solveSpmMats(leftMat: Mat, rightMat: Mat, focal35mm: Float, stop: SpmLoopStop = SpmLoopStop.DEFAULT): Pair<SpmSolution, Double>? {
+    val work = prepareSpmPoints(leftMat, rightMat, focal35mm)
+    val solution = solveSpmAlignment(work.points, work.width, work.height, work.focalPx, stop)
+    return solution?.let { Pair(it, work.scale) }
 }
 
 /**
  * Near / infinity disparities of a pair, in pixels of the images, as [autoAlignSpmMats] measures them (after
  * correcting any residual misalignment) but without computing the aligned images. Null if not enough matches were found.
+ * Uses the faster [DISPARITY_MEASURE_STOP] rule.
  */
 fun measureNearFarMats(leftMat: Mat, rightMat: Mat, focal35mm: Float = DEFAULT_FOCAL_35MM): NearFarDisparity? =
-    solveSpmMats(leftMat, rightMat, focal35mm)?.let { (solution, k) ->
+    solveSpmMats(leftMat, rightMat, focal35mm, DISPARITY_MEASURE_STOP)?.let { (solution, k) ->
         NearFarDisparity(solution.nearFar.near / k, solution.nearFar.far / k, solution.nearFar.count)
     }
 

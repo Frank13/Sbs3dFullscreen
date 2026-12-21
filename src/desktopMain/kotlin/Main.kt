@@ -586,6 +586,7 @@ private fun runApp(args: Array<String>) = application {
     fun photoToolActionsFor(file: File) = PhotoToolActions(
         onAutoAlign = { kind -> coroutineScope.launch { viewModel.performAutoAlign(file, kind) } },
         onCorrectZoom = { coroutineScope.launch { viewModel.performAutoAlign(file, AlignKind.AFFINE) } },
+        onMatchColors = { reference -> coroutineScope.launch { viewModel.performColorMatch(file, reference) } },
         onSaveAligned = { coroutineScope.launch { viewModel.performSaveAligned() } },
         onCancelAligned = viewModel::cancelAligned,
         onStartManualAlign = viewModel::startManualAlign,
@@ -821,7 +822,7 @@ private fun runApp(args: Array<String>) = application {
 
                 LaunchedEffect(viewModel.alignToast) {
                     viewModel.alignToast?.let { toast ->
-                        if (!toast.success) Analytics.logEvent("app_error", mapOf("type" to "align"))
+                        if (!toast.success) Analytics.logEvent("app_error", mapOf("type" to if (toast.colorMatch) "color_match" else "align"))
                     }
                 }
 
