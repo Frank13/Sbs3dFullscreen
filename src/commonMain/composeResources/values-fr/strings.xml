@@ -38,7 +38,6 @@
     <string name="panel_device_count">%1$d appareil(s)</string>
     <string name="panel_focal_length">Focale=%1$dmm (équiv. 35mm)</string>
     <string name="exif_updated">EXIF mis à jour</string>
-    <string name="opencv5_toggle_label">Utiliser OpenCV 5 (SIFT) pour l'alignement auto</string>
     <string name="align_auto_align_button">Alignement auto</string>
     <string name="align_auto_align_vertical_option">Alignement auto vertical</string>
     <string name="align_auto_align_homography_option">Alignement auto par homographie</string>

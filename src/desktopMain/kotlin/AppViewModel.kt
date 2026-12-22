@@ -82,7 +82,6 @@ private val keepBestOfEachOnlyPref = BooleanPref("keepBestOfEachOnly", false)
 private val favoritesOnlyPref = BooleanPref("favoritesOnly", false)
 private val excludeStereoIssuesPref = BooleanPref("excludeStereoIssues", false)
 private val mode3DPref = BooleanPref("mode3D", true)
-private val useNewOpenCv5Pref = BooleanPref("useNewOpenCv5", false)
 // Default = CameraSync3D's own default for its SPM mode.
 private val alignWindowModePref = EnumPref("alignWindowMode", SpmWindowMode.INFINITY_AT_1_30, SpmWindowMode::valueOf)
 private val demoModePref = BooleanPref("demoMode", false)
@@ -131,10 +130,6 @@ class AppViewModel(
     var currentImageIndex by mutableStateOf(0)
         private set
     var language by mutableStateOf<String?>(null)
-        private set
-    // Mirrors CameraSync3D's useNewOpenCv5 toggle: SIFT+USAC_MAGSAC instead of ORB+RANSAC for
-    // auto-align. Persisted (useNewOpenCv5Pref above) so the choice survives app restarts.
-    var useNewOpenCv5 by mutableStateOf(useNewOpenCv5Pref.load())
         private set
     // Where Correct Zoom / Vertical / Homography auto align put the stereo window (Welcome settings):
     // infinity at 1/30 of the width, the nearest point at the window, or not moved - see AutoAlign.placeWindow.
@@ -314,11 +309,6 @@ class AppViewModel(
 
     fun onLanguageChosen(languageTag: String?) {
         language = languageTag
-    }
-
-    fun onUseNewOpenCv5Chosen(value: Boolean) {
-        useNewOpenCv5 = value
-        useNewOpenCv5Pref.save(value)
     }
 
     fun onAlignWindowModeChosen(value: SpmWindowMode) {
@@ -985,7 +975,7 @@ class AppViewModel(
         if (!canEditPhotos) return
         isAligning = true
         try {
-            val attempt = withContext(Dispatchers.IO) { tryReadPhoto { AutoAlign.autoAlign(file, kind, useNewOpenCv5, alignWindowMode) } }
+            val attempt = withContext(Dispatchers.IO) { tryReadPhoto { AutoAlign.autoAlign(file, kind, alignWindowMode) } }
             applyAlignedPreview(attempt.value, kind, readFailed = attempt.readFailed)
         } finally {
             isAligning = false
@@ -1043,7 +1033,7 @@ class AppViewModel(
         // being there to detect a failed save (and the user can retry).
         runSave("align_save", mapOf("mode" to mode), afterAttempt = {
             if (saveToast?.success == true) photoTools.resetAll()
-        }) { file -> kind?.let { AutoAlign.saveAligned(file, it, useNewOpenCv5, alignWindowMode) } }
+        }) { file -> kind?.let { AutoAlign.saveAligned(file, it, alignWindowMode) } }
     }
 
     /** Which eye-half to keep as a standalone 2D photo when deleting an unedited stereo pair - see [performDeleteCurrentImage]. */

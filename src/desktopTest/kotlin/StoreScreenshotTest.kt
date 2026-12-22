@@ -91,8 +91,6 @@ class StoreScreenshotTest {
                 window = dummyWindow,
                 language = languageTag,
                 onLanguageChosen = {},
-                useNewOpenCv5 = false,
-                onUseNewOpenCv5Chosen = {},
                 alignWindowMode = fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode.INFINITY_AT_1_30,
                 onAlignWindowModeChosen = {},
                 audioOutputDeviceId = "",

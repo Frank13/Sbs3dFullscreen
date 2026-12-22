@@ -218,19 +218,17 @@ object AutoAlign {
     /**
      * Splits [file]'s side-by-side stereo photo into left/right, auto-aligns them per [kind], and
      * returns the recombined side-by-side preview - or null if not enough features were found.
-     * [useNewOpenCv5] switches from ORB to OpenCV 5's SIFT features, mirroring CameraSync3D's
-     * same-named toggle (more distinctive on low-texture/repetitive scenes, at the cost of extra
-     * CPU time). The affine fit (AutoAlignCore's estimateMatrix) stays RANSAC either way, since
+     * Features are always OpenCV 5's SIFT (CameraSync3D's useNewOpenCv5 = true; the old ORB path
+     * is no longer offered). The affine fit (AutoAlignCore's estimateMatrix) stays RANSAC, since
      * estimateAffinePartial2D doesn't support USAC; the homography fit below uses USAC_MAGSAC.
      * [windowMode] places the stereo window afterwards, for every [kind] - see [placeWindow].
      */
     fun autoAlign(
         file: File,
         kind: AlignKind,
-        useNewOpenCv5: Boolean = false,
         windowMode: SpmWindowMode = SpmWindowMode.INFINITY_AT_1_30,
     ): AutoAlignResult? {
-        val outcome = computeAligned(file, kind, useNewOpenCv5, windowMode) ?: return null
+        val outcome = computeAligned(file, kind, windowMode) ?: return null
         val bitmap = matToImageBitmap(outcome.mat)
         outcome.mat.release()
         return AutoAlignResult(bitmap, outcome.zoomScale, outcome.rotationDegrees, outcome.nearFar, outcome.eyeWidth)
@@ -246,10 +244,9 @@ object AutoAlign {
     fun saveAligned(
         file: File,
         kind: AlignKind,
-        useNewOpenCv5: Boolean = false,
         windowMode: SpmWindowMode = SpmWindowMode.INFINITY_AT_1_30,
     ): SavedFile? {
-        val outcome = computeAligned(file, kind, useNewOpenCv5, windowMode) ?: return null
+        val outcome = computeAligned(file, kind, windowMode) ?: return null
         // Measured again here, so it replaces the original's value - with null (unknown) if it couldn't be.
         val saved = writeAlignedResult(file, outcome.mat) { globalDisparityPercent(outcome.nearFar, outcome.eyeWidth) }
         outcome.mat.release()
@@ -370,7 +367,7 @@ object AutoAlign {
      * Splits [file] into left/right Mats, aligns them per [kind], places the stereo window per
      * [windowMode], and hconcats the result back together.
      */
-    private fun computeAligned(file: File, kind: AlignKind, useNewOpenCv5: Boolean, windowMode: SpmWindowMode): ComputedAlignment? {
+    private fun computeAligned(file: File, kind: AlignKind, windowMode: SpmWindowMode): ComputedAlignment? {
         val fullMat = fileToMat(file)
         val w = fullMat.width()
         val h = fullMat.height()
@@ -384,7 +381,7 @@ object AutoAlign {
                 // The shared SPM solver places the window itself.
                 AlignKind.VERTICAL -> alignVertical(file, leftMat, rightMat, windowMode)
                 AlignKind.AFFINE, AlignKind.HOMOGRAPHY ->
-                    alignByFeatures(leftMat, rightMat, kind, useNewOpenCv5)?.let { placeWindow(it, windowMode) }
+                    alignByFeatures(leftMat, rightMat, kind)?.let { placeWindow(it, windowMode) }
             } ?: return null
 
             val eyeWidth = alignedPair.left.width()
@@ -399,9 +396,9 @@ object AutoAlign {
         }
     }
 
-    /** [AlignKind.AFFINE]/[AlignKind.HOMOGRAPHY]: ORB (or SIFT with [useNewOpenCv5]) features, then each kind's own fit + crop. */
-    private fun alignByFeatures(leftMat: Mat, rightMat: Mat, kind: AlignKind, useNewOpenCv5: Boolean): AlignedPair? {
-        val (leftFeatures, rightFeatures) = detectFeaturesFromColorMats(leftMat, rightMat, useNewOpenCv5)
+    /** [AlignKind.AFFINE]/[AlignKind.HOMOGRAPHY]: SIFT features, then each kind's own fit + crop. */
+    private fun alignByFeatures(leftMat: Mat, rightMat: Mat, kind: AlignKind): AlignedPair? {
+        val (leftFeatures, rightFeatures) = detectFeaturesFromColorMats(leftMat, rightMat, useNewOpenCv5 = true)
         val (kp1, des1) = leftFeatures
         val (kp2, des2) = rightFeatures
         if (des1.empty() || des2.empty()) {
@@ -410,14 +407,14 @@ object AutoAlign {
         }
         return if (kind == AlignKind.AFFINE) {
             val inlierPairs = ArrayList<MatchPair>()
-            val m = estimateMatrix(kp1, des1, kp2, des2, useNewOpenCv5, inlierPairs)
+            val m = estimateMatrix(kp1, des1, kp2, des2, useNewOpenCv5 = true, inlierPairs = inlierPairs)
             kp1.release(); des1.release(); kp2.release(); des2.release()
             if (m == null) return null
             val (scale, rotation) = extractParametersFromMatrix(m)
             m.release()
             alignAndCrop(leftMat, rightMat, scale, rotation, inlierPairs)
         } else {
-            alignAndCropHomography(leftMat, rightMat, kp1, des1, kp2, des2, useNewOpenCv5)
+            alignAndCropHomography(leftMat, rightMat, kp1, des1, kp2, des2)
         }
     }
 
@@ -441,8 +438,7 @@ object AutoAlign {
     }
 
     /**
-     * [AlignKind.VERTICAL]: the shared SPM-like solver (its own SIFT matching, so it ignores the
-     * OpenCV 5 toggle), with the stereo window placed
+     * [AlignKind.VERTICAL]: the shared SPM-like solver (its own SIFT matching), with the stereo window placed
      * per [windowMode] and [file]'s EXIF 35mm focal length for the perspective corrections, same as
      * CameraSync3D's alignSpmCurrentImage. The returned disparities are the output images' own
      * (after the window shift), in pixels of the aligned eye-half.
@@ -523,11 +519,10 @@ object AutoAlign {
         des1: Mat,
         kp2: org.opencv.core.MatOfKeyPoint,
         des2: Mat,
-        useNewOpenCv5: Boolean,
     ): AlignedPair? {
         val inlierPairs = ArrayList<MatchPair>()
         // H maps right -> left coordinate system.
-        val H = findRightToLeftHomographyFromFeatures(kp1, des1, kp2, des2, useNewOpenCv5, inlierPairs) ?: return null
+        val H = findRightToLeftHomographyFromFeatures(kp1, des1, kp2, des2, useNewOpenCv5 = true, inlierPairs = inlierPairs) ?: return null
         // The crop below shifts both eyes by the same amount, so it doesn't change the disparities.
         val nearFar = nearFarAfterHomography(DoubleArray(9).also { H.get(0, 0, it) }, inlierPairs)
 
