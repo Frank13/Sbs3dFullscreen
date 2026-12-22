@@ -1,4 +1,5 @@
 import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
+import fr.camera3d.camera.feature_gallery.ui.ColorMatchIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,6 +40,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -1085,10 +1087,10 @@ private fun AlignButtonsRow(
         }
         if (colorMatchSubmenuExpanded) {
             ManualAlignSubmenuPanel(colorMatchButtonWidth) {
-                ManualAlignSubmenuRow(stringResource(Res.string.color_match_right_to_left_option), mode3D) {
+                ManualAlignSubmenuRow(stringResource(Res.string.color_match_right_to_left_option), mode3D, leadingIcon = { ColorMatchIcon(ColorMatchReference.LEFT) }) {
                     if (!isAligning) onMatchColors(ColorMatchReference.LEFT)
                 }
-                ManualAlignSubmenuRow(stringResource(Res.string.color_match_left_to_right_option), mode3D) {
+                ManualAlignSubmenuRow(stringResource(Res.string.color_match_left_to_right_option), mode3D, leadingIcon = { ColorMatchIcon(ColorMatchReference.RIGHT) }) {
                     if (!isAligning) onMatchColors(ColorMatchReference.RIGHT)
                 }
             }
@@ -1170,7 +1172,7 @@ private fun ManualAlignSubmenuPanel(minWidth: Dp, content: @Composable () -> Uni
  * modifier's own intrinsic-measurement behavior.
  */
 @Composable
-private fun ManualAlignSubmenuRow(label: String, mode3D: Boolean, onClick: () -> Unit) {
+private fun ManualAlignSubmenuRow(label: String, mode3D: Boolean, leadingIcon: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .focusProperties { canFocus = false }
@@ -1179,6 +1181,10 @@ private fun ManualAlignSubmenuRow(label: String, mode3D: Boolean, onClick: () ->
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leadingIcon != null) {
+            CompositionLocalProvider(LocalContentColor provides Color.White) { leadingIcon() }
+            Spacer(Modifier.width(10.dp))
+        }
         Text(
             text = label,
             style = TextStyle(

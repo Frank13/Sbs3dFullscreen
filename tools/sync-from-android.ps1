@@ -65,6 +65,8 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\GlobalDisparity.kt"; SourceSet = "commonMain" }
     # Color matching of one eye on the other (Mat-in/Mat-out; colorMatch.kt is only its Android Bitmap wrapper).
     @{ Path = "fr\camera3d\camera\feature_edit\colormatch\ColorMatchCore.kt"; SourceSet = "commonMain" }
+    # Icon of the 2 "Match colors" options (Canvas-drawn, mirrored for RIGHT; previews in Android-only ColorMatchIconPreview.kt).
+    @{ Path = "fr\camera3d\camera\feature_gallery\ui\ColorMatchIcon.kt"; SourceSet = "commonMain" }
     # Portable Compose UI shared with the playlist editor screen (PlaylistScreen.kt on desktop /
     # PlaylistFragment.kt on Android). See PortablePlaylistUiAtoms.kt's header comment for why these
     # are separate from (not modifications of) the widely-used originals in the same directories.
