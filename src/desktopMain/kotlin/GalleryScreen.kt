@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.camera3d.camera.common.ui_components.MouseScrollbar
 import fr.camera3d.camera.common.ui_components.ScreenWith3dotMenuAndSnackbar
+import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.feature_playlists.domain.isVideoFilename
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -363,7 +365,9 @@ private val WarningColor = Color(0xFFFF9800)
 // sbsDoubleExtensions/existingEditMarker (which write those names); here we only read them back for
 // the gallery label. "stereo_issuesN" is SpotStereoIssues.saveSpotIssues's own suffix (see its doc).
 private val sbsDoubleExtensions = listOf(".sbs.jpg", ".jps.jpg")
-private val editMarkerRegex = Regex("_(raw|edited\\d*|stereo_issues\\d*)$")
+// "video" marks the first frames of a stereo video (see VideoNaming), an unedited photo like "raw"; only
+// after CameraSync3D's "<frameId>__", so that it isn't taken for a marker in any other filename.
+private val editMarkerRegex = Regex("_(raw|edited\\d*|stereo_issues\\d*|(?<=\\d__)${VideoNaming.LABEL})$")
 
 /**
  * The "raw"/"edited"/"editedN"/"stereo_issuesN" label shown under a thumbnail, derived from the
@@ -418,7 +422,7 @@ private fun rawEditedGroupKey(file: File): String {
 private fun rawEditedRank(file: File): Int {
     val marker = rawEditedLabel(file)
     return when {
-        marker.isEmpty() || marker == "raw" -> 0
+        marker.isEmpty() || marker == "raw" || marker == VideoNaming.LABEL -> 0
         else -> marker.removePrefix("edited").toIntOrNull() ?: 1
     }
 }
@@ -556,7 +560,7 @@ private fun GalleryThumbnail(file: File, pickerMode: Boolean, selected: Boolean,
                 SelectionBadge(selected = selected, modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
             }
         }
-        GalleryThumbnailInfoRow(label = label, info = info)
+        GalleryThumbnailInfoRow(label = label, info = info, isStereoVideo = remember(file) { VideoNaming.isFirstFrame(file.name) })
     }
 }
 
@@ -583,7 +587,7 @@ private fun SelectionBadge(selected: Boolean, modifier: Modifier = Modifier, siz
 
 /** The raw/editedN label + favorite + legend icons shown under a thumbnail (see CameraSync3D's ComposablePictureList). */
 @Composable
-private fun GalleryThumbnailInfoRow(label: String, info: ThumbnailInfo?) {
+private fun GalleryThumbnailInfoRow(label: String, info: ThumbnailInfo?, isStereoVideo: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -600,6 +604,11 @@ private fun GalleryThumbnailInfoRow(label: String, info: ThumbnailInfo?) {
         if (info?.isFavorite == true) {
             Spacer(Modifier.width(4.dp))
             FavoriteIcon(size = 15.dp)
+        }
+        if (isStereoVideo) {
+            Spacer(Modifier.width(4.dp))
+            // like CameraSync3D's VideoIcon; the "video" label next to it already describes it
+            Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(15.dp))
         }
         val legendType = info?.legendType ?: LegendIconType.AddLegend
         if (legendType != LegendIconType.AddLegend) {

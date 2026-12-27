@@ -26,7 +26,7 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
     override fun toString(): String {
         val favStr = if (favorite) """, "favorite": true""" else ""
         val warnStr = if (warning) """, "warning": true""" else ""
-        val warnCommentStr = if (warningComment.isNotEmpty()) """, "warningComment": "${warningComment.replace("\"", "\\\"").replace("\n", "\\n")}"""" else ""
+        val warnCommentStr = if (warningComment.isNotEmpty()) """, "warningComment": "${escapeJson(warningComment)}"""" else ""
         val legendStr = if (hasLegend) """, "hasLegend": true""" else ""
         val phantogramStr = if (isPhantogram) """, "isPhantogram": true""" else ""
         // downward camera tilt from horizontal measured at capture time (phantogram mode), -1 when unknown
@@ -44,7 +44,7 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
             val parts = mutableListOf<String>()
             if (favorite) parts.add(""""favorite": true""")
             if (warning) parts.add(""""warning": true""")
-            if (warningComment.isNotEmpty()) parts.add(""""warningComment": "${warningComment.replace("\"", "\\\"").replace("\n", "\\n")}"""")
+            if (warningComment.isNotEmpty()) parts.add(""""warningComment": "${escapeJson(warningComment)}"""")
             if (hasLegend) parts.add(""""hasLegend": true""")
             if (isPhantogram) parts.add(""""isPhantogram": true""")
             if (phantogramTiltDeg != -1) parts.add(""""phantogramTiltDeg": $phantogramTiltDeg""")
@@ -89,6 +89,19 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                 return Desc3d()
             }
         }
+    }
+}
+
+/**
+ * Content of a JSON string, in ASCII only: the ImageDescription EXIF tag does not support the other characters, and
+ * nothing would be saved. They are decoded by any JSON parser
+ */
+private fun escapeJson(text: String): String = buildString {
+    for (c in text) when {
+        c == '"' || c == '\\' -> append('\\').append(c)
+        c == '\n' -> append("\\n")
+        c < ' ' || c > '~' -> append("\\u").append(c.code.toString(16).padStart(4, '0'))
+        else -> append(c)
     }
 }
 

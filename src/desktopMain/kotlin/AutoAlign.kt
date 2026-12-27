@@ -1,4 +1,5 @@
 import androidx.compose.ui.graphics.ImageBitmap
+import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.feature_edit.autoalign.DEFAULT_FOCAL_35MM
 import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import fr.camera3d.camera.feature_edit.autoalign.autoAlignSpmMats
@@ -296,9 +297,10 @@ object AutoAlign {
      * ("photo_edited.jpg" re-aligned becomes "photo_edited2.jpg", not "photo_edited_edited.jpg",
      * and likewise re-editing a "photo_stereo_issues.jpg" with any tool replaces that marker too).
      * Always requires a leading underscore, so an unrelated name that merely ends in those letters
-     * (e.g. "unedited.jpg") is left alone.
+     * (e.g. "unedited.jpg") is left alone. The "__video" of a stereo video's first frames (see
+     * VideoNaming) is replaced like "__raw", only after a frame id.
      */
-    private val existingEditMarker = Regex("_(raw|edited\\d*|stereo_issues\\d*)$")
+    private val existingEditMarker = Regex("_(raw|edited\\d*|stereo_issues\\d*|(?<=\\d__)${VideoNaming.LABEL})$")
 
     /**
      * "name_<suffix>.ext", incrementing to "name_<suffix>2.ext", "name_<suffix>3.ext", ... until a

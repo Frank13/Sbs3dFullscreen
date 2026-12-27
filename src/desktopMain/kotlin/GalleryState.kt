@@ -1,6 +1,7 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import fr.camera3d.camera.feature_camera.video.VideoNaming
 import java.io.File
 
 // "mp4" matches CameraSync3D's isVideoFilename (Playlist.kt), the only video type PlaylistItem's
@@ -15,8 +16,19 @@ private val galleryMediaExtensions = setOf("jpg", "jpeg", "mpo", "mp4")
  */
 data class GalleryGroup(val relativePath: String, val displayName: String, val files: List<File>)
 
+/**
+ * Hides both videos (one per eye) of each stereo video recorded by CameraSync3D among the [files] of a
+ * folder: like in CameraSync3D's gallery, its first frames photo stands for it. Nothing is hidden if one
+ * of the 3 files is missing. See VideoNaming for their names.
+ */
+private fun hideEyeVideos(files: List<File>): List<File> {
+    val names = files.mapTo(mutableSetOf()) { it.name }
+    val hidden = names.map(VideoNaming::eyeVideoNames).filter { it.isNotEmpty() && names.containsAll(it) }.flatten().toSet()
+    return files.filter { it.name !in hidden }
+}
+
 /** Recursively scans [root] for JPEGs/MPOs/mp4s, grouped by the immediate subdirectory that contains them. */
-private fun scanGalleryDirectory(root: File): List<GalleryGroup> =
+internal fun scanGalleryDirectory(root: File): List<GalleryGroup> =
     root.walkTopDown()
         .filter { it.isFile && it.extension.lowercase() in galleryMediaExtensions }
         .groupBy { it.parentFile }
@@ -25,7 +37,7 @@ private fun scanGalleryDirectory(root: File): List<GalleryGroup> =
             GalleryGroup(
                 relativePath = relativePath,
                 displayName = relativePath.ifEmpty { root.name },
-                files = files.sortedBy { it.name.lowercase() },
+                files = hideEyeVideos(files).sortedBy { it.name.lowercase() },
             )
         }
         .sortedBy { it.relativePath }
