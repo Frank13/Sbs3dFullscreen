@@ -63,6 +63,13 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\PhantogramV2Geometry.kt"; SourceSet = "commonMain" }
     # Rules and measure of the global disparity saved in the EXIF (Desc3d.globalDisparityPercent).
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\GlobalDisparity.kt"; SourceSet = "commonMain" }
+    # Alignment of the left and right videos into a side-by-side one. The decoder and the encoder are behind
+    # interfaces, implemented on desktop by VlcFrameReader.kt / MediaFoundationWriter.kt.
+    @{ Path = "fr\camera3d\camera\feature_edit\videoalign\StereoVideoAligner.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_edit\videoalign\AlignmentTrack.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_edit\videoalign\VideoColors.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_edit\videoalign\Mp4.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_edit\videoalign\Mp4Metadata.kt"; SourceSet = "commonMain" }
     # Color matching of one eye on the other (Mat-in/Mat-out; colorMatch.kt is only its Android Bitmap wrapper).
     @{ Path = "fr\camera3d\camera\feature_edit\colormatch\ColorMatchCore.kt"; SourceSet = "commonMain" }
     # Icon of the 2 "Match colors" options (Canvas-drawn, mirrored for RIGHT; previews in Android-only ColorMatchIconPreview.kt).

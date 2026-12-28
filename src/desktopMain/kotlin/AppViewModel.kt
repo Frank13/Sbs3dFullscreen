@@ -15,8 +15,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CancellationException
 
 enum class Screen { Welcome, About, Feedback, Gallery, PlaylistList, PlaylistEdit, PlaylistItem, ImageView, VideoView }
 
@@ -63,6 +65,11 @@ data class AlignToast(
  * [AlignToast.readFailed].
  */
 data class SaveToast(val success: Boolean, val token: Int, val exifError: String? = null, val readFailed: Boolean = false)
+
+enum class VideoAlignResult { SAVED, NO_MATCH, VLC_MISSING, FAILED }
+
+/** Outcome of AppViewModel.performVideoAlign; [fileName] only when saved. */
+data class VideoAlignToast(val result: VideoAlignResult, val token: Int, val fileName: String = "")
 
 /** Outcome of AppViewModel.importPlaylistFolder - the two failures get distinct WelcomeScreen dialogs. */
 enum class ImportPlaylistResult { IMPORTED, ALREADY_EXISTS, READ_FAILED }
@@ -982,6 +989,57 @@ class AppViewModel(
         }
     }
 
+    /** 0..1 while a stereo video is being aligned, null otherwise - see [performVideoAlign]. */
+    var videoAlignProgress by mutableStateOf<Float?>(null)
+        private set
+    var videoAlignToast by mutableStateOf<VideoAlignToast?>(null)
+        private set
+    private var videoAlignToastCounter = 0
+    @Volatile private var videoAlignCancelled = false
+
+    /**
+     * "Align video" tool: makes a side-by-side video from the left and right ones of the first frames photo [file].
+     * It can last minutes, so unlike the photo tools it doesn't hold [isAligning]: the user can keep browsing, or leave
+     * the viewer, meanwhile. One video at a time.
+     */
+    suspend fun performVideoAlign(file: File, mode: VideoAlignMode) {
+        if (videoAlignProgress != null) return
+        // Tells whether users wait for the slow frame-by-frame mode. Never the file name.
+        fun logOutcome(outcome: String) =
+            Analytics.logEvent("video_align", mapOf("mode" to mode.name.lowercase(), "result" to outcome))
+        fun report(result: VideoAlignResult, fileName: String = "") {
+            logOutcome(if (result == VideoAlignResult.SAVED) "saved" else "failed")
+            videoAlignToast = VideoAlignToast(result, ++videoAlignToastCounter, fileName)
+        }
+        if (!Vlc.isInstalled()) {
+            report(VideoAlignResult.VLC_MISSING)
+            return
+        }
+        videoAlignCancelled = false
+        videoAlignProgress = 0f
+        try {
+            val windowMode = alignWindowMode
+            withContext(Dispatchers.IO) {
+                try {
+                    val video = StereoVideoAlign.align(file, mode, windowMode, onProgress = { videoAlignProgress = it }, isCancelled = { videoAlignCancelled })
+                    if (video == null) report(VideoAlignResult.NO_MATCH) else report(VideoAlignResult.SAVED, video.name)
+                } catch (_: CancellationException) {
+                    logOutcome("cancelled") // by the user: nothing to tell them
+                } catch (e: IOException) {
+                    System.err.println("Video alignment failed: ${e.message}")
+                    report(VideoAlignResult.FAILED)
+                }
+            }
+            if (screen == Screen.Gallery) gallery.refresh()
+        } finally {
+            videoAlignProgress = null
+        }
+    }
+
+    fun cancelVideoAlign() {
+        videoAlignCancelled = true
+    }
+
     /**
      * "Match colors" tool: computes, on a background thread, the preview of [file] with the other
      * eye's colors matched on [reference]'s - pending until Save/Cancel, like an auto-align preview
@@ -1293,6 +1351,7 @@ class AppViewModel(
         alignToast = null
         saveToast = null
         share.clearToast()
+        videoAlignToast = null
         photoTools.resetAll()
         gallery.close()
         playlistEditor.closeItem()
@@ -1310,6 +1369,7 @@ class AppViewModel(
         alignToast = null
         saveToast = null
         share.clearToast()
+        videoAlignToast = null
         screen = when {
             playlistEditor.editing != null -> Screen.PlaylistEdit
             gallery.enteredFromGallery -> {

@@ -43,6 +43,8 @@ private const val MIN_CHANNEL_GAIN = 0.5
 private const val MAX_CHANNEL_GAIN = 2.0
 // Half width of the moving average smoothing the brightness curve (histogram gaps would make steps)
 private const val CURVE_SMOOTHING = 3
+// Below the level reached by this fraction of the pixels, the brightness curve is not measured
+private const val CURVE_DARK_TAIL_FRACTION = 0.001
 // Added to the levels in the brightness gain (curve(gray) + k) / (gray + k): avoids a division by 0
 private const val GAIN_EPSILON = 0.5f
 
@@ -362,9 +364,11 @@ private fun grayHistogram(samples: ColorSamples, weights: FloatArray): DoubleArr
 /**
  * Tone curve (256 levels) mapping the levels of the source histogram onto the reference one, by their
  * cumulative distributions: a source level is mapped to the reference level of the same rank.
+ * The levels darker than the measured ones (they may exist outside of the common content) keep the gain of the
+ * darkest measured level: their rank is 0, so they would all become black.
  * Smoothed (histogram gaps) and kept non-decreasing.
  */
-private fun toneCurve(srcHist: DoubleArray, refHist: DoubleArray): FloatArray {
+internal fun toneCurve(srcHist: DoubleArray, refHist: DoubleArray): FloatArray {
     val srcCdf = cumulative(srcHist)
     val refCdf = cumulative(refHist)
     val curve = DoubleArray(256) { v ->
@@ -375,11 +379,15 @@ private fun toneCurve(srcHist: DoubleArray, refHist: DoubleArray): FloatArray {
         if (refCdf[t] <= below) t.toDouble()
         else (t - 1) + ((srcCdf[v] - below) / (refCdf[t] - below)).coerceIn(0.0, 1.0)
     }
+    val darkest = srcCdf.indexOfFirst { it >= CURVE_DARK_TAIL_FRACTION }
+    val darkGain = (curve[darkest] + GAIN_EPSILON) / (darkest + GAIN_EPSILON)
+    for (v in 0 until darkest) curve[v] = max(0.0, darkGain * (v + GAIN_EPSILON) - GAIN_EPSILON)
     val result = FloatArray(256)
     var previous = 0.0
     for (v in 0 until 256) {
-        val from = max(0, v - CURVE_SMOOTHING)
-        val to = min(255, v + CURVE_SMOOTHING)
+        val radius = minOf(CURVE_SMOOTHING, v, 255 - v) // symmetric: a straight curve is not modified at its ends
+        val from = v - radius
+        val to = v + radius
         var sum = 0.0
         for (i in from..to) sum += curve[i]
         val smoothed = max(previous, sum / (to - from + 1))

@@ -284,10 +284,12 @@ class VlcPlayer internal constructor(private val lib: LibVlc, private val instan
      * With [noAudio] the audio track is never decoded nor sent to an output. Prefer this to [setMute]
      * for a permanently silent video: on Windows libVLC's mute acts on the process-wide audio session,
      * so it would also silence every other player of this process (e.g. the playlist soundtrack).
+     * [options]: libVLC's own media options, e.g. ":sout=..." (see VlcFrameReader).
      */
-    fun play(path: String, noAudio: Boolean = false) {
+    fun play(path: String, noAudio: Boolean = false, options: List<String> = emptyList()) {
         val media = lib.libvlc_media_new_path(instance, path) ?: error("libvlc_media_new_path failed")
         if (noAudio) lib.libvlc_media_add_option(media, ":no-audio")
+        options.forEach { lib.libvlc_media_add_option(media, it) }
         lib.libvlc_media_player_set_media(handle, media)
         // The player holds its own reference to the media now.
         lib.libvlc_media_release(media)

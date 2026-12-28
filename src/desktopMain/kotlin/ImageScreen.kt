@@ -146,6 +146,8 @@ fun ImageScreen(
     alignToast: AlignToast? = null,
     saveToast: SaveToast? = null,
     shareToast: ShareToast? = null,
+    videoAlignToast: VideoAlignToast? = null,
+    videoAlignProgress: Float? = null,
     keepBestOfEachOnly: Boolean = false,
     favoritesOnly: Boolean = false,
     excludeStereoIssues: Boolean = false,
@@ -722,6 +724,7 @@ fun ImageScreen(
                             copyFromImageMode = copyMode,
                             hasCopyPainting = hasCopyPainting,
                             photoUnreadable = photoUnreadable,
+                            videoAlignProgress = videoAlignProgress,
                         ),
                         actions = photoToolActions,
                         showEditTools = showEditTools,
@@ -806,6 +809,7 @@ fun ImageScreen(
                 AlignResultToast(alignToast)
                 SaveResultToast(saveToast)
                 ShareResultToast(shareToast)
+                VideoAlignResultToast(videoAlignToast)
                 NotLikely3DToast(notLikely3DToken)
                 ClickAlignPreviewHintToast(visible = clickAlignMode && clickAlignPreviewActive && clickAlignPreview == null)
                 CopyFromImageGuideToast(

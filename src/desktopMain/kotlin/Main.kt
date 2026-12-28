@@ -587,6 +587,8 @@ private fun runApp(args: Array<String>) = application {
         onAutoAlign = { kind -> coroutineScope.launch { viewModel.performAutoAlign(file, kind) } },
         onCorrectZoom = { coroutineScope.launch { viewModel.performAutoAlign(file, AlignKind.AFFINE) } },
         onMatchColors = { reference -> coroutineScope.launch { viewModel.performColorMatch(file, reference) } },
+        onAlignVideo = { mode -> coroutineScope.launch { viewModel.performVideoAlign(file, mode) } },
+        onCancelVideoAlign = viewModel::cancelVideoAlign,
         onSaveAligned = { coroutineScope.launch { viewModel.performSaveAligned() } },
         onCancelAligned = viewModel::cancelAligned,
         onStartManualAlign = viewModel::startManualAlign,
@@ -966,7 +968,13 @@ private fun runApp(args: Array<String>) = application {
                                             onOpenImage = { group, index ->
                                                 requestFullscreen(
                                                     precheck = { group.files.getOrNull(index)?.let { !isVideoFilename(it.name) || viewModel.requireVlc() } ?: false },
-                                                    open = { viewModel.openGalleryImage(group, index) },
+                                                    open = {
+                                                        // The info panel offers to align a stereo video, from its first frames.
+                                                        val isStereoVideo = group.files.getOrNull(index)?.let(StereoVideoAlign::eyeVideosOf) != null
+                                                        viewModel.openGalleryImage(group, index).also { opened ->
+                                                            if (opened && isStereoVideo) showImageInfoPanel = true
+                                                        }
+                                                    },
                                                 )
                                             },
                                             onBack = {
@@ -1196,6 +1204,8 @@ private fun runApp(args: Array<String>) = application {
                                                     alignToast = viewModel.alignToast,
                                                     saveToast = viewModel.saveToast,
                                                     shareToast = viewModel.share.toast,
+                                                    videoAlignToast = viewModel.videoAlignToast,
+                                                    videoAlignProgress = viewModel.videoAlignProgress,
                                                     keepBestOfEachOnly = viewModel.keepBestOfEachOnly,
                                                     favoritesOnly = viewModel.favoritesOnly,
                                                     excludeStereoIssues = viewModel.excludeStereoIssues,

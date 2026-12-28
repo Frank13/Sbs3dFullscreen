@@ -183,6 +183,7 @@ fun RemoteControlContent(
                                     hasClickAlignPoints = tools.clickAlignLeftPoint != null && tools.clickAlignRightPoint != null,
                                     copyFromImageMode = tools.copyDirection != null,
                                         photoUnreadable = photoUnreadable,
+                                        videoAlignProgress = viewModel.videoAlignProgress,
                                 ),
                                 actions = photoToolActions,
                                 showEditTools = viewModel.playingPlaylist == null,

@@ -41,6 +41,12 @@
     <string name="align_auto_align_button">Auto Align</string>
     <string name="align_auto_align_vertical_option">Vertical auto align</string>
     <string name="align_auto_align_homography_option">Homography auto align</string>
+    <string name="video_align_button">Align video</string>
+    <string name="video_align_first_frame_option">Same alignment for the whole video (fast)</string>
+    <string name="video_align_each_frame_option">Frame-by-frame alignment (slow)</string>
+    <string name="video_align_progress">Aligning video: %1$s</string>
+    <string name="video_align_saved">Aligned video saved: %1$s</string>
+    <string name="video_align_failed">Couldn't align this video — a file may be corrupted or not downloaded (OneDrive), or the result couldn't be saved</string>
     <string name="align_correct_zoom_button">Correct Zoom Issues</string>
     <string name="align_manual_align_button">Manual Align</string>
     <string name="align_manual_align_keyboard_option">Keyboard</string>

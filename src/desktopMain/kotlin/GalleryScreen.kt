@@ -364,7 +364,7 @@ private val WarningColor = Color(0xFFFF9800)
 // "stereo_issuesN" edit marker that sits right before it - kept in sync with AutoAlign.kt's
 // sbsDoubleExtensions/existingEditMarker (which write those names); here we only read them back for
 // the gallery label. "stereo_issuesN" is SpotStereoIssues.saveSpotIssues's own suffix (see its doc).
-private val sbsDoubleExtensions = listOf(".sbs.jpg", ".jps.jpg")
+private val sbsDoubleExtensions = listOf(".sbs.jpg", ".jps.jpg", SbsVideoExtension)
 // "video" marks the first frames of a stereo video (see VideoNaming), an unedited photo like "raw"; only
 // after CameraSync3D's "<frameId>__", so that it isn't taken for a marker in any other filename.
 private val editMarkerRegex = Regex("_(raw|edited\\d*|stereo_issues\\d*|(?<=\\d__)${VideoNaming.LABEL})$")
@@ -416,7 +416,9 @@ private fun rawEditedGroupKey(file: File): String {
     // consumes - without collapsing both to the same single trailing "_", "photo__raw.sbs.jpg" and
     // "photo_edited.sbs.jpg" strip to "photo_" and "photo" respectively and never group together.
     val normalizedBase = if (strippedBase.endsWith("_")) strippedBase else "${strippedBase}_"
-    return File(file.parentFile, normalizedBase).path
+    // An aligned video isn't a better version of the first frames photo it comes from.
+    val kind = if (matchedExt == SbsVideoExtension) SbsVideoExtension else ""
+    return File(file.parentFile, normalizedBase + kind).path
 }
 
 private fun rawEditedRank(file: File): Int {
@@ -513,7 +515,7 @@ private object ThumbnailCache {
 @Composable
 private fun GalleryThumbnail(file: File, pickerMode: Boolean, selected: Boolean, onClick: () -> Unit) {
     val isVideo = remember(file) { isVideoFilename(file.name) }
-    val label = remember(file) { if (isVideo) "" else rawEditedDisplayLabel(file) }
+    val label = remember(file) { if (isVideo && !file.name.endsWith(SbsVideoExtension, ignoreCase = true)) "" else rawEditedDisplayLabel(file) }
     val info: ThumbnailInfo? = if (isVideo) {
         null
     } else {

@@ -76,7 +76,7 @@ kotlin {
             // need auto-align) still builds in the meantime. tools/sync-from-android.ps1 re-syncs
             // this file unconditionally; only compilation is gated here.
             if (!opencvJarExists) {
-                kotlin.exclude("fr/camera3d/camera/feature_edit/autoalign/**")
+                kotlin.exclude("fr/camera3d/camera/feature_edit/autoalign/**", "fr/camera3d/camera/feature_edit/videoalign/**")
             }
         }
         val desktopMain = getByName("desktopMain") {

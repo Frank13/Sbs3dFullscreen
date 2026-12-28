@@ -78,7 +78,7 @@ object AutoAlign {
     @Volatile
     private var openCvLoaded = false
 
-    private fun ensureOpenCvLoaded() {
+    internal fun ensureOpenCvLoaded() {
         if (!openCvLoaded) {
             synchronized(this) {
                 if (!openCvLoaded) {
@@ -468,7 +468,7 @@ object AutoAlign {
      * EXIF) or unreadable - never throws: the pixels were already read, so a metadata hiccup (e.g. an
      * online-only OneDrive file) only costs the perspective corrections their exact focal length.
      */
-    private fun focal35mmOf(file: File): Float =
+    internal fun focal35mmOf(file: File): Float =
         try {
             Exif.getExifFocalLengthIn35mmFilm(file)?.takeIf { it > 0 }?.toFloat()
         } catch (e: Exception) {

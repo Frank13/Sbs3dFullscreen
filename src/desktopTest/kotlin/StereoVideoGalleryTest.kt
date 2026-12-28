@@ -46,4 +46,19 @@ class StereoVideoGalleryTest {
         assertEquals(edited, AutoAlign.nextAvailableFile(source).name)
         assertEquals(setOf(File(dir, edited)), bestVersionsOnly(listOf(source, File(dir, edited))))
     }
+
+    @Test
+    fun `an aligned video is labelled edited and opens in the video viewer`() {
+        val aligned = "2026-12-25_143000_0012_edited2.sbs.mp4"
+        assertEquals(listOf(firstFrame, aligned), galleryNames(left, right, firstFrame, aligned))
+        assertEquals("edited2", rawEditedLabel(File(dir, aligned)))
+        val viewModel = AppViewModel(null)
+        val group = scanGalleryDirectory(dir).single()
+        viewModel.openGalleryImage(group, 0)
+        assertEquals(Screen.ImageView, viewModel.screen)
+        if (Vlc.isInstalled()) {
+            viewModel.openGalleryImage(group, 1)
+            assertEquals(Screen.VideoView, viewModel.screen)
+        }
+    }
 }

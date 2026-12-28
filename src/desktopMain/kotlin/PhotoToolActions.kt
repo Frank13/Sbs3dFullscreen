@@ -1,4 +1,5 @@
 import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
 
 /**
  * Every callback of the per-photo edit tools (auto-align/correct zoom, manual and click align, crop,
@@ -14,6 +15,9 @@ data class PhotoToolActions(
     val onCorrectZoom: () -> Unit = {},
     // "Match colors" dropdown: the eye whose colors are kept.
     val onMatchColors: (ColorMatchReference) -> Unit = {},
+    // "Align video" dropdown, for the first frames photo of a stereo video.
+    val onAlignVideo: (VideoAlignMode) -> Unit = {},
+    val onCancelVideoAlign: () -> Unit = {},
     val onSaveAligned: () -> Unit = {},
     val onCancelAligned: () -> Unit = {},
     val onStartManualAlign: () -> Unit = {},
@@ -78,6 +82,10 @@ data class PhotoToolsUiState(
     // The photo couldn't be decoded (0-byte/corrupt/offline OneDrive file - see ImageScreen's
     // decodeFailed): every edit tool would only fail on it, so only Delete is offered.
     val photoUnreadable: Boolean = false,
+    // The photo is the first frames of a stereo video whose left and right videos are both there (set by InfoPanel).
+    val hasEyeVideos: Boolean = false,
+    // 0..1 while a video is being aligned in the background (this one or another one), null otherwise.
+    val videoAlignProgress: Float? = null,
 ) {
     /** True while any tool owns the panel (only its Cancel/Save pair shows). */
     val anyToolActive: Boolean get() = manualAlignMode || cropMode || spotIssuesMode || clickAlignMode || copyFromImageMode || hasAlignedPreview

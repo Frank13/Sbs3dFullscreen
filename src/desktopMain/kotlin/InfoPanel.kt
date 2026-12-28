@@ -156,6 +156,14 @@ import sbs3dViewer.resources.panel_trigger
 import sbs3dViewer.resources.stereo_issue_warning_comment_hint
 import sbs3dViewer.resources.stereo_issue_warning_comment_title
 import sbs3dViewer.resources.stereo_issue_warning_comment_will_be_erased
+import sbs3dViewer.resources.video_align_button
+import sbs3dViewer.resources.video_align_each_frame_option
+import sbs3dViewer.resources.video_align_failed
+import sbs3dViewer.resources.video_align_first_frame_option
+import sbs3dViewer.resources.video_align_progress
+import sbs3dViewer.resources.video_align_saved
+import sbs3dViewer.resources.vlc_missing_message
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -318,7 +326,12 @@ fun InfoPanel(
         onStartClickAlign = { openSubmenu = null; actions.onStartClickAlign() },
         onStartCopyFromImage = { openSubmenu = null; actions.onStartCopyFromImage(it) },
         onMatchColors = { openSubmenu = null; actions.onMatchColors(it) },
+        onAlignVideo = { openSubmenu = null; actions.onAlignVideo(it) },
     )
+    // Read off the UI thread like the EXIF above.
+    var hasEyeVideos by remember(file) { mutableStateOf(false) }
+    LaunchedEffect(file) { hasEyeVideos = withContext(Dispatchers.IO) { StereoVideoAlign.eyeVideosOf(file) != null } }
+    @Suppress("NAME_SHADOWING") val tools = tools.copy(hasEyeVideos = hasEyeVideos)
     val submenus = ToolSubmenus(openSubmenu) { openSubmenu = if (openSubmenu == it) null else it }
 
     // Reported up so Main.kt's onPreviewKeyEvent stops hijacking Escape/Space/arrow keys/"A" as
@@ -693,7 +706,7 @@ private fun InfoPanelHalf(
 }
 
 /** AlignButtonsRow's dropdown buttons. */
-private enum class ToolSubmenu { AUTO_ALIGN, MANUAL_ALIGN, COPY, COLOR_MATCH }
+private enum class ToolSubmenu { AUTO_ALIGN, MANUAL_ALIGN, COPY, COLOR_MATCH, VIDEO_ALIGN }
 
 /** Which of AlignButtonsRow's dropdowns is open ([open], null = none) and how to toggle one, hoisted in InfoPanel. */
 private data class ToolSubmenus(
@@ -741,6 +754,9 @@ private fun AlignButtonsRow(
         disabledContentColor = Color.White.copy(alpha = 0.6f),
     )
     val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
+    val videoAlignSubmenuExpanded = openSubmenu == ToolSubmenu.VIDEO_ALIGN
+    val onVideoAlignSubmenuToggle = { submenus.onToggle(ToolSubmenu.VIDEO_ALIGN) }
+    var videoAlignButtonWidth by remember { mutableStateOf(0.dp) }
     // Tracked so ManualAlignSubmenuPanel can be widened to at least this, rather than only ever
     // hugging its own (often narrower) row text - see its doc.
     val density = LocalDensity.current
@@ -775,6 +791,25 @@ private fun AlignButtonsRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // First frames of a stereo video: makes the side-by-side video from the left and right ones, in the
+            // background (one at a time), see AppViewModel.performVideoAlign.
+            if (tools.hasEyeVideos && noToolActive && (openSubmenu == null || videoAlignSubmenuExpanded) && tools.videoAlignProgress == null) {
+                Button(
+                    onClick = onVideoAlignSubmenuToggle,
+                    colors = panelButtonColors,
+                    modifier = Modifier.focusProperties { canFocus = false }
+                        .cursor3DClickTarget(onVideoAlignSubmenuToggle)
+                        .onSizeChanged { videoAlignButtonWidth = with(density) { it.width.toDp() } },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(Res.string.video_align_button), fontSize = buttonFontSize)
+                        Icon(
+                            imageVector = if (videoAlignSubmenuExpanded) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown,
+                            contentDescription = null,
+                        )
+                    }
+                }
+            }
             // canFocus = false for the same reason as the favorite icon above: this HUD can be
             // toggled closed by pressing Shift/Ctrl again, so a click stealing keyboard focus would
             // break Escape/arrow key handling on Main.kt's root Box as soon as it does.
@@ -1055,6 +1090,33 @@ private fun AlignButtonsRow(
         // The real dropdown itself - see ManualAlignSubmenuPanel's doc for why this doesn't just
         // reuse SettingsMenuPanel/SettingsMenuItemRow verbatim. Rendered right below the FlowRow
         // (outside it) so it's never subject to FlowRow's own line-wrapping.
+        val videoAlignProgress = tools.videoAlignProgress
+        if (videoAlignProgress != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(Res.string.video_align_progress, "${(videoAlignProgress * 100).toInt()}%"),
+                    color = Color.White,
+                    fontSize = buttonFontSize,
+                )
+                Button(
+                    onClick = onCancelVideoAlign,
+                    colors = panelButtonColors,
+                    modifier = Modifier.focusProperties { canFocus = false }.cursor3DClickTarget(onCancelVideoAlign),
+                ) {
+                    Text(stringResource(Res.string.cancel), fontSize = buttonFontSize)
+                }
+            }
+        }
+        if (videoAlignSubmenuExpanded) {
+            ManualAlignSubmenuPanel(videoAlignButtonWidth) {
+                ManualAlignSubmenuRow(stringResource(Res.string.video_align_first_frame_option), mode3D) {
+                    onAlignVideo(VideoAlignMode.FIRST_FRAME)
+                }
+                ManualAlignSubmenuRow(stringResource(Res.string.video_align_each_frame_option), mode3D) {
+                    onAlignVideo(VideoAlignMode.EACH_FRAME)
+                }
+            }
+        }
         if (autoAlignSubmenuExpanded) {
             ManualAlignSubmenuPanel(autoAlignButtonWidth) {
                 ManualAlignSubmenuRow(stringResource(Res.string.align_auto_align_vertical_option), mode3D) {
@@ -1637,6 +1699,24 @@ fun SaveResultToast(toast: SaveToast?, shiftPercent: Float = InfoPanelShiftPerce
         }
         val fullySuccessful = toast?.success == true && exifError == null
         Text(message, color = if (fullySuccessful) Color.White else WarningColor, fontSize = 18.sp)
+    }
+}
+
+/** Outcome of an "Align video" run, see AppViewModel.performVideoAlign. */
+@Composable
+fun VideoAlignResultToast(toast: VideoAlignToast?, shiftPercent: Float = InfoPanelShiftPercent) {
+    StereoToast(trigger = toast, shiftPercent = shiftPercent, duration = GuideToastDuration) {
+        Text(
+            when (toast?.result) {
+                VideoAlignResult.SAVED -> stringResource(Res.string.video_align_saved, toast.fileName)
+                VideoAlignResult.NO_MATCH -> stringResource(Res.string.align_finished_failed)
+                VideoAlignResult.VLC_MISSING -> stringResource(Res.string.vlc_missing_message)
+                VideoAlignResult.FAILED, null -> stringResource(Res.string.video_align_failed)
+            },
+            color = if (toast?.result == VideoAlignResult.SAVED) Color.White else WarningColor,
+            fontSize = Stereo3DMinFontSize,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
