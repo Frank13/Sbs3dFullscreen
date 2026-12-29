@@ -3,6 +3,7 @@ import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import fr.camera3d.camera.feature_edit.videoalign.Mp4
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.io.File
@@ -33,6 +34,10 @@ internal interface LibVlc : Library {
     fun libvlc_media_player_stop(player: Pointer)
     fun libvlc_media_player_set_pause(player: Pointer, doPause: Int)
     fun libvlc_media_player_set_position(player: Pointer, position: Float)
+    fun libvlc_media_player_set_time(player: Pointer, timeMs: Long)
+    fun libvlc_media_player_get_length(player: Pointer): Long
+    fun libvlc_media_player_get_fps(player: Pointer): Float
+    fun libvlc_media_player_get_state(player: Pointer): Int
     fun libvlc_media_player_event_manager(player: Pointer): Pointer
 
     fun libvlc_video_set_callbacks(player: Pointer, lock: VlcLockCallback, unlock: VlcUnlockCallback?, display: VlcDisplayCallback?, opaque: Pointer?)
@@ -61,9 +66,15 @@ private const val EventMediaPlayerEndReached = 265
 private const val EventMediaPlayerEncounteredError = 266
 private const val EventMediaPlayerPositionChanged = 268
 
+// libvlc_state_t value (libVLC 3.x).
+private const val StatePaused = 4
+
 // libvlc_event_t is { int type; void *p_obj; union u } - on 64-bit the union (whose first member for
 // a position-changed event is the float new_position) starts at offset 16.
 private const val EventUnionOffset = 16L
+
+// Decoders work on blocks of 16 to 64 pixels, plus 2 pixels added by libVLC.
+private const val MaxPadding = 66
 
 object Vlc {
     private val library: LibVlc by lazy { loadLibrary() }
@@ -222,8 +233,9 @@ class VlcPlayer internal constructor(private val lib: LibVlc, private val instan
 
         val format = object : VlcFormatCallback {
             override fun invoke(opaque: Pointer?, chroma: Pointer, width: Pointer, height: Pointer, pitches: Pointer, lines: Pointer): Int {
-                val w = width.getInt(0)
-                val h = height.getInt(0)
+                val (w, h) = imageSize(width.getInt(0), height.getInt(0))
+                width.setInt(0, w)
+                height.setInt(0, h)
                 // "RV32" = 32-bit BGRX in memory, i.e. a little-endian 0x00RRGGBB int per pixel.
                 chroma.write(0, "RV32".toByteArray(Charsets.US_ASCII), 0, 4)
                 pitches.setInt(0, w * 4)
@@ -265,6 +277,27 @@ class VlcPlayer internal constructor(private val lib: LibVlc, private val instan
         lib.libvlc_video_set_format_callbacks(handle, format, cleanup)
     }
 
+    /**
+     * The size to ask libVLC for when it proposes [width] x [height]: its decoders' padded size (1872 x 1410 for a video
+     * of 1868 x 1400), to which it would stretch the image, moving the limit between both eyes. Only known for an mp4.
+     */
+    private fun imageSize(width: Int, height: Int): Pair<Int, Int> {
+        val (w, h) = fileImageSize ?: return width to height
+        // The other way around for a video filmed in portrait: libVLC rotates it.
+        return listOf(w to h, h to w).firstOrNull { (w, h) -> width - w in 0..MaxPadding && height - h in 0..MaxPadding } ?: (width to height)
+    }
+
+    @Volatile private var path: String? = null
+
+    /** Read on libVLC's thread, once. */
+    private val fileImageSize: Pair<Int, Int>? by lazy {
+        try {
+            path?.let { Mp4.readInfo(File(it)) }?.let { it.width to it.height }
+        } catch (_: Exception) { // not an mp4, an unusual one, or a file that can't be read
+            null
+        }
+    }
+
     fun setRepeat(repeat: Boolean) {
         this.repeat = repeat
     }
@@ -287,6 +320,7 @@ class VlcPlayer internal constructor(private val lib: LibVlc, private val instan
      * [options]: libVLC's own media options, e.g. ":sout=..." (see VlcFrameReader).
      */
     fun play(path: String, noAudio: Boolean = false, options: List<String> = emptyList()) {
+        this.path = path
         val media = lib.libvlc_media_new_path(instance, path) ?: error("libvlc_media_new_path failed")
         if (noAudio) lib.libvlc_media_add_option(media, ":no-audio")
         options.forEach { lib.libvlc_media_add_option(media, it) }
@@ -299,6 +333,17 @@ class VlcPlayer internal constructor(private val lib: LibVlc, private val instan
     fun setPause(pause: Boolean) = lib.libvlc_media_player_set_pause(handle, if (pause) 1 else 0)
 
     fun setPosition(fraction: Float) = lib.libvlc_media_player_set_position(handle, fraction)
+
+    /** Shows the frame that contains [timeMs]. Not while paused close to the end, see [PausedFrameSeeker]. */
+    fun setTime(timeMs: Long) = lib.libvlc_media_player_set_time(handle, timeMs)
+
+    /** Duration of the media in ms, 0 or less while unknown. */
+    val lengthMs: Long get() = lib.libvlc_media_player_get_length(handle)
+
+    /** Average frame rate, 0 while unknown. */
+    val fps: Float get() = lib.libvlc_media_player_get_fps(handle)
+
+    val isPaused: Boolean get() = lib.libvlc_media_player_get_state(handle) == StatePaused
 
     fun stop() = lib.libvlc_media_player_stop(handle)
 

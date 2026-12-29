@@ -4,6 +4,7 @@ import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
 import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
@@ -65,8 +66,9 @@ data class AlignToast(
  * verbatim for display. Defaults to null so callers that save without going through that
  * pipeline (e.g. nothing currently) don't need to pass it. [readFailed]: same meaning as
  * [AlignToast.readFailed]. [deleteFailed]: a delete, not a save, failed.
+ * [fileName]: tells the name of the saved file, for a picture extracted from a video.
  */
-data class SaveToast(val success: Boolean, val token: Int, val exifError: String? = null, val readFailed: Boolean = false, val deleteFailed: Boolean = false)
+data class SaveToast(val success: Boolean, val token: Int, val exifError: String? = null, val readFailed: Boolean = false, val deleteFailed: Boolean = false, val fileName: String? = null)
 
 enum class VideoAlignResult { SAVED, NO_MATCH, VLC_MISSING, FAILED }
 
@@ -735,9 +737,9 @@ class AppViewModel(
     }
 
     /** Flashes [saveToast] for one save attempt - shared by every "Save" path, share and keep-half delete. */
-    private fun reportSaveResult(success: Boolean, exifError: String? = null, readFailed: Boolean = false) {
+    private fun reportSaveResult(success: Boolean, exifError: String? = null, readFailed: Boolean = false, fileName: String? = null) {
         saveToastCounter++
-        saveToast = SaveToast(success = success, exifError = exifError, token = saveToastCounter, readFailed = readFailed)
+        saveToast = SaveToast(success = success, exifError = exifError, token = saveToastCounter, readFailed = readFailed, fileName = fileName)
     }
 
     /**
@@ -1079,13 +1081,63 @@ class AppViewModel(
      */
     internal fun insertAlignedVideo(photo: File, video: File) {
         val photoIndex = imageFiles.indexOf(photo)
-        if (playingPlaylist != null || photoIndex == -1 || video in imageFiles) return
+        if (photoIndex == -1) return
         val baseName = photo.name.substringBefore("__") + "_"
         var index = photoIndex + 1
         while (index < imageFiles.size && imageFiles[index].name.let { it.startsWith(baseName) && it.lowercase() < video.name.lowercase() }) index++
+        insertNewFile(index, video)
+    }
+
+    /** Adds [file], just created, to the browsed files at [index], without changing the current one. */
+    private fun insertNewFile(index: Int, file: File) {
+        if (playingPlaylist != null || file in imageFiles) return
         val current = currentImageIndex
-        imageFiles = imageFiles.toMutableList().apply { add(index, video) }
+        imageFiles = imageFiles.toMutableList().apply { add(index, file) }
         if (current >= index) currentImageIndex = current + 1 // the user may have moved on meanwhile
+    }
+
+    private var isExtractingPicture = false
+
+    /**
+     * "Extract 3D picture" of a paused [video]: saves the frame given by [currentFrame] with its time in ms (null if
+     * it can't be shown), see [FrameExtract]. The video stays on screen; the picture is reachable with Next/Previous.
+     */
+    suspend fun performExtractPicture(video: File, currentFrame: suspend () -> Pair<ImageBitmap, Long>?) {
+        if (isExtractingPicture || playingPlaylist != null) return
+        fun report(saved: SavedFile?) {
+            // Never the file name.
+            Analytics.logEvent("video_extract_picture", mapOf("result" to if (saved != null) "saved" else "failed"))
+            reportSaveResult(saved != null, saved?.exifError, fileName = saved?.file?.name)
+        }
+        isExtractingPicture = true
+        try {
+            val (frame, timeMs) = currentFrame() ?: return report(null)
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    FrameExtract.save(video, frame, timeMs)
+                } catch (e: IOException) {
+                    System.err.println("Picture extraction failed: ${e.message}")
+                    null
+                }
+            }
+            report(saved)
+            if (saved == null) return
+            insertExtractedPicture(video, saved.file)
+            if (screen == Screen.Gallery) gallery.refresh()
+        } finally {
+            isExtractingPicture = false
+        }
+    }
+
+    /** After [video], and the files of its folder that come before [picture] by name, as in the gallery. */
+    internal fun insertExtractedPicture(video: File, picture: File) {
+        val videoIndex = imageFiles.indexOf(video)
+        if (videoIndex == -1) return
+        var index = videoIndex + 1
+        while (index < imageFiles.size && imageFiles[index].let {
+                it.absoluteFile.parentFile == picture.absoluteFile.parentFile && it.name.lowercase() < picture.name.lowercase()
+            }) index++
+        insertNewFile(index, picture)
     }
 
     fun cancelVideoAlign() {

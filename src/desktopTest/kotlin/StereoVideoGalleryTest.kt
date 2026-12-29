@@ -86,6 +86,20 @@ class StereoVideoGalleryTest {
     }
 
     @Test
+    fun `an extracted picture is browsed after its video, which stays on screen`() {
+        if (!Vlc.isInstalled()) return
+        val names = listOf("2026-12-25_143000_0012_edited2.sbs.mp4", "2026-12-25_143005_0013__raw.sbs.jpg", "2026-12-26_100000_0014__raw.sbs.jpg")
+        val files = names.map { File(dir, it) }
+        val viewModel = AppViewModel(null)
+        viewModel.onFilesChosen(files)
+        val picture = File(dir, "2026-12-25_143007_0012__raw.sbs.jpg")
+        viewModel.insertExtractedPicture(files[0], picture)
+        assertEquals(listOf(files[0], files[1], picture, files[2]), viewModel.imageFiles)
+        assertEquals(files[0], viewModel.currentImage)
+        assertEquals(Screen.VideoView, viewModel.screen)
+    }
+
+    @Test
     fun `an aligned video is reached with the best of each filter on`() {
         if (!Vlc.isInstalled()) return
         val viewModel = AppViewModel(null)

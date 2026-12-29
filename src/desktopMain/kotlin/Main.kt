@@ -1312,6 +1312,10 @@ private fun runApp(args: Array<String>) = application {
                                             ),
                                             showSettingsMenu = remoteControlBounds == null,
                                             onAudioDevicesKnown = { videoAudioDevices = it },
+                                            onExtractPicture = { currentFrame ->
+                                                coroutineScope.launch { viewModel.performExtractPicture(file, currentFrame) }
+                                            },
+                                            saveToast = viewModel.saveToast,
                                         )
                                     }
                                 }

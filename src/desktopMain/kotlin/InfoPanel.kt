@@ -171,6 +171,7 @@ import sbs3dViewer.resources.video_align_each_frame_option
 import sbs3dViewer.resources.video_align_failed
 import sbs3dViewer.resources.video_align_first_frame_option
 import sbs3dViewer.resources.video_align_progress
+import sbs3dViewer.resources.video_picture_extracted
 import sbs3dViewer.resources.video_align_saved
 import sbs3dViewer.resources.vlc_missing_message
 import fr.camera3d.camera.feature_camera.video.VideoNaming
@@ -1719,17 +1720,20 @@ fun AlignResultToast(toast: AlignToast?, shiftPercent: Float = InfoPanelShiftPer
  */
 @Composable
 fun SaveResultToast(toast: SaveToast?, shiftPercent: Float = InfoPanelShiftPercent) {
-    StereoToast(trigger = toast, shiftPercent = shiftPercent) {
+    val fileName = toast?.fileName
+    // Longer when there is a file name to read.
+    StereoToast(trigger = toast, shiftPercent = shiftPercent, duration = if (fileName != null) GuideToastDuration else ToastDuration) {
         val exifError = toast?.exifError
         val message = when {
             toast?.deleteFailed == true -> stringResource(Res.string.delete_failed)
             toast?.readFailed == true -> stringResource(Res.string.photo_read_failed)
             toast?.success != true -> stringResource(Res.string.save_finished_failed)
             exifError != null -> stringResource(Res.string.save_finished_exif_lost, exifError)
+            fileName != null -> stringResource(Res.string.video_picture_extracted, fileName)
             else -> stringResource(Res.string.save_finished_success)
         }
         val fullySuccessful = toast?.success == true && exifError == null
-        Text(message, color = if (fullySuccessful) Color.White else WarningColor, fontSize = 18.sp)
+        Text(message, color = if (fullySuccessful) Color.White else WarningColor, fontSize = 18.sp, textAlign = TextAlign.Center)
     }
 }
 

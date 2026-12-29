@@ -1,6 +1,7 @@
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,8 +47,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
+import sbs3dViewer.resources.video_extract_picture_button
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import java.awt.image.BufferedImage
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 // Same sign convention as InfoPanelShiftPercent/CursorShiftPercent (negative = toward the
@@ -59,6 +67,18 @@ private val ProgressBarBottomPadding = 40.dp
 private val ProgressBarHorizontalPadding = 60.dp
 private val PlayPauseButtonSize = 32.dp
 
+// Buttons shown after the progress bar of a paused video, in frames.
+private val FrameSteps = listOf(-100, -10, -1, 1, 10, 100)
+// Wide enough for "+100" at Stereo3DMinFontSize.
+private val FrameStepButtonSize = 52.dp
+private val ControlsSecondRowHeight = 40.dp
+
+// The slowest seeks (a long video with few keyframes) take 1 or 2 s.
+private const val FrameShownTimeoutMs = 6000L
+
+// libVLC reports the position every 0.25 s or so: an older report means that the playback itself was held up.
+private const val MaxReportAgeMs = 500.0
+
 // Same rationale as ImageScreen's SettingsMenuShiftPercent - UI chrome, not part of the video
 // itself, so it reads as pinned to the screen glass rather than floating.
 private const val VideoSettingsMenuShiftPercent = 0f
@@ -71,7 +91,7 @@ private val VideoFailedAdvanceDelay = 4.seconds
  * recomposition while individual fields still trigger recomposition on change, same idea as e.g.
  * AppViewModel's PhotoTools holder.
  */
-private class VideoPlayerState {
+private class VideoPlayerState(private val file: File) {
     var frameBitmap by mutableStateOf<ImageBitmap?>(null)
 
     // Fraction [0,1] of playback elapsed, or null before the first positionChanged event - in
@@ -92,15 +112,110 @@ private class VideoPlayerState {
     // entry (empty deviceId, localized long name) so the user can hand control back to Windows.
     var audioDevices: List<AudioDevice> = emptyList()
 
-    val onTogglePause: () -> Unit = {
-        val newPaused = !paused
-        paused = newPaused
-        mediaPlayer?.setPause(newPaused)
+    // Position last reported by libVLC (every 0.25 s or so) and when: tells which frame a pause stops on.
+    private class Report(val fraction: Float, val nanos: Long = System.nanoTime())
+    @Volatile private var lastReport = Report(0f)
+
+    // While paused only: the frame on screen, and the second player that shows the ones asked for.
+    private var timeline by mutableStateOf(FrameTimeline(0, 0f))
+    private var pausedFrame = 0
+    private var frameSeeker: PausedFrameSeeker? = null
+
+    // True once another frame than the one the pause stopped on was asked for: frameSeeker then draws the video
+    // instead of mediaPlayer, which keeps sending its own frame while paused.
+    @Volatile private var seekedWhilePaused = false
+
+    /** Duration of the video, 0 until libVLC knows it. */
+    var durationMs by mutableStateOf(0L)
+
+    /** Whether the frame on screen is known: always true a moment after the video started, unless libVLC can't tell its length. */
+    val canPickFrames: Boolean get() = paused && timeline.isKnown
+
+    /** "0:07 / 0:12", with hundredths while paused, where each frame counts. Null until known. */
+    val timeLabel: String?
+        get() {
+            val fraction = dragProgress ?: progress ?: return null
+            if (durationMs <= 0) return null
+            val withHundredths = canPickFrames
+            val timeMs = if (withHundredths) timeline.startMsOf(timeline.frameAtFraction(fraction)) else (fraction * durationMs).toLong()
+            return "${formatVideoTime(timeMs, withHundredths)} / ${formatVideoTime(durationMs, withHundredths)}"
+        }
+
+    /** The frame a paused video shows, once it's really on screen, and its time in ms. Null if it never comes. */
+    suspend fun currentFrame(): Pair<ImageBitmap, Long>? {
+        if (!canPickFrames) return null
+        return withTimeoutOrNull(FrameShownTimeoutMs) {
+            while (seekedWhilePaused && frameSeeker?.isSettled == false) delay(20)
+            // Resumed meanwhile: which frame is on screen isn't known anymore.
+            if (canPickFrames) frameBitmap?.let { it to timeline.startMsOf(pausedFrame) } else null
+        }
     }
+
+    val onTogglePause: () -> Unit = { if (paused) resume() else pause() }
     val onScrub: (Float) -> Unit = { fraction -> dragProgress = fraction }
     val onScrubEnd: (Float) -> Unit = { fraction ->
         dragProgress = null
-        mediaPlayer?.setPosition(fraction)
+        if (paused && timeline.isKnown) {
+            seekToFrame(timeline.frameAtFraction(fraction))
+        } else {
+            lastReport = Report(fraction)
+            mediaPlayer?.setPosition(fraction)
+        }
+    }
+
+    /** Moves by [delta] frames, while paused. */
+    val onStepFrames: (Int) -> Unit = { delta ->
+        if (paused && timeline.isKnown) seekToFrame(timeline.clamp(pausedFrame + delta))
+    }
+
+    /** Called on a libVLC thread. */
+    fun onPlayerFrame(image: BufferedImage) {
+        if (!seekedWhilePaused) frameBitmap = image.toComposeImageBitmap()
+    }
+
+    /** Called on a libVLC thread. */
+    fun onPlayerPosition(fraction: Float) {
+        if (paused) return // a late report: the frame of the pause is already worked out
+        lastReport = Report(fraction)
+        progress = fraction
+    }
+
+    private fun pause() {
+        val player = mediaPlayer ?: return
+        val report = lastReport
+        val elapsedMs = ((System.nanoTime() - report.nanos) / 1e6).coerceAtMost(MaxReportAgeMs)
+        player.setPause(true)
+        paused = true
+        timeline = FrameTimeline(player.lengthMs, player.fps)
+        if (timeline.isKnown) {
+            pausedFrame = timeline.frameAtPause(report.fraction, elapsedMs)
+            progress = timeline.fractionOf(pausedFrame)
+            frameSeeker = PausedFrameSeeker(file) { image -> if (seekedWhilePaused) frameBitmap = image.toComposeImageBitmap() }
+        }
+    }
+
+    private fun resume() {
+        val player = mediaPlayer ?: return
+        // Before resuming, or the frame the pause stopped on would flash.
+        if (seekedWhilePaused) player.setTime(timeline.timeMsOf(pausedFrame))
+        player.setPause(false)
+        if (timeline.isKnown) lastReport = Report(timeline.fractionOf(pausedFrame))
+        paused = false
+        seekedWhilePaused = false
+        closeFrameSeeker(wait = false)
+    }
+
+    private fun seekToFrame(frame: Int) {
+        val seeker = frameSeeker ?: return
+        pausedFrame = frame
+        seekedWhilePaused = true
+        progress = timeline.fractionOf(frame)
+        seeker.seek(timeline.timeMsOf(frame))
+    }
+
+    fun closeFrameSeeker(wait: Boolean) {
+        frameSeeker?.close(wait)
+        frameSeeker = null
     }
 }
 
@@ -122,7 +237,7 @@ private class VideoPlayerState {
  */
 @Composable
 private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDeviceId: String, isMuted: Boolean = false, onEnded: () -> Unit = {}): VideoPlayerState {
-    val state = remember(file) { VideoPlayerState() }
+    val state = remember(file) { VideoPlayerState(file) }
 
     DisposableEffect(file) {
         val factory = VlcInstance()
@@ -140,9 +255,9 @@ private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDev
 
         // Each decoded frame arrives as a BufferedImage reused by the player, so it's converted to
         // an ImageBitmap (a copy) right here.
-        player.setFrameListener { image -> state.frameBitmap = image.toComposeImageBitmap() }
+        player.setFrameListener(state::onPlayerFrame)
         player.setRepeat(repeat)
-        player.onPositionChanged = { newPosition -> state.progress = newPosition.coerceIn(0f, 1f) }
+        player.onPositionChanged = { newPosition -> state.onPlayerPosition(newPosition.coerceIn(0f, 1f)) }
         player.onFinished = { if (!repeat) onEnded() }
         player.onError = { state.playbackFailed = true }
         state.mediaPlayer = player
@@ -150,8 +265,17 @@ private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDev
 
         onDispose {
             state.mediaPlayer = null
+            state.closeFrameSeeker(wait = true)
             player.release()
             factory.release()
+        }
+    }
+
+    // Asked from here: libVLC must not be called from its own callbacks.
+    LaunchedEffect(state) {
+        while (state.durationMs <= 0 && !state.playbackFailed) {
+            state.durationMs = state.mediaPlayer?.lengthMs ?: 0
+            delay(200.milliseconds)
         }
     }
 
@@ -195,6 +319,8 @@ private fun VideoPlayerSurface(
     photoFilters: PhotoFilterMenu? = null,
     showSettingsMenu: Boolean = true,
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
+    onExtractPicture: ((currentFrame: suspend () -> Pair<ImageBitmap, Long>?) -> Unit)? = null,
+    saveToast: SaveToast? = null,
 ) {
     // Reported up for the 2D remote control window's own "Audio output" picker (see
     // RemoteControlWindow.kt), which lives outside this screen. Runs after
@@ -214,10 +340,12 @@ private fun VideoPlayerSurface(
                 }
             }
             VideoFailedToast(visible = state.playbackFailed && state.frameBitmap == null)
+            SaveResultToast(saveToast)
             if (LocalCursorVisible.current) {
                 StereoVideoControls(
                     state.paused, state.onTogglePause, state.progress, state.dragProgress,
-                    state.onScrub, state.onScrubEnd, halfWidthDp, mode3D, isMuted,
+                    state.onScrub, state.onScrubEnd, state.onStepFrames, halfWidthDp, mode3D, isMuted, state.timeLabel,
+                    onExtractPicture = onExtractPicture?.takeIf { state.canPickFrames }?.let { extract -> { extract(state::currentFrame) } },
                 )
             }
             RawEditedLabelOverlay(file, mode3D)
@@ -252,6 +380,8 @@ fun VideoScreen(
     photoFilters: PhotoFilterMenu? = null,
     showSettingsMenu: Boolean = true,
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
+    onExtractPicture: ((currentFrame: suspend () -> Pair<ImageBitmap, Long>?) -> Unit)? = null,
+    saveToast: SaveToast? = null,
 ) {
     VideoPlayerSurface(
         file,
@@ -267,6 +397,8 @@ fun VideoScreen(
         onPreviousImage = onPreviousImage,
         showSettingsMenu = showSettingsMenu,
         onAudioDevicesKnown = onAudioDevicesKnown,
+        onExtractPicture = onExtractPicture,
+        saveToast = saveToast,
     )
 }
 
@@ -373,7 +505,7 @@ private fun VideoFrameHalf(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: I
 }
 
 /**
- * Play/pause button plus playback-position bar, duplicated on both halves and offset by
+ * Play/pause button plus playback-position bar (and, while paused, [FrameSteps] buttons), duplicated on both halves and offset by
  * [ProgressBarShiftPercent] so they read correctly in 3D - same left/right-duplication technique
  * as InfoPanel/Stereo3DCursorHost. Only shown while [LocalCursorVisible] is true, i.e. in sync
  * with the auto-hiding 3D cursor. Under [mode3D] the bar is squeezed by 2 around its own
@@ -388,17 +520,20 @@ private fun StereoVideoControls(
     dragProgress: Float?,
     onScrub: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit,
+    onStepFrames: (Int) -> Unit,
     halfWidthDp: Dp,
     mode3D: Boolean,
     isMuted: Boolean,
+    timeLabel: String?,
+    onExtractPicture: (() -> Unit)?,
 ) {
     val shift = halfWidthDp * ProgressBarShiftPercent
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f)) {
-            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, mode3D, isMuted, offsetX = -shift / 2)
+            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, onStepFrames, mode3D, isMuted, timeLabel, onExtractPicture, offsetX = -shift / 2)
         }
         Box(Modifier.fillMaxSize().weight(1f)) {
-            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, mode3D, isMuted, offsetX = shift / 2)
+            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, onStepFrames, mode3D, isMuted, timeLabel, onExtractPicture, offsetX = shift / 2)
         }
     }
 }
@@ -411,8 +546,11 @@ private fun VideoControlsHalf(
     dragProgress: Float?,
     onScrub: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit,
+    onStepFrames: (Int) -> Unit,
     mode3D: Boolean,
     isMuted: Boolean,
+    timeLabel: String?,
+    onExtractPicture: (() -> Unit)?,
     offsetX: Dp,
 ) {
     Box(
@@ -423,7 +561,7 @@ private fun VideoControlsHalf(
             .padding(bottom = ProgressBarBottomPadding),
         contentAlignment = Alignment.BottomStart
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .shrinkHorizontally(mode3D, TransformOrigin.Center)
@@ -431,74 +569,146 @@ private fun VideoControlsHalf(
                 .background(Color.Black.copy(alpha = 0.5f))
                 .padding(12.dp)
                 .cursor3DDepthTarget(ProgressBarShiftPercent),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // canFocus = false for the same reason as Exif3dInfoPanel's icons: a click stealing
-            // keyboard focus would break Escape/arrow key handling on Main.kt's root Box.
-            Box(
-                modifier = Modifier
-                    .size(PlayPauseButtonSize)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .focusProperties { canFocus = false }
-                    .clickable(onClick = onTogglePause)
-                    .cursor3DClickTarget(onTogglePause),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            if (isMuted) {
-                Spacer(Modifier.width(12.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            if (progress != null) {
-                Spacer(Modifier.width(12.dp))
-                // dragProgress overrides progress while the handle is being dragged, so the bar
-                // follows the pointer even though the actual seek only fires on release
-                // (onScrubEnd) - see VideoScreen's onScrub/onScrubEnd.
-                val displayedProgress = (dragProgress ?: progress).coerceIn(0f, 1f)
-                BoxWithConstraints(
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // canFocus = false for the same reason as Exif3dInfoPanel's icons: a click stealing
+                // keyboard focus would break Escape/arrow key handling on Main.kt's root Box.
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(ProgressBarTouchHeight)
-                        .cursor3DScrubTarget(onScrub = onScrub, onScrubEnd = onScrubEnd),
-                    contentAlignment = Alignment.CenterStart,
+                        .size(PlayPauseButtonSize)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .focusProperties { canFocus = false }
+                        .clickable(onClick = onTogglePause)
+                        .cursor3DClickTarget(onTogglePause),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
+                    Icon(
+                        imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (isMuted) {
+                    Spacer(Modifier.width(12.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (progress != null) {
+                    Spacer(Modifier.width(12.dp))
+                    // dragProgress overrides progress while the handle is being dragged, so the bar
+                    // follows the pointer even though the actual seek only fires on release
+                    // (onScrubEnd) - see VideoScreen's onScrub/onScrubEnd.
+                    val displayedProgress = (dragProgress ?: progress).coerceIn(0f, 1f)
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(ProgressBarHeight)
-                            .clip(RoundedCornerShape(ProgressBarHeight / 2))
-                            .background(Color.White.copy(alpha = 0.3f))
+                            .weight(1f)
+                            .height(ProgressBarTouchHeight)
+                            .cursor3DScrubTarget(onScrub = onScrub, onScrubEnd = onScrubEnd),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(displayedProgress)
+                                .fillMaxWidth()
+                                .height(ProgressBarHeight)
                                 .clip(RoundedCornerShape(ProgressBarHeight / 2))
-                                .background(Color.White.copy(alpha = 0.9f))
+                                .background(Color.White.copy(alpha = 0.3f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(displayedProgress)
+                                    .clip(RoundedCornerShape(ProgressBarHeight / 2))
+                                    .background(Color.White.copy(alpha = 0.9f))
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .offset(x = maxWidth * displayedProgress - ProgressHandleRadius)
+                                .size(ProgressHandleRadius * 2)
+                                .clip(CircleShape)
+                                .background(Color.White)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .offset(x = maxWidth * displayedProgress - ProgressHandleRadius)
-                            .size(ProgressHandleRadius * 2)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                    )
+                    if (paused) {
+                        Spacer(Modifier.width(4.dp))
+                        FrameSteps.forEach { step -> FrameStepButton(step, onStepFrames) }
+                    }
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(ControlsSecondRowHeight),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    timeLabel.orEmpty(),
+                    color = Color.White,
+                    fontSize = Stereo3DMinFontSize,
+                    maxLines = 1,
+                    // Digits of the same width: the text doesn't shake while playing.
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                )
+                if (onExtractPicture != null) ExtractPictureButton(onExtractPicture)
+            }
         }
+    }
+}
+
+@Composable
+private fun ExtractPictureButton(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .clip(CircleShape)
+            .actionButtonBackground(enabled = true)
+            .focusProperties { canFocus = false }
+            .clickable(onClick = onClick)
+            .cursor3DClickTarget(onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(Res.string.video_extract_picture_button), color = Color.White, fontSize = Stereo3DMinFontSize, maxLines = 1)
+    }
+}
+
+/** "1:02:03" or "2:03", followed by ".45" [withHundredths]. */
+internal fun formatVideoTime(timeMs: Long, withHundredths: Boolean): String {
+    val seconds = timeMs / 1000
+    val minutes = seconds / 60
+    val start = if (minutes >= 60) "%d:%02d".format(minutes / 60, minutes % 60) else "$minutes"
+    return start + ":%02d".format(seconds % 60) + if (withHundredths) ".%02d".format(timeMs % 1000 / 10) else ""
+}
+
+/** Round button moving a paused video by [step] frames. */
+@Composable
+private fun FrameStepButton(step: Int, onStepFrames: (Int) -> Unit) {
+    val onClick = { onStepFrames(step) }
+    Box(
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .size(FrameStepButtonSize)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.5f))
+            .focusProperties { canFocus = false }
+            .clickable(onClick = onClick)
+            .cursor3DClickTarget(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (step > 0) "+$step" else "\u2212${-step}",
+            color = Color.White,
+            fontSize = Stereo3DMinFontSize,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

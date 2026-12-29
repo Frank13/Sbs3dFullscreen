@@ -89,6 +89,17 @@ object Exif3d {
         return if (updated == current) null else updated.toString()
     }
 
+    /**
+     * The ImageDescription to save with another frame of the video whose first frames are [file]: without what only
+     * concerns [file] itself (favorite, stereo issue, measured disparity). Null to keep the original tag.
+     */
+    fun descriptionForOtherFrame(file: File): String? {
+        if (hasForeignDescription(file)) return null
+        val current = readDescForUpdate(file) ?: return null
+        val updated = current.copy(favorite = false, warning = false, warningComment = "", globalDisparityPercent = null)
+        return if (updated == current) null else updated.toString()
+    }
+
     /** True if the ImageDescription is a text that isn't a Desc3d JSON object, which Desc3d.parse reads as an empty Desc3d. */
     private fun hasForeignDescription(file: File): Boolean {
         val text = runCatching { Exif.getExifTag(file, "ImageDescription") }.getOrNull()

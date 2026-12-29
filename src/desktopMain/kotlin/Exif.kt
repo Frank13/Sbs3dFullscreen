@@ -209,11 +209,11 @@ object Exif {
      * (surfaced to the user via [AutoAlign.SavedFile.exifError]/the save toast) otherwise.
      *
      * A non-null [imageDescription] replaces [source]'s own ImageDescription in the same write (and is
-     * written even if [source] has no EXIF at all).
+     * written even if [source] has no EXIF at all). So does a non-null [takenAt] ("2026:12:25 14:30:07") with the dates.
      */
-    fun copyExif(source: File, dest: File, imageDescription: String? = null): String? {
+    fun copyExif(source: File, dest: File, imageDescription: String? = null, takenAt: String? = null): String? {
         val outputSet = try {
-            jpegMetadataOf(source)?.exif?.outputSet ?: if (imageDescription == null) return null else TiffOutputSet()
+            jpegMetadataOf(source)?.exif?.outputSet ?: if (imageDescription == null && takenAt == null) return null else TiffOutputSet()
         } catch (e: Exception) {
             val message = e.message ?: e.toString()
             System.err.println("Exif.copyExif: failed to read EXIF from '${source.path}': $message")
@@ -227,6 +227,7 @@ object Exif {
                 root.removeField(TiffTagConstants.TIFF_TAG_IMAGE_DESCRIPTION)
                 root.add(TiffTagConstants.TIFF_TAG_IMAGE_DESCRIPTION, imageDescription)
             }
+            if (takenAt != null) setDates(outputSet, takenAt)
             tempFile = File.createTempFile("exif_temp_", ".jpg", dest.parentFile)
             FileOutputStream(tempFile).use { out -> ExifRewriter().updateExifMetadataLossless(dest, out, outputSet) }
             replaceAtomically(tempFile, dest)
@@ -237,6 +238,19 @@ object Exif {
             message
         } finally {
             tempFile?.delete()
+        }
+    }
+
+    private fun setDates(outputSet: TiffOutputSet, takenAt: String) {
+        outputSet.removeField(ExifTagConstants.EXIF_TAG_SUB_SEC_TIME_ORIGINAL)
+        outputSet.removeField(ExifTagConstants.EXIF_TAG_SUB_SEC_TIME_DIGITIZED)
+        outputSet.removeField(ExifTagConstants.EXIF_TAG_SUB_SEC_TIME)
+        outputSet.removeField(TiffTagConstants.TIFF_TAG_DATE_TIME)
+        outputSet.getOrCreateRootDirectory().add(TiffTagConstants.TIFF_TAG_DATE_TIME, takenAt)
+        val exif = outputSet.getOrCreateExifDirectory()
+        for (tag in listOf(ExifTagConstants.EXIF_TAG_DATE_TIME_ORIGINAL, ExifTagConstants.EXIF_TAG_DATE_TIME_DIGITIZED)) {
+            exif.removeField(tag)
+            exif.add(tag, takenAt)
         }
     }
 
