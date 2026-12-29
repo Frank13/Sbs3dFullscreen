@@ -1929,10 +1929,10 @@ private fun SettingsMenuOverlay(
         val shift = if (mode3D) halfWidth * SettingsMenuShiftPercent else 0.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                SettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                SettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (mode3D) SettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                if (mode3D) SettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
             }
         }
     }
@@ -1943,6 +1943,7 @@ private fun SettingsMenuHalf(
     offsetX: Dp,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    onClose: () -> Unit,
     keepBestOfEachOnly: Boolean,
     favoritesOnly: Boolean,
     excludeStereoIssues: Boolean,
@@ -1971,7 +1972,7 @@ private fun SettingsMenuHalf(
             SettingsMenuGear(mode3D, SettingsMenuShiftPercent, favoritesOnly && showPhotoFilters, onToggleExpanded)
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
-                SettingsMenuPanel(mode3D, SettingsMenuShiftPercent) {
+                SettingsMenuPanel(mode3D, SettingsMenuShiftPercent, onClickOutside = onClose) {
                     ViewerMenuRows(
                         mode3D = mode3D,
                         // Not offered while a playlist plays: its items are always all shown (see

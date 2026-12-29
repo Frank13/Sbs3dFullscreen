@@ -220,6 +220,33 @@ class CursorDepthRegistry {
 
 val LocalCursorDepthRegistry = compositionLocalOf<CursorDepthRegistry?> { null }
 
+/**
+ * Registry of the popup panels (the settings menu) to close on a click outside them.
+ * [Modifier.cursor3DOutsideClickTarget] registers into this. Both halves' copies of a panel register,
+ * so a press only counts as outside when it misses all of them.
+ */
+class CursorOutsideClickRegistry {
+    class Target(val onOutsideClick: () -> Unit) {
+        var rect: Rect = Rect.Zero
+    }
+
+    private val targets = mutableListOf<Target>()
+
+    fun register(target: Target) {
+        targets.add(target)
+    }
+
+    fun unregister(target: Target) {
+        targets.remove(target)
+    }
+
+    /** The panels to close for a press at [position]: none if it's inside one of them. */
+    fun targetsToClose(position: Offset): List<Target> =
+        if (targets.any { it.rect.contains(position) }) emptyList() else targets.toList()
+}
+
+val LocalCursorOutsideClickRegistry = compositionLocalOf<CursorOutsideClickRegistry?> { null }
+
 /** Whether the 3D cursor dots are currently shown (see [Stereo3DCursorHost]'s idle-hide timer). Lets
  * content (e.g. VideoScreen's progress bar) show/hide overlays in sync with the cursor instead of
  * running its own separate idle timer. */
@@ -312,6 +339,25 @@ fun Modifier.cursor3DDragTarget(onDragStart: (pressPos: Offset) -> Unit, onDrag:
     val target = remember {
         CursorDragRegistry.Target({ latestOnDragStart.value(it) }, { latestOnDrag.value(it) }, { latestOnTap.value(it) })
     }
+    DisposableEffect(registry) {
+        registry.register(target)
+        onDispose { registry.unregister(target) }
+    }
+    return this.onGloballyPositioned { target.rect = it.boundsInWindow() }
+}
+
+/**
+ * Calls [onOutsideClick] after a click (or drag) that started outside this panel, once whatever was
+ * clicked has handled it: a click on the menu button, which toggles the panel, must still close it
+ * rather than reopen it. So [onOutsideClick] must close the panel, not toggle it. Place it before any
+ * padding, for the panel's edges to count as inside. No-op without a [Stereo3DCursorHost].
+ */
+@Composable
+fun Modifier.cursor3DOutsideClickTarget(onOutsideClick: () -> Unit): Modifier {
+    val registry = LocalCursorOutsideClickRegistry.current ?: return this
+    val latestOnOutsideClick = remember { mutableStateOf(onOutsideClick) }
+    SideEffect { latestOnOutsideClick.value = onOutsideClick }
+    val target = remember { CursorOutsideClickRegistry.Target { latestOnOutsideClick.value() } }
     DisposableEffect(registry) {
         registry.register(target)
         onDispose { registry.unregister(target) }
@@ -468,6 +514,7 @@ fun Stereo3DCursorHost(
     val textClickRegistry = remember { CursorTextClickRegistry() }
     val depthRegistry = remember { CursorDepthRegistry() }
     val dragRegistry = remember { CursorDragRegistry() }
+    val outsideClickRegistry = remember { CursorOutsideClickRegistry() }
     // The movable panel being pressed/dragged, if any.
     var activeDrag by remember { mutableStateOf<CursorDragRegistry.Target?>(null) }
     val density = LocalDensity.current
@@ -500,6 +547,7 @@ fun Stereo3DCursorHost(
         LocalCursorTextClickRegistry provides textClickRegistry,
         LocalCursorDepthRegistry provides depthRegistry,
         LocalCursorDragRegistry provides dragRegistry,
+        LocalCursorOutsideClickRegistry provides outsideClickRegistry,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val halfWidthDp = maxWidth / 2
@@ -536,6 +584,8 @@ fun Stereo3DCursorHost(
                         var activeScrub: CursorScrubRegistry.Hit? = null
                         var dragPressPos = Offset.Zero
                         var dragMoved = false
+                        // Popup panels the current press landed outside of, closed on release.
+                        var panelsToClose = emptyList<CursorOutsideClickRegistry.Target>()
                         fun scrubFraction(hit: CursorScrubRegistry.Hit, logical: Offset) =
                             ((logical.x - hit.rect.left) / hit.rect.width).coerceIn(0f, 1f)
                         awaitPointerEventScope {
@@ -572,6 +622,7 @@ fun Stereo3DCursorHost(
                                             }
                                         }
                                         PointerEventType.Press -> {
+                                            panelsToClose = outsideClickRegistry.targetsToClose(logical)
                                             cursorPos = logical
                                             lastMoveTick++
                                             latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
@@ -662,6 +713,9 @@ fun Stereo3DCursorHost(
                                                     }
                                                 }
                                             }
+                                            // Last, see cursor3DOutsideClickTarget.
+                                            panelsToClose.forEach { it.onOutsideClick() }
+                                            panelsToClose = emptyList()
                                         }
                                         PointerEventType.Scroll -> {
                                             val onCtrl = latestOnCtrlScroll.value
@@ -674,6 +728,7 @@ fun Stereo3DCursorHost(
                                         PointerEventType.Exit -> {
                                             cursorPos = null
                                             activeDrag = null
+                                            panelsToClose = emptyList()
                                             latestOnCursorMove.value(null, false, false)
                                             pressStart = null
                                             pressRawHalfLocal = null

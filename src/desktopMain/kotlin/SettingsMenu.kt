@@ -141,14 +141,16 @@ fun SettingsMenuGear(mode3D: Boolean, shiftPercent: Float, favoritesOnly: Boolea
 /**
  * The expandable panel opened by [SettingsMenuGear] - a rounded, semi-transparent Column sized to
  * its widest row (see the width(IntrinsicSize.Max) note this replaces in ImageScreen.kt's old
- * inline version) rather than stretching to the full half-screen width.
+ * inline version) rather than stretching to the full half-screen width. [onClickOutside] closes it;
+ * null for a panel that is always shown (the remote control's).
  */
 @Composable
-fun SettingsMenuPanel(mode3D: Boolean, shiftPercent: Float, content: @Composable () -> Unit) {
+fun SettingsMenuPanel(mode3D: Boolean, shiftPercent: Float, onClickOutside: (() -> Unit)? = null, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .width(IntrinsicSize.Max)
             .shrinkHorizontally(mode3D, TransformOrigin(0f, 0f))
+            .then(if (onClickOutside != null) Modifier.cursor3DOutsideClickTarget(onClickOutside) else Modifier)
             .clip(RoundedCornerShape(8.dp))
             .background(Color.Black.copy(alpha = 0.5f))
             .padding(horizontal = 12.dp, vertical = 8.dp)

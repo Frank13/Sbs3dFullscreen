@@ -533,10 +533,10 @@ private fun VideoSettingsMenuOverlay(
         val shift = if (mode3D) halfWidth * VideoSettingsMenuShiftPercent else 0.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, { expanded = false }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (mode3D) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                if (mode3D) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, { expanded = false }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
         }
     }
@@ -547,6 +547,7 @@ private fun VideoSettingsMenuHalf(
     offsetX: Dp,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    onClose: () -> Unit,
     mode3D: Boolean,
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)?,
@@ -566,7 +567,7 @@ private fun VideoSettingsMenuHalf(
             SettingsMenuGear(mode3D, VideoSettingsMenuShiftPercent, photoFilters?.favoritesOnly == true, onToggleExpanded)
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
-                SettingsMenuPanel(mode3D, VideoSettingsMenuShiftPercent) {
+                SettingsMenuPanel(mode3D, VideoSettingsMenuShiftPercent, onClickOutside = onClose) {
                     ViewerMenuRows(
                         mode3D = mode3D,
                         photoFilters = photoFilters,
