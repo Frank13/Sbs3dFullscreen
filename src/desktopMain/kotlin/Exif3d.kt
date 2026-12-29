@@ -19,7 +19,8 @@ object Exif3dFlagsCache {
     private val cache = ConcurrentHashMap<String, Entry>()
 
     fun get(file: File): Flags {
-        if (file.extension.lowercase() in VideoExtensions) return Flags(favorite = false, warning = false) // no EXIF
+        // Only the aligned videos have 3D metadata.
+        if (file.extension.lowercase() in VideoExtensions && !isAlignedVideo(file)) return Flags(favorite = false, warning = false)
         val lastModified = file.lastModified()
         cache[file.path]?.takeIf { it.lastModified == lastModified }?.let { return it.flags }
         // One parse for both flags; an unreadable file reads as neither (see Exif3d's error handling).
@@ -37,7 +38,8 @@ object Exif3dFlagsCache {
 
 /**
  * File-based counterpart to CameraSync3D's Exif3d.kt: reads/writes the same EXIF3D JSON scheme
- * (Desc3d, synced verbatim from Android) through the "ImageDescription" EXIF tag.
+ * (Desc3d, synced verbatim from Android) through the "ImageDescription" EXIF tag - or, for an aligned video,
+ * through the metadata of the mp4 (see [AlignedVideoMetadata]).
  *
  * Never throws: Commons Imaging throws on a corrupt/truncated JPEG (which the app can be launched
  * on directly via file association), and these are called from UI coroutines (InfoPanel, the photo
@@ -72,6 +74,9 @@ object Exif3d {
     }
 
     fun setTextLegendInExif(file: File, legend: String): Boolean {
+        if (isAlignedVideo(file)) {
+            return AlignedVideoMetadata.update(file) { it.copy(desc3d = it.desc3d.copy(hasLegend = false), legend = legend) }
+        }
         val current = readDescForUpdate(file) ?: return false
         val updated = current.copy(hasLegend = false)
         return Exif.modifyExifList(file, listOf("UserComment" to legend, "ImageDescription" to updated.toString()))
@@ -111,7 +116,8 @@ object Exif3d {
 
     /** Success(null) when the file simply has no Desc3d; Failure when its EXIF can't be read/parsed. */
     private fun readDesc(file: File): Result<Desc3d?> = runCatching {
-        Exif.getExifTag(file, "ImageDescription")?.let(Desc3d::parse)
+        if (isAlignedVideo(file)) AlignedVideoMetadata.read(file).desc3d
+        else Exif.getExifTag(file, "ImageDescription")?.let(Desc3d::parse)
     }
 
     /**
@@ -122,6 +128,7 @@ object Exif3d {
     private fun readDescForUpdate(file: File): Desc3d? = readDesc(file).getOrElse { return null } ?: Desc3d()
 
     private fun updateDesc(file: File, transform: (Desc3d) -> Desc3d): Boolean {
+        if (isAlignedVideo(file)) return AlignedVideoMetadata.update(file) { it.copy(desc3d = transform(it.desc3d)) }
         val current = readDescForUpdate(file) ?: return false
         return Exif.modifyExif(file, "ImageDescription", transform(current).toString())
     }

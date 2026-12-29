@@ -94,7 +94,7 @@ object FrameExtract {
         return SavedFile(target, exifError)
     }
 
-    private fun firstFramesOf(video: File): File? {
+    internal fun firstFramesOf(video: File): File? {
         val (timestamp, index) = cameraName.find(video.name)?.destructured ?: return null
         return File(video.absoluteFile.parentFile, "${timestamp}_${index}__${VideoNaming.LABEL}.sbs.jpg").takeIf { it.isFile }
     }

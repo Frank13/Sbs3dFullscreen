@@ -84,9 +84,14 @@ data class PhotoToolsUiState(
     val photoUnreadable: Boolean = false,
     // The photo is the first frames of a stereo video whose left and right videos are both there (set by InfoPanel).
     val hasEyeVideos: Boolean = false,
+    // An aligned video, not a photo (set by InfoPanel): it can only be deleted.
+    val isAlignedVideo: Boolean = false,
     // 0..1 while a video is being aligned in the background (this one or another one), null otherwise.
     val videoAlignProgress: Float? = null,
 ) {
+    /** Whether the photo edit tools (not Delete) are offered. */
+    val canEdit: Boolean get() = !photoUnreadable && !hasEyeVideos && !isAlignedVideo
+
     /** True while any tool owns the panel (only its Cancel/Save pair shows). */
     val anyToolActive: Boolean get() = manualAlignMode || cropMode || spotIssuesMode || clickAlignMode || copyFromImageMode || hasAlignedPreview
 }

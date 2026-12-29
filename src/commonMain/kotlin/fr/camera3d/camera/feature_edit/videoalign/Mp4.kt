@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 
 /** What the video alignment needs to know about an mp4. */
 class Mp4Info(val width: Int, val height: Int, val frameCount: Int, val fps: Double, val colors: VideoColors)
@@ -90,6 +91,114 @@ object Mp4 {
             writeFile(target, moov, listOf(videoTrack to videoInput, audioTrack to audioInput), metadata)
         }
     }
+
+    // ---------------------------------------------------------------- metadata of an existing file
+
+    /** A box of the file itself. */
+    private class FileBox(val position: Long, val size: Long, val type: String, val headerSize: Int) {
+        val end: Long get() = position + size
+    }
+
+    /** For the next changes of the metadata, so that they fit in the place of the previous ones. */
+    private const val SPARE_BYTES = 4096
+
+    /**
+     * Replaces the 3D metadata of a video in its own file, whose images and sound are neither moved nor copied.
+     *
+     * The new "moov" is written in the free space of the file, or else at its end. The previous one only becomes free
+     * space afterwards: if it is interrupted, the video can still be read, with its old or its new metadata.
+     * @param input, output : the same file, two channels since Android has no read-write one for a file descriptor
+     * @param texts : see fr.camera3d.camera.shared.Video3dMetadata.toTexts
+     * @param location : latitude and longitude, null to leave the place unchanged
+     * @return false if the metadata were already the same
+     * @throws IOException on an unexpected file, which is then left untouched
+     */
+    fun updateMetadata(input: FileChannel, output: FileChannel, texts: Map<String, String>, location: Pair<Double, Double>?): Boolean = try {
+        val boxes = fileBoxes(input)
+        val moovs = boxes.filter { it.type == "moov" }
+        // two of them if a previous change was interrupted just before its end: both are valid
+        val current = moovs.lastOrNull() ?: throw IOException("no moov box")
+        if (boxes.any { it.type == "moof" }) throw IOException("fragmented mp4")
+        if (current.size > MAX_MOOV_BYTES) throw IOException("moov box too big")
+        val content = readFully(input, current.position + current.headerSize, (current.size - current.headerSize).toInt())
+        val children = Mp4Box.parse(content)
+        if (!Mp4Box.toBytes(children).contentEquals(content)) throw IOException("unexpected moov content")
+        Mp4Metadata.update(children, texts, location)
+        val newContent = Mp4Box.toBytes(children)
+        val isChanged = !newContent.contentEquals(content)
+        if (isChanged) writeMoov(input, output, boxes, newContent)
+        val obsolete = if (isChanged) moovs else moovs - current
+        obsolete.forEach { writeFully(output, it.position + 4, "free".toByteArray()) }
+        isChanged
+    } catch (e: RuntimeException) {
+        throw IOException("unexpected mp4 content: $e", e)
+    }
+
+    /** All the boxes of the file, without a last free one that an interruption left incomplete. */
+    private fun fileBoxes(input: FileChannel): List<FileBox> {
+        val boxes = mutableListOf<FileBox>()
+        var position = 0L
+        while (position < input.size()) {
+            val left = input.size() - position
+            if (left < 8) throw IOException("unexpected end of file")
+            val header = ByteBuffer.wrap(readFully(input, position, minOf(16L, left).toInt()))
+            val size32 = header.getInt(0).toLong() and 0xFFFFFFFFL
+            val type = String(header.array(), 4, 4, Charsets.ISO_8859_1)
+            if (size32 == 1L && left < 16) throw IOException("unexpected end of file")
+            val headerSize = if (size32 == 1L) 16 else 8
+            val size = if (size32 == 1L) header.getLong(8) else size32
+            if (size > left && type == "free") break
+            // 0: up to the end of the file, nothing could be added
+            if (size < headerSize || size > left) throw IOException("unexpected size of box $type")
+            boxes += FileBox(position, size, type, headerSize)
+            position += size
+        }
+        return boxes
+    }
+
+    private fun writeMoov(input: FileChannel, output: FileChannel, boxes: List<FileBox>, content: ByteArray) {
+        val size = 8 + content.size
+        val slot = freeSpaces(boxes).filter { it.size == size.toLong() || it.size in size + 8L..Int.MAX_VALUE }.minByOrNull { it.size }
+        val position = slot?.position ?: boxes.last().end
+        // at the end: also covers what an interruption left there
+        val slotSize = slot?.size?.toInt() ?: maxOf(size + SPARE_BYTES.toLong(), input.size() - position).toInt()
+        // free space until everything is written
+        writeFully(output, position, header(slotSize, "free"))
+        if (slotSize > size) {
+            writeFully(output, position + size, header(slotSize - size, "free"))
+            if (slot == null) writeFully(output, position + size + 8, ByteArray(slotSize - size - 8))
+        }
+        writeFully(output, position + 8, content)
+        output.force(true)
+        writeFully(output, position, header(size, "moov"))
+        output.force(true)
+    }
+
+    /** The adjacent free boxes are joined. */
+    private fun freeSpaces(boxes: List<FileBox>): List<FileBox> {
+        val spaces = mutableListOf<FileBox>()
+        for (box in boxes.filter { it.type == "free" }) {
+            val previous = spaces.lastOrNull()
+            if (previous?.end == box.position) spaces[spaces.lastIndex] = FileBox(previous.position, previous.size + box.size, "free", 8)
+            else spaces += box
+        }
+        return spaces
+    }
+
+    private fun header(size: Int, type: String): ByteArray = ByteBuffer.allocate(8).putInt(size).put(type.toByteArray()).array()
+
+    private fun readFully(input: FileChannel, position: Long, size: Int): ByteArray {
+        val buffer = ByteBuffer.allocate(size)
+        while (buffer.hasRemaining()) if (input.read(buffer, position + buffer.position()) < 0) throw IOException("unexpected end of file")
+        return buffer.array()
+    }
+
+    private fun writeFully(output: FileChannel, position: Long, bytes: ByteArray) {
+        val buffer = ByteBuffer.wrap(bytes)
+        while (buffer.hasRemaining()) output.write(buffer, position + buffer.position())
+    }
+
+    // ---------------------------------------------------------------- tracks
 
     private const val VIDEO_TRACK_ID = 1
     private const val AUDIO_TRACK_ID = 2

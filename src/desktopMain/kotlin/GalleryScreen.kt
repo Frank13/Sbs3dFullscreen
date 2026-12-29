@@ -427,7 +427,8 @@ internal fun bestOtherVersion(file: File, candidates: Collection<File>): File? {
         .maxWithOrNull(compareBy({ isAlignedVideo(it) == wantsVideo }, ::rawEditedRank))
 }
 
-private fun isAlignedVideo(file: File) = file.name.endsWith(SbsVideoExtension, ignoreCase = true)
+/** A video made by StereoVideoAlign, or named like one: the only videos with 3D metadata and an info panel. */
+internal fun isAlignedVideo(file: File) = file.name.endsWith(SbsVideoExtension, ignoreCase = true)
 
 private fun rawEditedGroupKey(file: File): String =
     // An edited photo isn't a better version of an aligned video, nor the opposite: both are kept.

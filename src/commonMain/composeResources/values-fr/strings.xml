@@ -84,6 +84,7 @@
     <string name="delete_button">Supprimer</string>
     <string name="delete_confirm_dialog_title">Supprimer la photo ?</string>
     <string name="delete_confirm_dialog_message">Cette photo sera déplacée dans la corbeille.</string>
+    <string name="delete_confirm_video_dialog_message">Cette vidéo sera déplacée dans la corbeille.</string>
     <string name="delete_raw_dialog_title">Supprimer la photo stéréo ?</string>
     <string name="delete_raw_dialog_message">Cette photo stéréo n'a pas été modifiée. Vous pouvez conserver un œil sous forme de photo 2D au lieu de la supprimer entièrement.</string>
     <string name="delete_keep_left_button">Garder l'œil gauche (2D)</string>
@@ -103,8 +104,8 @@
     <string name="save_finished_failed">Échec de l'enregistrement</string>
     <string name="video_playback_failed_message">Impossible de lire cette vidéo — elle est peut-être vide, corrompue, n'est pas une vidéo valide ou n'est pas téléchargée (OneDrive)</string>
     <string name="photo_read_failed">Impossible de lire cette photo — fichier corrompu ou non téléchargé (OneDrive)</string>
-    <string name="photo_metadata_read_failed">Impossible de lire les métadonnées de cette photo — fichier corrompu ou non téléchargé (OneDrive)</string>
-    <string name="exif_update_failed">Impossible de modifier cette photo — fichier en lecture seule ou non téléchargé (OneDrive)</string>
+    <string name="photo_metadata_read_failed">Impossible de lire les métadonnées de ce fichier — fichier corrompu ou non téléchargé (OneDrive)</string>
+    <string name="exif_update_failed">Impossible de modifier ce fichier — fichier en lecture seule ou non téléchargé (OneDrive)</string>
     <string name="share_dialog_title">Partager / Sauvegarder sous</string>
     <string name="share_section_image_type">Type d'image</string>
     <string name="share_section_action">Action</string>

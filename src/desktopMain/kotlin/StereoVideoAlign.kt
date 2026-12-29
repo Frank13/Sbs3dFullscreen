@@ -58,6 +58,8 @@ object StereoVideoAlign {
             val unfinished = File(target.path + ".part").also { partial = it }
             Mp4.mux(encoded, listOf(left, right), unfinished)
             Files.move(unfinished.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            // Keeps the 3D characteristics of the photo if the phones didn't write them in their videos.
+            AlignedVideoMetadata.update(target) { it }
             return target
         } catch (e: CancellationException) {
             throw e // an IllegalStateException too

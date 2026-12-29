@@ -52,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.image.BufferedImage
 import java.io.File
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,6 +67,10 @@ private val ProgressHandleRadius = 6.dp
 private val ProgressBarBottomPadding = 40.dp
 private val ProgressBarHorizontalPadding = 60.dp
 private val PlayPauseButtonSize = 32.dp
+
+// The button in the middle of the screen once the video has ended.
+private const val ReplayButtonShiftPercent = -0.01f
+private val ReplayButtonSize = 96.dp
 
 // Buttons shown after the progress bar of a paused video, in frames.
 private val FrameSteps = listOf(-100, -10, -1, 1, 10, 100)
@@ -85,13 +90,47 @@ private const val VideoSettingsMenuShiftPercent = 0f
 
 private val VideoFailedAdvanceDelay = 4.seconds
 
+private val ControlsPadding = 12.dp
+// Below this width, the controls of a paused video don't fit beside the info panel, which then goes above them.
+private val ControlsMinWidth = 560.dp
+// Just above the controls at their tallest (paused).
+private val VideoInfoPanelBottomPadding = ProgressBarBottomPadding + ControlsPadding * 3 + FrameStepButtonSize + ControlsSecondRowHeight
+
+/**
+ * Where the playback controls go in a half: [start] is their left edge as drawn, [width] their width before the 3D mode squeeze.
+ * Centered, unless the info panel in the bottom left corner is in the way: then just at its right.
+ */
+private class ControlsPlacement(halfWidth: Dp, infoPanelWidth: Dp, mode3D: Boolean) {
+    private val scale = if (mode3D) Mode3DScaleX else 1f
+    private val fullWidth = (halfWidth - ProgressBarHorizontalPadding * 2).coerceAtLeast(0.dp)
+    private val minStart = if (infoPanelWidth > 0.dp) InfoPanelMargin + infoPanelWidth + ControlsPadding else 0.dp
+    private val widthBesidePanel = (halfWidth - ProgressBarHorizontalPadding - minStart) / scale
+    val fitsBesidePanel = infoPanelWidth <= 0.dp || widthBesidePanel >= minOf(ControlsMinWidth, fullWidth)
+    val width = if (fitsBesidePanel) minOf(fullWidth, widthBesidePanel).coerceAtLeast(0.dp) else fullWidth
+    val start = ((halfWidth - width * scale) / 2).let { if (fitsBesidePanel) maxOf(it, minStart) else it }
+}
+
+/** The info panel of an aligned video, and its delete confirmation, which can be asked while the panel is closed. */
+class VideoInfoPanel(
+    val visible: Boolean,
+    val onToggle: () -> Unit,
+    /** A task is running: no delete meanwhile. */
+    val isBusy: Boolean,
+    val actions: PhotoToolActions,
+    val deletePromptShown: Boolean,
+    val onDeletePromptDismissed: () -> Unit,
+    /** Same as ImageScreen's: while a dialog is open, the keys must reach it. */
+    val onDialogShownChanged: (Boolean) -> Unit,
+    val onRequestKeyboardFocus: () -> Unit,
+)
+
 /**
  * Mutable playback state backing [VideoScreen]/[PlaylistVideoSlide], built by [rememberVideoPlayerState].
  * A plain `by mutableStateOf`-backed holder (not a data class) so its identity stays stable across
  * recomposition while individual fields still trigger recomposition on change, same idea as e.g.
  * AppViewModel's PhotoTools holder.
  */
-private class VideoPlayerState(private val file: File) {
+internal class VideoPlayerState(private val file: File, private val isMuted: Boolean = false) {
     var frameBitmap by mutableStateOf<ImageBitmap?>(null)
 
     // Fraction [0,1] of playback elapsed, or null before the first positionChanged event - in
@@ -125,6 +164,16 @@ private class VideoPlayerState(private val file: File) {
     // instead of mediaPlayer, which keeps sending its own frame while paused.
     @Volatile private var seekedWhilePaused = false
 
+    /** Set on a libVLC thread when the video reaches its end, see [pauseAtEnd]. */
+    var reachedEnd by mutableStateOf(false)
+
+    /** True while the video stays on its last frame after its end, until it is played again or another frame is asked for. */
+    var showsReplay by mutableStateOf(false)
+        private set
+
+    // libVLC can neither resume nor seek in a video that ended: it must be played again.
+    private var hasEnded = false
+
     /** Duration of the video, 0 until libVLC knows it. */
     var durationMs by mutableStateOf(0L)
 
@@ -157,6 +206,8 @@ private class VideoPlayerState(private val file: File) {
         dragProgress = null
         if (paused && timeline.isKnown) {
             seekToFrame(timeline.frameAtFraction(fraction))
+        } else if (hasEnded) {
+            playAgain((fraction * durationMs).toLong())
         } else {
             lastReport = Report(fraction)
             mediaPlayer?.setPosition(fraction)
@@ -185,10 +236,26 @@ private class VideoPlayerState(private val file: File) {
         val report = lastReport
         val elapsedMs = ((System.nanoTime() - report.nanos) / 1e6).coerceAtMost(MaxReportAgeMs)
         player.setPause(true)
+        showPaused(player) { it.frameAtPause(report.fraction, elapsedMs) }
+    }
+
+    /** Once [reachedEnd]: same as a pause on the last frame. Not from libVLC's own thread, which must not call it. */
+    fun pauseAtEnd() {
+        val player = mediaPlayer ?: return
+        hasEnded = true
+        showsReplay = true
+        // Paused just before the end: already showing its frame.
+        if (paused) return
+        dragProgress = null
+        showPaused(player) { it.frameAtFraction(1f) }
+        progress = 1f
+    }
+
+    private fun showPaused(player: VlcPlayer, frameOf: (FrameTimeline) -> Int) {
         paused = true
         timeline = FrameTimeline(player.lengthMs, player.fps)
         if (timeline.isKnown) {
-            pausedFrame = timeline.frameAtPause(report.fraction, elapsedMs)
+            pausedFrame = frameOf(timeline)
             progress = timeline.fractionOf(pausedFrame)
             frameSeeker = PausedFrameSeeker(file) { image -> if (seekedWhilePaused) frameBitmap = image.toComposeImageBitmap() }
         }
@@ -196,6 +263,12 @@ private class VideoPlayerState(private val file: File) {
 
     private fun resume() {
         val player = mediaPlayer ?: return
+        if (hasEnded) {
+            Analytics.logEvent("video_replay", mapOf("from" to if (seekedWhilePaused) "chosen_frame" else "start"))
+            // From the frame chosen since then, if any.
+            playAgain(if (seekedWhilePaused) timeline.timeMsOf(pausedFrame) else 0)
+            return
+        }
         // Before resuming, or the frame the pause stopped on would flash.
         if (seekedWhilePaused) player.setTime(timeline.timeMsOf(pausedFrame))
         player.setPause(false)
@@ -205,8 +278,25 @@ private class VideoPlayerState(private val file: File) {
         closeFrameSeeker(wait = false)
     }
 
+    private fun playAgain(fromMs: Long) {
+        val player = mediaPlayer ?: return
+        hasEnded = false
+        reachedEnd = false
+        showsReplay = false
+        val fraction = if (durationMs > 0) fromMs.toFloat() / durationMs else 0f
+        lastReport = Report(fraction)
+        progress = fraction
+        paused = false
+        seekedWhilePaused = false
+        closeFrameSeeker(wait = false)
+        // An option rather than a seek, which libVLC loses while it is starting.
+        val options = if (fromMs > 0) listOf(":start-time=%.3f".format(Locale.ROOT, fromMs / 1000.0)) else emptyList()
+        player.play(file.absolutePath, noAudio = isMuted, options = options)
+    }
+
     private fun seekToFrame(frame: Int) {
         val seeker = frameSeeker ?: return
+        showsReplay = false
         pausedFrame = frame
         seekedWhilePaused = true
         progress = timeline.fractionOf(frame)
@@ -229,15 +319,13 @@ private class VideoPlayerState(private val file: File) {
  * decoded frame into native memory, which Vlc.kt copies into a BufferedImage that is then handed
  * to Compose. No manual audio pipeline either - libVLC plays the audio track itself through its own
  * output, to the Windows default playback device unless [audioOutputDeviceId] pins a specific
- * mmdevice one (see AppViewModel.audioOutputDeviceId for why that's needed). [repeat] controls
- * whether playback loops forever (standalone [VideoScreen]) or plays once and calls [onEnded] (a
- * [PlaylistVideoSlide] advancing an automated slideshow) - [onEnded] is deliberately not invoked
- * while [repeat] is true, since a looping video calling back into slideshow-advance logic on
- * every lap would be wrong.
+ * mmdevice one (see AppViewModel.audioOutputDeviceId for why that's needed). At its end, the
+ * video either stays on its last frame ([pauseAtEnd]: standalone [VideoScreen] or manual playlist), or calls [onEnded]
+ * (a [PlaylistVideoSlide] advancing an automated slideshow).
  */
 @Composable
-private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDeviceId: String, isMuted: Boolean = false, onEnded: () -> Unit = {}): VideoPlayerState {
-    val state = remember(file) { VideoPlayerState(file) }
+private fun rememberVideoPlayerState(file: File, pauseAtEnd: Boolean, audioOutputDeviceId: String, isMuted: Boolean = false, onEnded: () -> Unit = {}): VideoPlayerState {
+    val state = remember(file) { VideoPlayerState(file, isMuted) }
 
     DisposableEffect(file) {
         val factory = VlcInstance()
@@ -256,9 +344,8 @@ private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDev
         // Each decoded frame arrives as a BufferedImage reused by the player, so it's converted to
         // an ImageBitmap (a copy) right here.
         player.setFrameListener(state::onPlayerFrame)
-        player.setRepeat(repeat)
         player.onPositionChanged = { newPosition -> state.onPlayerPosition(newPosition.coerceIn(0f, 1f)) }
-        player.onFinished = { if (!repeat) onEnded() }
+        player.onFinished = { if (pauseAtEnd) state.reachedEnd = true else onEnded() }
         player.onError = { state.playbackFailed = true }
         state.mediaPlayer = player
         player.play(file.absolutePath, noAudio = isMuted)
@@ -269,6 +356,10 @@ private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDev
             player.release()
             factory.release()
         }
+    }
+
+    LaunchedEffect(state, state.reachedEnd) {
+        if (state.reachedEnd) state.pauseAtEnd()
     }
 
     // Asked from here: libVLC must not be called from its own callbacks.
@@ -294,7 +385,7 @@ private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDev
     LaunchedEffect(state, state.playbackFailed) {
         if (state.playbackFailed) {
             Analytics.logEvent("app_error", mapOf("type" to "video_playback"))
-            if (!repeat) {
+            if (!pauseAtEnd) {
                 delay(VideoFailedAdvanceDelay)
                 onEnded()
             }
@@ -321,7 +412,12 @@ private fun VideoPlayerSurface(
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
     onExtractPicture: ((currentFrame: suspend () -> Pair<ImageBitmap, Long>?) -> Unit)? = null,
     saveToast: SaveToast? = null,
+    infoPanel: VideoInfoPanel? = null,
+    showReplayButton: Boolean = false,
 ) {
+    // Reported by InfoPanel, see ImageScreen's.
+    var infoPanelDialogOpen by remember(file) { mutableStateOf(false) }
+    val dialogShown = infoPanel != null && (infoPanelDialogOpen || infoPanel.deletePromptShown)
     // Reported up for the 2D remote control window's own "Audio output" picker (see
     // RemoteControlWindow.kt), which lives outside this screen. Runs after
     // rememberVideoPlayerState's DisposableEffect has filled state.audioDevices.
@@ -329,6 +425,9 @@ private fun VideoPlayerSurface(
     Stereo3DCursorHost(mode3D = mode3D) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val halfWidthDp = maxWidth / 2
+            // Kept from one video to the next, so that the controls don't move while the panel loads.
+            var infoPanelWidth by remember { mutableStateOf(0.dp) }
+            val controlsPlacement = ControlsPlacement(halfWidthDp, if (infoPanel?.visible == true) infoPanelWidth else 0.dp, mode3D)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -341,28 +440,75 @@ private fun VideoPlayerSurface(
             }
             VideoFailedToast(visible = state.playbackFailed && state.frameBitmap == null)
             SaveResultToast(saveToast)
-            if (LocalCursorVisible.current) {
+            // Not under a dialog: a click on it could reach them (see InfoPanel's panelHidden).
+            if (LocalCursorVisible.current && !dialogShown) {
                 StereoVideoControls(
                     state.paused, state.onTogglePause, state.progress, state.dragProgress,
-                    state.onScrub, state.onScrubEnd, state.onStepFrames, halfWidthDp, mode3D, isMuted, state.timeLabel,
+                    state.onScrub, state.onScrubEnd, state.onStepFrames, halfWidthDp, controlsPlacement, mode3D, isMuted, state.timeLabel,
                     onExtractPicture = onExtractPicture?.takeIf { state.canPickFrames }?.let { extract -> { extract(state::currentFrame) } },
                 )
             }
+            if (showReplayButton && state.showsReplay && !dialogShown) ReplayButtonOverlay(mode3D, state.onTogglePause)
             RawEditedLabelOverlay(file, mode3D)
             if (showSettingsMenu) VideoSettingsMenuOverlay(
                 mode3D, onExitFullscreen, onNextImage, onPreviousImage,
                 photoFilters = photoFilters,
+                onToggleInfoPanel = infoPanel?.onToggle,
                 audioDevices = state.audioDevices,
                 audioOutputDeviceId = audioOutputDeviceId,
                 onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
+            )
+            if (infoPanel != null) VideoInfoPanelOverlay(
+                file, mode3D, infoPanel, dialogShown,
+                bottomPadding = if (controlsPlacement.fitsBesidePanel) InfoPanelMargin else VideoInfoPanelBottomPadding,
+                onWidthChanged = { infoPanelWidth = it },
+                onPanelDialogOpenChanged = { infoPanelDialogOpen = it },
             )
         }
     }
 }
 
+/** Inside the Stereo3DCursorHost, like all that can be clicked. */
+@Composable
+private fun VideoInfoPanelOverlay(
+    file: File,
+    mode3D: Boolean,
+    panel: VideoInfoPanel,
+    dialogShown: Boolean,
+    bottomPadding: Dp,
+    onWidthChanged: (Dp) -> Unit,
+    onPanelDialogOpenChanged: (Boolean) -> Unit,
+) {
+    LaunchedEffect(dialogShown) {
+        panel.onDialogShownChanged(dialogShown)
+        // The closed dialog had the focus.
+        if (!dialogShown) panel.onRequestKeyboardFocus()
+    }
+    DisposableEffect(Unit) { onDispose { panel.onDialogShownChanged(false) } }
+    var updatedToken by remember(file) { mutableStateOf(0) }
+    var updateFailedToken by remember(file) { mutableStateOf(0) }
+    if (panel.visible) {
+        InfoPanel(
+            file,
+            mode3D = mode3D,
+            onDialogOpenChanged = onPanelDialogOpenChanged,
+            onExifUpdated = { updatedToken++ },
+            onExifUpdateFailed = { updateFailedToken++ },
+            tools = PhotoToolsUiState(isAligning = panel.isBusy),
+            actions = panel.actions,
+            deletePromptShown = panel.deletePromptShown,
+            bottomPadding = bottomPadding,
+            onWidthChanged = onWidthChanged,
+        )
+    }
+    ExifUpdatedToast(updatedToken)
+    ExifUpdateFailedToast(updateFailedToken)
+    if (panel.deletePromptShown) DeletePhotoDialog(file, mode3D, panel.actions, onDismiss = panel.onDeletePromptDismissed)
+}
+
 /**
- * Standalone video playback (file-association double-click, or a video picked directly) - always
- * loops. There's no per-item [isHalfWidth][PlaylistItem.isHalfWidth] flag outside a playlist, so
+ * Standalone video playback (file-association double-click, or a video picked directly) - played
+ * once, then a button in the middle of the screen plays it again. There's no per-item [isHalfWidth][PlaylistItem.isHalfWidth] flag outside a playlist, so
  * the global "My content is in full-width images" setting ([contentFullWidth]) says whether the
  * source is half-width, same as ImageScreen's photo viewing; 3D mode ([mode3D]) says
  * whether the display needs a squeezed frame - see [VideoFrameHalf].
@@ -382,10 +528,11 @@ fun VideoScreen(
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
     onExtractPicture: ((currentFrame: suspend () -> Pair<ImageBitmap, Long>?) -> Unit)? = null,
     saveToast: SaveToast? = null,
+    infoPanel: VideoInfoPanel? = null,
 ) {
     VideoPlayerSurface(
         file,
-        rememberVideoPlayerState(file, repeat = true, audioOutputDeviceId = audioOutputDeviceId),
+        rememberVideoPlayerState(file, pauseAtEnd = true, audioOutputDeviceId = audioOutputDeviceId),
         isHalfWidth = !contentFullWidth,
         photoFilters = photoFilters,
         isMuted = false,
@@ -399,14 +546,17 @@ fun VideoScreen(
         onAudioDevicesKnown = onAudioDevicesKnown,
         onExtractPicture = onExtractPicture,
         saveToast = saveToast,
+        infoPanel = infoPanel,
+        showReplayButton = true,
     )
 }
 
 /**
  * A video mid-playlist (Playlist Show).
- * [loop] plays the video on repeat (a manual/non-automated playlist, since nothing else would ever
- * advance past it); when false, [onEnded] fires once playback naturally finishes so the caller can
- * advance the slideshow, mirroring CameraSync3D's confirmed SlideshowViewModel behavior. Unlike
+ * [pauseAtEnd] keeps the last frame on screen (a manual/non-automated playlist, where the user goes to the next
+ * item); when false, [onEnded] fires once playback naturally finishes so the caller can advance the slideshow,
+ * mirroring CameraSync3D's confirmed SlideshowViewModel behavior. In both cases, no play button in the middle at
+ * the end, unlike [VideoScreen]: the one of the controls plays the video again. Unlike
  * standalone [VideoScreen], this also gets the settings menu's Next/Previous rows (see
  * [VideoSettingsMenuOverlay]) - ImageScreen's photo slides already have them, so a video slide
  * should let the user skip past it with the mouse too, not just the keyboard.
@@ -417,7 +567,7 @@ fun VideoScreen(
 @Composable
 fun PlaylistVideoSlide(
     file: File,
-    loop: Boolean,
+    pauseAtEnd: Boolean,
     isHalfWidth: Boolean,
     isMuted: Boolean,
     mode3D: Boolean,
@@ -432,7 +582,7 @@ fun PlaylistVideoSlide(
 ) {
     VideoPlayerSurface(
         file,
-        rememberVideoPlayerState(file, repeat = loop, audioOutputDeviceId = audioOutputDeviceId, isMuted = isMuted, onEnded = onEnded),
+        rememberVideoPlayerState(file, pauseAtEnd = pauseAtEnd, audioOutputDeviceId = audioOutputDeviceId, isMuted = isMuted, onEnded = onEnded),
         isHalfWidth = isHalfWidth,
         isMuted = isMuted,
         mode3D = mode3D,
@@ -508,9 +658,8 @@ private fun VideoFrameHalf(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: I
  * Play/pause button plus playback-position bar (and, while paused, [FrameSteps] buttons), duplicated on both halves and offset by
  * [ProgressBarShiftPercent] so they read correctly in 3D - same left/right-duplication technique
  * as InfoPanel/Stereo3DCursorHost. Only shown while [LocalCursorVisible] is true, i.e. in sync
- * with the auto-hiding 3D cursor. Under [mode3D] the bar is squeezed by 2 around its own
- * center (see Mode3D.kt) - centered rather than start-anchored like the settings gear,
- * since it's a centered full-width element, so it stays centered once the monitor unsqueezes it.
+ * with the auto-hiding 3D cursor. Under [mode3D] the bar is squeezed by 2 (see Mode3D.kt).
+ * [placement] centers it, or moves it beside the info panel.
  */
 @Composable
 private fun StereoVideoControls(
@@ -522,6 +671,7 @@ private fun StereoVideoControls(
     onScrubEnd: (Float) -> Unit,
     onStepFrames: (Int) -> Unit,
     halfWidthDp: Dp,
+    placement: ControlsPlacement,
     mode3D: Boolean,
     isMuted: Boolean,
     timeLabel: String?,
@@ -530,10 +680,10 @@ private fun StereoVideoControls(
     val shift = halfWidthDp * ProgressBarShiftPercent
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f)) {
-            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, onStepFrames, mode3D, isMuted, timeLabel, onExtractPicture, offsetX = -shift / 2)
+            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, onStepFrames, placement, mode3D, isMuted, timeLabel, onExtractPicture, offsetX = -shift / 2)
         }
         Box(Modifier.fillMaxSize().weight(1f)) {
-            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, onStepFrames, mode3D, isMuted, timeLabel, onExtractPicture, offsetX = shift / 2)
+            VideoControlsHalf(paused, onTogglePause, progress, dragProgress, onScrub, onScrubEnd, onStepFrames, placement, mode3D, isMuted, timeLabel, onExtractPicture, offsetX = shift / 2)
         }
     }
 }
@@ -547,6 +697,7 @@ private fun VideoControlsHalf(
     onScrub: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit,
     onStepFrames: (Int) -> Unit,
+    placement: ControlsPlacement,
     mode3D: Boolean,
     isMuted: Boolean,
     timeLabel: String?,
@@ -556,18 +707,18 @@ private fun VideoControlsHalf(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .offset(x = offsetX)
-            .padding(horizontal = ProgressBarHorizontalPadding)
+            .offset(x = offsetX + placement.start)
             .padding(bottom = ProgressBarBottomPadding),
         contentAlignment = Alignment.BottomStart
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .shrinkHorizontally(mode3D, TransformOrigin.Center)
+                .width(placement.width)
+                .shrinkHorizontally(mode3D, TransformOrigin(0f, 0.5f))
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.Black.copy(alpha = 0.5f))
-                .padding(12.dp)
+                .cursor3DKeepVisibleTarget()
+                .padding(ControlsPadding)
                 .cursor3DDepthTarget(ProgressBarShiftPercent),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -660,6 +811,38 @@ private fun VideoControlsHalf(
     }
 }
 
+/** Round play button in the middle of the 3D screen, that is to say of each half, to play a video again after its end. */
+@Composable
+private fun ReplayButtonOverlay(mode3D: Boolean, onClick: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val shift = maxWidth / 2 * ReplayButtonShiftPercent
+        Row(Modifier.fillMaxSize()) {
+            ReplayButtonHalf(mode3D, onClick, Modifier.weight(1f).offset(x = -shift / 2))
+            ReplayButtonHalf(mode3D, onClick, Modifier.weight(1f).offset(x = shift / 2))
+        }
+    }
+}
+
+@Composable
+private fun ReplayButtonHalf(mode3D: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .shrinkHorizontally(mode3D, TransformOrigin.Center)
+                .size(ReplayButtonSize)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.6f))
+                .cursor3DDepthTarget(ReplayButtonShiftPercent)
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick)
+                .cursor3DClickTarget(onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(ReplayButtonSize * 0.7f))
+        }
+    }
+}
+
 @Composable
 private fun ExtractPictureButton(onClick: () -> Unit) {
     Row(
@@ -716,8 +899,8 @@ private fun FrameStepButton(step: Int, onStepFrames: (Int) -> Unit) {
  * Settings gear at the top start of each half, built from the same [SettingsMenuGear]/
  * [SettingsMenuPanel]/[SettingsMenuItemRow] pieces ImageScreen's settings menu uses - previously
  * videos had no way to reach Exit fullscreen/Next/Previous except the keyboard. Trimmed down to
- * the items that make sense for a video (no crop/align/share/info panel - those are photo-editing
- * tools with no video equivalent). [onNextImage]/[onPreviousImage] are null for standalone
+ * the items that make sense for a video (no crop/align/share - those are photo-editing
+ * tools with no video equivalent). [onToggleInfoPanel] is only for an aligned video. [onNextImage]/[onPreviousImage] are null for standalone
  * [VideoScreen] playback (no multi-video browsing today), which hides those rows.
  *
  * The "Audio output" row expands in place into a submenu of [audioDevices] as radio rows (their
@@ -731,6 +914,7 @@ private fun VideoSettingsMenuOverlay(
     onNextImage: (() -> Unit)?,
     onPreviousImage: (() -> Unit)?,
     photoFilters: PhotoFilterMenu?,
+    onToggleInfoPanel: (() -> Unit)?,
     audioDevices: List<AudioDevice>,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
@@ -743,10 +927,10 @@ private fun VideoSettingsMenuOverlay(
         val shift = if (mode3D) halfWidth * VideoSettingsMenuShiftPercent else 0.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, { expanded = false }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, { expanded = false }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, onToggleInfoPanel, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (mode3D) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, { expanded = false }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                if (mode3D) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, { expanded = false }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, onToggleInfoPanel, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
         }
     }
@@ -763,6 +947,7 @@ private fun VideoSettingsMenuHalf(
     onNextImage: (() -> Unit)?,
     onPreviousImage: (() -> Unit)?,
     photoFilters: PhotoFilterMenu?,
+    onToggleInfoPanel: (() -> Unit)?,
     audioOutputExpanded: Boolean,
     onToggleAudioOutputExpanded: () -> Unit,
     audioDevices: List<AudioDevice>,
@@ -783,6 +968,7 @@ private fun VideoSettingsMenuHalf(
                         photoFilters = photoFilters,
                         onNextImage = onNextImage,
                         onPreviousImage = onPreviousImage,
+                        onToggleInfoPanel = onToggleInfoPanel,
                         audioOutput = AudioOutputMenu(audioDevices, audioOutputDeviceId, audioOutputExpanded, onToggleAudioOutputExpanded, onAudioOutputDeviceChosen),
                         onExitFullscreen = onExitFullscreen,
                         videoAnalytics = true,

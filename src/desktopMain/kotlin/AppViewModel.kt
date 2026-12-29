@@ -410,7 +410,7 @@ class AppViewModel(
         if (excludeStereoIssues) visible = visible.filterTo(mutableSetOf()) {
             !Exif3dFlagsCache.get(it).warning && !rawEditedLabel(it).startsWith("stereo_issues")
         }
-        // Last: if the other filters hide the aligned video (e.g. a video is never a favorite), its first frames stay.
+        // Last: if the other filters hide the aligned video (e.g. it is not a favorite), its first frames stay.
         if (keepBestOfEachOnly) visible = visible - firstFramesWithAlignedVideo(visible)
         return visible
     }
@@ -1262,7 +1262,11 @@ class AppViewModel(
                 mapOf(
                     "keep_half" to (keep?.name?.lowercase() ?: "none"),
                     "source" to source.name.lowercase(),
-                    "type" to if (delete.kind == StereoDeleteKind.VIDEO) "video" else "photo",
+                    "type" to when {
+                        delete.kind == StereoDeleteKind.VIDEO -> "video"
+                        isAlignedVideo(file) -> "aligned_video"
+                        else -> "photo"
+                    },
                 ),
             )
         } finally {

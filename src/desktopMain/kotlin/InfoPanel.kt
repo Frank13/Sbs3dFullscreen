@@ -129,6 +129,7 @@ import sbs3dViewer.resources.delete_video_dialog_title
 import sbs3dViewer.resources.delete_completely_button
 import sbs3dViewer.resources.delete_confirm_dialog_message
 import sbs3dViewer.resources.delete_confirm_dialog_title
+import sbs3dViewer.resources.delete_confirm_video_dialog_message
 import sbs3dViewer.resources.delete_keep_left_button
 import sbs3dViewer.resources.delete_keep_right_button
 import sbs3dViewer.resources.delete_raw_dialog_message
@@ -184,6 +185,7 @@ import kotlin.time.Duration.Companion.seconds
 // Same sign convention as Playlist's titleZPercent/subtitleZPercent (negative = toward the
 // viewer): -1% makes the panel read as floating just in front of the screen rather than behind it.
 private const val InfoPanelShiftPercent = -0.01f
+internal val InfoPanelMargin = 24.dp
 private val ToastDuration = 3000.milliseconds
 // Longer than ToastDuration: the "Copy from image" guide toasts are full instructions to read, not
 // a one-word confirmation.
@@ -219,7 +221,7 @@ private fun legendButtonType(summary: Exif3dSummary): LegendButtonType = when {
 }
 
 /**
- * Stereo HUD toggled open/closed by pressing Shift or Ctrl over [ImageScreen]: the same 3D EXIF tags
+ * Stereo HUD toggled open/closed by pressing Shift or Ctrl over [ImageScreen] or an aligned video ([VideoScreen]): the same 3D EXIF tags
  * FullscreenViewerFragment's characteristics panel shows on Android (favorite, stereo-issue
  * warning, legend, base/device/mode/trigger), duplicated on both halves of the screen and offset
  * by [InfoPanelShiftPercent] of half the screen width so it reads correctly in 3D - same
@@ -245,6 +247,10 @@ fun InfoPanel(
     stereo: Boolean = true,
     // True while the caller shows DeletePhotoDialog: hides the panel like its own dialogs do.
     deletePromptShown: Boolean = false,
+    // More for a video whose playback controls don't fit beside the panel.
+    bottomPadding: Dp = InfoPanelMargin,
+    // The panel's width as drawn, i.e. once squeezed under 3D mode.
+    onWidthChanged: (Dp) -> Unit = {},
 ) {
     // Read off the UI thread and show a spinner meanwhile: EXIF I/O is normally fast, but this
     // guards against a slow/network drive stalling the toggled-open HUD from appearing at all.
@@ -255,7 +261,9 @@ fun InfoPanel(
     LaunchedEffect(file) {
         summary = withContext(Dispatchers.IO) {
             runCatching {
-                Exif3dSummary(
+                if (isAlignedVideo(file)) AlignedVideoMetadata.read(file).let {
+                    Exif3dSummary(it.desc3d, it.copyright, comment = it.legend, focalLengthIn35mmFilm = it.focal35mm)
+                } else Exif3dSummary(
                     desc = Exif3d.get3dCameraCharacteristics(file) ?: Desc3d(),
                     copyright = Exif.getExifCopyright(file),
                     comment = Exif.getExifUserComment(file) ?: "",
@@ -343,7 +351,7 @@ fun InfoPanel(
     // Read off the UI thread like the EXIF above.
     var hasEyeVideos by remember(file) { mutableStateOf(VideoNaming.isFirstFrame(file.name)) } // so that the other buttons don't flash
     LaunchedEffect(file) { hasEyeVideos = withContext(Dispatchers.IO) { StereoVideoAlign.eyeVideosOf(file) != null } }
-    @Suppress("NAME_SHADOWING") val tools = tools.copy(hasEyeVideos = hasEyeVideos)
+    @Suppress("NAME_SHADOWING") val tools = tools.copy(hasEyeVideos = hasEyeVideos, isAlignedVideo = isAlignedVideo(file))
     val submenus = ToolSubmenus(openSubmenu) { openSubmenu = if (openSubmenu == it) null else it }
 
     // Reported up so Main.kt's onPreviewKeyEvent stops hijacking Escape/Space/arrow keys/"A" as
@@ -363,7 +371,7 @@ fun InfoPanel(
     // dialog card could otherwise still catch a click meant for it.
     val panelHidden = anyDialogOpen || deletePromptShown
     if (!panelHidden && !stereo) {
-        InfoPanelHalf(file, summary, offsetX = 0.dp, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools)
+        InfoPanelHalf(file, summary, offsetX = 0.dp, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
     } else if (!panelHidden) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val halfWidth = maxWidth / 2
@@ -371,11 +379,11 @@ fun InfoPanel(
             val shift = if (mode3D) halfWidth * InfoPanelShiftPercent else 0.dp
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().weight(1f)) {
-                    InfoPanelHalf(file, summary, offsetX = -shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools)
+                    InfoPanelHalf(file, summary, offsetX = -shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
                 }
                 Box(Modifier.fillMaxSize().weight(1f)) {
                     if (mode3D) {
-                        InfoPanelHalf(file, summary, offsetX = shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools)
+                        InfoPanelHalf(file, summary, offsetX = shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
                     }
                 }
             }
@@ -472,11 +480,12 @@ fun DeletePhotoDialog(file: File, mode3D: Boolean, actions: PhotoToolActions, on
             },
         )
     } else {
+        val isVideo = isAlignedVideo(file)
         AdaptiveAlertDialog(
             mode3D = mode3D,
             onDismissRequest = onDismiss,
-            title = { Text(stringResource(Res.string.delete_confirm_dialog_title)) },
-            text = { Text(stringResource(Res.string.delete_confirm_dialog_message)) },
+            title = { Text(stringResource(if (isVideo) Res.string.delete_video_dialog_title else Res.string.delete_confirm_dialog_title)) },
+            text = { Text(stringResource(if (isVideo) Res.string.delete_confirm_video_dialog_message else Res.string.delete_confirm_dialog_message)) },
             confirmButton = {
                 val onClick = { onDismiss(); actions.onDeleteCurrentImage() }
                 TextButton(onClick = onClick, modifier = Modifier.cursor3DClickTarget(onClick)) {
@@ -689,13 +698,20 @@ private fun InfoPanelHalf(
     actions: PhotoToolActions,
     onDeleteRequest: () -> Unit,
     showEditTools: Boolean,
+    bottomPadding: Dp,
+    onWidthChanged: (Dp) -> Unit,
 ) {
+    val density = LocalDensity.current
     Box(
-        modifier = Modifier.fillMaxSize().padding(start = 24.dp, bottom = 24.dp).offset(x = offsetX),
+        modifier = Modifier.fillMaxSize().padding(start = InfoPanelMargin, bottom = bottomPadding).offset(x = offsetX),
         contentAlignment = Alignment.BottomStart,
     ) {
         Box(
             modifier = Modifier
+                .onSizeChanged {
+                    // Not the spinner's: the controls of a video would jump at each file.
+                    if (summary != null) onWidthChanged(with(density) { it.width.toDp() } * (if (mode3D) Mode3DScaleX else 1f))
+                }
                 .shrinkHorizontally(mode3D, TransformOrigin(0f, 1f))
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.Black.copy(alpha = 0.5f))
@@ -804,11 +820,11 @@ private fun AlignButtonsRow(
     val noToolActive = !manualAlignMode && !cropMode && !spotIssuesMode && !clickAlignMode && !copyFromImageMode && !hasAlignedPreview
     val hideOtherButtons = noToolActive && openSubmenu == null
     // A dropdown's toggle button shows while no tool is active and no *other* dropdown is open.
-    fun showsSubmenuButton(submenu: ToolSubmenu) = noToolActive && (openSubmenu == null || openSubmenu == submenu) && !tools.photoUnreadable && !tools.hasEyeVideos
+    fun showsSubmenuButton(submenu: ToolSubmenu) = noToolActive && (openSubmenu == null || openSubmenu == submenu) && tools.canEdit
     // Gates the buttons that start an edit tool (not Delete) - see PhotoToolsUiState.photoUnreadable.
     // The first frames of a stereo video only get "Align video" and Delete: the other tools would edit this photo,
     // not the video.
-    val showEditToolButtons = hideOtherButtons && !tools.photoUnreadable && !tools.hasEyeVideos
+    val showEditToolButtons = hideOtherButtons && tools.canEdit
     Column {
         // FlowRow (not Row) + widthIn(max = ...) so this wraps onto multiple lines instead of
         // overflowing/clipping past the panel's edge - there are up to 6 buttons in the "no tool

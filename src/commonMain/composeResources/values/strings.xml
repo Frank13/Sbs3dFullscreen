@@ -84,6 +84,7 @@
     <string name="delete_button">Delete</string>
     <string name="delete_confirm_dialog_title">Delete photo?</string>
     <string name="delete_confirm_dialog_message">This will move this photo to the Recycle Bin.</string>
+    <string name="delete_confirm_video_dialog_message">This will move this video to the Recycle Bin.</string>
     <string name="delete_raw_dialog_title">Delete stereo photo?</string>
     <string name="delete_raw_dialog_message">This is an unedited stereo photo. You can keep one eye as a standalone 2D photo instead of deleting it entirely.</string>
     <string name="delete_keep_left_button">Keep left eye (2D)</string>
@@ -103,8 +104,8 @@
     <string name="save_finished_failed">Save failed</string>
     <string name="video_playback_failed_message">Couldn't play this video — it may be empty, corrupted, not a valid video file or not downloaded (OneDrive)</string>
     <string name="photo_read_failed">Cannot read this photo — the file may be corrupt or not downloaded (OneDrive)</string>
-    <string name="photo_metadata_read_failed">Cannot read this photo's metadata — the file may be corrupt or not downloaded (OneDrive)</string>
-    <string name="exif_update_failed">Could not update this photo — the file may be read-only or not downloaded (OneDrive)</string>
+    <string name="photo_metadata_read_failed">Cannot read this file's metadata — the file may be corrupt or not downloaded (OneDrive)</string>
+    <string name="exif_update_failed">Could not update this file — the file may be read-only or not downloaded (OneDrive)</string>
     <string name="share_dialog_title">Share / Save as</string>
     <string name="share_section_image_type">Image type</string>
     <string name="share_section_action">Action</string>

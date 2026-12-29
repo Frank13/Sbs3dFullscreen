@@ -247,6 +247,30 @@ class CursorOutsideClickRegistry {
 
 val LocalCursorOutsideClickRegistry = compositionLocalOf<CursorOutsideClickRegistry?> { null }
 
+/**
+ * Registry of the controls that must not auto-hide while the cursor rests on them (the video controls).
+ * [Modifier.cursor3DKeepVisibleTarget] registers into this.
+ */
+class CursorKeepVisibleRegistry {
+    class Target {
+        var rect: Rect = Rect.Zero
+    }
+
+    private val targets = mutableListOf<Target>()
+
+    fun register(target: Target) {
+        targets.add(target)
+    }
+
+    fun unregister(target: Target) {
+        targets.remove(target)
+    }
+
+    fun contains(position: Offset): Boolean = targets.any { it.rect.contains(position) }
+}
+
+val LocalCursorKeepVisibleRegistry = compositionLocalOf<CursorKeepVisibleRegistry?> { null }
+
 /** Whether the 3D cursor dots are currently shown (see [Stereo3DCursorHost]'s idle-hide timer). Lets
  * content (e.g. VideoScreen's progress bar) show/hide overlays in sync with the cursor instead of
  * running its own separate idle timer. */
@@ -422,6 +446,18 @@ fun Modifier.cursor3DDepthTarget(shiftPercent: Float): Modifier {
     }
 }
 
+/** Keeps the cursor, and so what is only shown along with it ([LocalCursorVisible]), visible while it rests on this element. */
+@Composable
+fun Modifier.cursor3DKeepVisibleTarget(): Modifier {
+    val registry = LocalCursorKeepVisibleRegistry.current ?: return this
+    val target = remember { CursorKeepVisibleRegistry.Target() }
+    DisposableEffect(registry) {
+        registry.register(target)
+        onDispose { registry.unregister(target) }
+    }
+    return this.onGloballyPositioned { coords -> target.rect = coords.boundsInWindow() }
+}
+
 /**
  * Wraps [content] (an ImageScreen/VideoScreen's usual full-bleed stereo content) with a 3D mouse
  * cursor: the real OS cursor is hidden completely (same hidden-custom-cursor trick as the old
@@ -515,6 +551,7 @@ fun Stereo3DCursorHost(
     val depthRegistry = remember { CursorDepthRegistry() }
     val dragRegistry = remember { CursorDragRegistry() }
     val outsideClickRegistry = remember { CursorOutsideClickRegistry() }
+    val keepVisibleRegistry = remember { CursorKeepVisibleRegistry() }
     // The movable panel being pressed/dragged, if any.
     var activeDrag by remember { mutableStateOf<CursorDragRegistry.Target?>(null) }
     val density = LocalDensity.current
@@ -548,6 +585,7 @@ fun Stereo3DCursorHost(
         LocalCursorDepthRegistry provides depthRegistry,
         LocalCursorDragRegistry provides dragRegistry,
         LocalCursorOutsideClickRegistry provides outsideClickRegistry,
+        LocalCursorKeepVisibleRegistry provides keepVisibleRegistry,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val halfWidthDp = maxWidth / 2
@@ -563,7 +601,8 @@ fun Stereo3DCursorHost(
             LaunchedEffect(lastMoveTick) {
                 if (cursorPos == null) return@LaunchedEffect
                 cursorVisible = true
-                delay(CURSOR_IDLE_HIDE_MS)
+                // Checked again and again: the mouse can leave the window, or the control move away, without any Move.
+                do delay(CURSOR_IDLE_HIDE_MS) while (cursorPos?.let(keepVisibleRegistry::contains) == true)
                 cursorVisible = false
             }
 
@@ -573,6 +612,10 @@ fun Stereo3DCursorHost(
                     .pointerHoverIcon(hiddenCursor)
                     .pointerInput(Unit) {
                         val clickSlopPx = CursorClickSlop.toPx()
+                        // Where the real mouse last was. Compose sends a synthetic Move at the same position after
+                        // each layout change: it must not count as a mouse move, or hiding the cursor (and what is
+                        // shown along with it, e.g. the video controls) would bring it right back.
+                        var lastRawPos: Offset? = null
                         var pressStart: Offset? = null
                         // Unlike pressStart (mirrored/clamped into [0, halfWidthPx] - see logical
                         // below), this is the actual position within whichever physical half was
@@ -604,7 +647,8 @@ fun Stereo3DCursorHost(
                                                 latestOnRectDragChange.value(null, null)
                                             }
                                             cursorPos = logical
-                                            lastMoveTick++
+                                            if (change.position != lastRawPos) lastMoveTick++
+                                            lastRawPos = change.position
                                             latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
                                             val scrub = activeScrub
                                             val drag = activeDrag
@@ -624,6 +668,7 @@ fun Stereo3DCursorHost(
                                         PointerEventType.Press -> {
                                             panelsToClose = outsideClickRegistry.targetsToClose(logical)
                                             cursorPos = logical
+                                            lastRawPos = change.position
                                             lastMoveTick++
                                             latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
                                             // A press on a movable panel wins over whatever it
@@ -727,6 +772,7 @@ fun Stereo3DCursorHost(
                                         }
                                         PointerEventType.Exit -> {
                                             cursorPos = null
+                                            lastRawPos = null
                                             activeDrag = null
                                             panelsToClose = emptyList()
                                             latestOnCursorMove.value(null, false, false)

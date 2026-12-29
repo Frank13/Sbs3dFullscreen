@@ -72,6 +72,8 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\feature_edit\videoalign\VideoColors.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\videoalign\Mp4.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\videoalign\Mp4Metadata.kt"; SourceSet = "commonMain" }
+    # The 3D EXIF of a stereo video as metadata keys of its mp4 (desc3d.*), used by Mp4Metadata.kt.
+    @{ Path = "fr\camera3d\camera\shared\Video3dMetadata.kt"; SourceSet = "commonMain" }
     # Color matching of one eye on the other (Mat-in/Mat-out; colorMatch.kt is only its Android Bitmap wrapper).
     @{ Path = "fr\camera3d\camera\feature_edit\colormatch\ColorMatchCore.kt"; SourceSet = "commonMain" }
     # Icon of the 2 "Match colors" options (Canvas-drawn, mirrored for RIGHT; previews in Android-only ColorMatchIconPreview.kt).

@@ -3,7 +3,10 @@ package fr.camera3d.camera.feature_edit.videoalign
 // SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
 // Must stay free of android.* / desktop-only imports. Sync via tools/sync-from-android.ps1.
 
+import fr.camera3d.camera.shared.Video3dMetadata
+import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.Locale
 
 /**
  * The metadata of a whole mp4 (place, maker, model, Android version...). Phones write them in one or both of these
@@ -23,6 +26,7 @@ internal object Mp4Metadata {
     private class KeyList(val header: ByteArray, val otherBoxes: List<Mp4Box>)
 
     private const val MODEL_KEY_SUFFIX = ".model"
+    private const val LOCATION_KEY_SUFFIX = "location.ISO6709"
     private const val APPLE = "com.apple.quicktime."
     private const val UTF8_VALUE = 1
     private const val RAW_VALUE = 0
@@ -35,26 +39,66 @@ internal object Mp4Metadata {
         "dir" to "director", "prd" to "producer", "yyy" to "year",
     ).entries.associate { (type, name) -> "\u00A9$type" to APPLE + name }
     private const val OTHER_PREFIX = "udta."
+    private const val LOCATION_TYPE = "\u00A9xyz"
+    private const val ENGLISH: Short = 0x15C7
 
     /**
      * @param sources : content of the "moov" boxes, by order of preference
-     * @return the metadata of the first source that has some, with the models of all the sources; null if there are none
+     * @return the metadata of the first source that has some, completed with what may be in another one only: the models of
+     * all the sources, the place (only one phone may know it) and the 3D metadata ([Video3dMetadata]); null if there are none
      */
     fun merge(sources: List<List<Mp4Box>>): Mp4Box? {
         val candidates = sources.map(::read)
         val chosen = candidates.firstOrNull { it.entries.isNotEmpty() } ?: return null
+        val entries = chosen.entries.toMutableList()
+        // as a whole: a key missing in the chosen video, such as the favorite, may be out of date in the other one
+        for (isWanted in listOf<(Entry) -> Boolean>(::isLocation, ::isCopiedFromImage)) {
+            if (entries.none(isWanted)) entries += candidates.map { it.entries.filter(isWanted) }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        }
         // two phones of the same model: only once
         val model = candidates.mapNotNull { modelOf(it.entries) }.distinct().joinToString(" + ")
-        val entries = when {
-            model.isEmpty() -> chosen.entries
-            modelOf(chosen.entries) != null -> chosen.entries.map { if (modelIn(it) != null) Entry(it.key, value(UTF8_VALUE, model.toByteArray())) else it }
-            else -> chosen.entries + candidates.firstNotNullOf { c -> c.entries.firstOrNull { modelIn(it) != null } }
-        }
-        return write(entries, chosen.keyList)
+        if (model.isNotEmpty() && modelOf(entries) == null) entries += candidates.firstNotNullOf { c -> c.entries.firstOrNull { modelIn(it) != null } }
+        return write(entries.map { if (modelIn(it) != null) Entry(it.key, value(UTF8_VALUE, model.toByteArray())) else it }, chosen.keyList)
     }
 
     /** The texts of a video by key, for the tests. */
     fun textsOf(moov: List<Mp4Box>): Map<String, String?> = read(moov).entries.associate { it.key to textOf(it) }
+
+    /**
+     * Replaces the 3D metadata of a video, and its place if [location] is known. All the others are kept, including the
+     * model of the phone ([Video3dMetadata.MODEL_KEY]) if it is not in [texts].
+     * @param moov : content of the "moov" box, modified
+     * @param texts : see [Video3dMetadata.toTexts]
+     * @param location : latitude and longitude
+     */
+    fun update(moov: MutableList<Mp4Box>, texts: Map<String, String>, location: Pair<Double, Double>?) {
+        val metas = moov.filter { it.type == "meta" }
+        if (metas.size > 1) throw IOException("several meta boxes")
+        val entries = mutableListOf<Entry>()
+        val keyList = metas.firstOrNull()?.let { readMeta(it, entries) ?: throw IOException("unexpected meta box") }
+        val new = entries.filterNot { isCopiedFromImage(it) || it.key in texts } + texts.map { (key, text) -> Entry(key, value(UTF8_VALUE, text.toByteArray())) }
+        moov.replace("meta", write(new, keyList))
+        if (location != null) {
+            val udta = moov.firstOrNull { it.type == "udta" }?.let { Mp4Box.parse(it.content) } ?: mutableListOf()
+            udta.replace(LOCATION_TYPE, locationBox(location))
+            moov.replace("udta", Mp4Box("udta", Mp4Box.toBytes(udta)))
+        }
+    }
+
+    private fun MutableList<Mp4Box>.replace(type: String, box: Mp4Box) {
+        val index = indexOfFirst { it.type == type }
+        if (index < 0) add(box) else set(index, box)
+    }
+
+    /** The model is the only 3D key which belongs to the video itself. */
+    private fun isCopiedFromImage(entry: Entry) = entry.key.startsWith(Video3dMetadata.KEY_PREFIX) && entry.key != Video3dMetadata.MODEL_KEY
+    private fun isLocation(entry: Entry) = entry.key.endsWith(LOCATION_KEY_SUFFIX)
+
+    /** Same text as Android's own recorder, "+DD.DDDD+DDD.DDDD/": some readers expect this exact length. */
+    private fun locationBox(location: Pair<Double, Double>): Mp4Box {
+        val text = String.format(Locale.ROOT, "%+08.4f%+09.4f/", location.first, location.second).toByteArray()
+        return Mp4Box(LOCATION_TYPE, ByteBuffer.allocate(4 + text.size).putShort(text.size.toShort()).putShort(ENGLISH).put(text).array())
+    }
 
     // ---------------------------------------------------------------- reading
 

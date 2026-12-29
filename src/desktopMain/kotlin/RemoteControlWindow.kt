@@ -61,7 +61,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * Content of the 2D "remote control" window Main.kt opens on the original display while the
  * fullscreen SBS viewer runs on another one (see Main.kt's remoteControlBounds): round
  * Previous/Next/Exit buttons, the viewer's settings menu (see [RemoteMenuPanel] - the 3D viewer
- * hides its own in this mode) and - for a photo - the info panel beside it, always shown and in
+ * hides its own in this mode) and - for a photo or an aligned video - the info panel beside it, always shown and in
  * plain 2D ([InfoPanel] with `stereo = false`), driving the same [photoToolActions] as the viewer.
  * Vertically scrollable, since the menu + info panel can be taller than this window. A plain 2D
  * window, so its messages are ordinary 2D toasts (the "3D toasts only" rule is for the viewer).
@@ -162,7 +162,7 @@ fun RemoteControlContent(
                         onDialogOpenChanged = { menuDialogOpen = it },
                     )
                     Box(modifier = Modifier.weight(1f)) {
-                        if (file != null && isPhotoSlide) {
+                        if (file != null && (isPhotoSlide || (viewModel.screen == Screen.VideoView && isAlignedVideo(file)))) {
                             val tools = viewModel.photoTools
                             InfoPanel(
                                 file,

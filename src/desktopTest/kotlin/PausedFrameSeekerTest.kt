@@ -103,6 +103,56 @@ class PausedFrameSeekerTest {
     }
 
     @Test
+    fun `an ended video stays on its last frame, then plays again from the start or the chosen frame`() {
+        writeVideo()
+        val shown = CopyOnWriteArrayList<Int>()
+        val state = VideoPlayerState(video)
+        val instance = VlcInstance()
+        val player = instance.newPlayer()
+        fun waitForEnd() {
+            waitUntil(15_000) { state.reachedEnd }
+            assertTrue(state.reachedEnd)
+            state.pauseAtEnd()
+            assertTrue(state.paused && state.showsReplay && state.canPickFrames)
+            assertEquals(1f, state.progress)
+        }
+        try {
+            player.setFrameListener { shown += numberOf(it); state.onPlayerFrame(it) }
+            player.onPositionChanged = state::onPlayerPosition
+            player.onFinished = { state.reachedEnd = true }
+            state.mediaPlayer = player
+            // Near the end, not to wait for the whole video.
+            player.play(video.absolutePath, options = listOf(":start-time=8"))
+            waitUntil(5000) { player.lengthMs > 0 }
+            state.durationMs = player.lengthMs
+            waitForEnd()
+
+            shown.clear()
+            state.onTogglePause()
+            assertTrue(!state.paused && !state.showsReplay)
+            waitUntil(5000) { shown.size > 5 }
+            assertTrue(shown.first() <= 5, "$shown")
+
+            // Again near the end, this time through the state.
+            state.onTogglePause()
+            state.onScrubEnd(0.9f)
+            state.onTogglePause()
+            waitForEnd()
+            state.onScrubEnd(0.5f)
+            assertTrue(!state.showsReplay && state.paused)
+            waitUntil(3000) { state.progress!! < 0.6f }
+            shown.clear()
+            state.onTogglePause()
+            waitUntil(5000) { shown.size > 5 }
+            assertTrue(shown.first() in 145..155, "$shown")
+        } finally {
+            state.closeFrameSeeker(wait = true)
+            player.release()
+            instance.release()
+        }
+    }
+
+    @Test
     fun `frames and positions`() {
         val timeline = FrameTimeline(20_000, 30f)
         assertEquals(600, timeline.frameCount)

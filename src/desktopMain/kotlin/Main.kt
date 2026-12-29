@@ -244,11 +244,12 @@ private fun runApp(args: Array<String>) = application {
     // shortcuts instead of letting them reach the dialog's own TextField/buttons.
     var imageDialogShown by remember { mutableStateOf(false) }
 
-    // DeletePhotoDialog, asked by the info panel's Delete button or the Del key. Shown by ImageScreen,
+    // DeletePhotoDialog, asked by the info panel's Delete button or the Del key. Shown by ImageScreen or VideoScreen,
     // or by the remote control window when there is one. Holds the photo it's about, and is dropped when
     // the photo or the screen changes. Always the same state object, as the remote window keeps callbacks setting it.
     var deletePromptFile by remember { mutableStateOf<File?>(null) }
-    val deletePromptShown = deletePromptFile != null && deletePromptFile == viewModel.currentImage && viewModel.screen == Screen.ImageView
+    val deletePromptShown = deletePromptFile != null && deletePromptFile == viewModel.currentImage &&
+        (viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView)
     LaunchedEffect(viewModel.currentImage, viewModel.screen) { deletePromptFile = null }
     // What opened it, for the photo_delete analytics event.
     var deletePromptSource by remember { mutableStateOf(AppViewModel.DeleteSource.BUTTON) }
@@ -520,13 +521,14 @@ private fun runApp(args: Array<String>) = application {
                 }
                 Key.Delete -> {
                     // Same conditions as the info panel's Delete button (see AlignButtonsRow):
-                    // not for a video, a playlist, a running task or an unsaved aligned preview.
-                    if (viewModel.screen == Screen.ImageView && viewModel.currentImage != null &&
+                    // not for a video that isn't an aligned one, a playlist, a running task or an unsaved aligned preview.
+                    val file = viewModel.currentImage
+                    if (file != null && (viewModel.screen == Screen.ImageView || isAlignedVideo(file)) &&
                         viewModel.playingPlaylist == null && !viewModel.isAligning &&
                         tools.alignedPreview == null && !isEnteringFullscreen
                     ) {
                         deletePromptSource = AppViewModel.DeleteSource.KEY
-                        deletePromptFile = viewModel.currentImage
+                        deletePromptFile = file
                         // The dialog is in the remote control window when there is one.
                         focusRemoteWindow()
                     }
@@ -1151,12 +1153,12 @@ private fun runApp(args: Array<String>) = application {
                                         )
                                         PlaylistSlideKind.PHOTO, null -> Box(Modifier.fillMaxSize()) { if (viewModel.currentPlaylistItem?.isVideo == true) {
                                             // A video slide auto-advances on natural playback end
-                                            // (or loops forever in a manual playlist) instead of the
+                                            // (or stays on its last frame in a manual playlist) instead of the
                                             // fixed-duration timer below - see PlaylistVideoSlide's doc.
                                             viewModel.currentImage?.let { file ->
                                                 PlaylistVideoSlide(
                                                     file = file,
-                                                    loop = !viewModel.isAutomatedPlaylist,
+                                                    pauseAtEnd = !viewModel.isAutomatedPlaylist,
                                                     isHalfWidth = viewModel.currentPlaylistItem?.isHalfWidth == true,
                                                     isMuted = viewModel.currentPlaylistItem?.isMuted == true,
                                                     mode3D = viewModel.mode3D,
@@ -1316,6 +1318,17 @@ private fun runApp(args: Array<String>) = application {
                                                 coroutineScope.launch { viewModel.performExtractPicture(file, currentFrame) }
                                             },
                                             saveToast = viewModel.saveToast,
+                                            // In remote-control mode, both are in the 2D remote window instead.
+                                            infoPanel = if (isAlignedVideo(file) && remoteControlBounds == null) VideoInfoPanel(
+                                                visible = showImageInfoPanel,
+                                                onToggle = { showImageInfoPanel = !showImageInfoPanel },
+                                                isBusy = viewModel.isAligning,
+                                                actions = photoToolActionsFor(file),
+                                                deletePromptShown = deletePromptShown,
+                                                onDeletePromptDismissed = { deletePromptFile = null },
+                                                onDialogShownChanged = { imageDialogShown = it },
+                                                onRequestKeyboardFocus = { focusRequester.requestFocus() },
+                                            ) else null,
                                         )
                                     }
                                 }
