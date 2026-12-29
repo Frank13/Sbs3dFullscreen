@@ -300,7 +300,7 @@ private fun RemoteMenuPanel(
             mode3D = false,
             // Not offered while a playlist plays: its items are always all shown (see
             // AppViewModel.anyPhotoFilterActive).
-            photoFilters = if (isPhotoSlide && viewModel.playingPlaylist == null) PhotoFilterMenu(
+            photoFilters = if ((isPhotoSlide || isVideo) && viewModel.playingPlaylist == null) PhotoFilterMenu(
                 viewModel.keepBestOfEachOnly, viewModel.favoritesOnly, viewModel.excludeStereoIssues,
                 viewModel::onKeepBestOfEachOnlyChosen, viewModel::onFavoritesOnlyChosen, viewModel::onExcludeStereoIssuesChosen,
             ) else null,

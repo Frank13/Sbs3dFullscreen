@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -93,28 +94,47 @@ val SettingsMenuShrunkFontSize = Stereo3DMinFontSize
  * against the screen glass, matching every other piece of UI chrome in this app - see
  * ImageScreen.kt's SettingsMenuShiftPercent doc). [mode3D] squeezes it under "shrink
  * controls" like every other panel (see Mode3D.kt); pass false for screens that don't wire
- * that setting up (e.g. VideoScreen).
+ * that setting up (e.g. VideoScreen). [favoritesOnly] adds a heart next to it, a display-only
+ * reminder that the "Show only favorites" filter is hiding photos, even with the menu closed.
  */
 @Composable
-fun SettingsMenuGear(mode3D: Boolean, shiftPercent: Float, onClick: () -> Unit) {
-    Box(
+fun SettingsMenuGear(mode3D: Boolean, shiftPercent: Float, favoritesOnly: Boolean, onClick: () -> Unit) {
+    Row(
         modifier = Modifier
             .shrinkHorizontally(mode3D, TransformOrigin(0f, 0f))
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.5f))
-            .focusProperties { canFocus = false }
-            .clickable(onClick = onClick)
-            .cursor3DClickTarget(onClick)
             .cursor3DDepthTarget(shiftPercent),
-        contentAlignment = Alignment.Center,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            imageVector = Icons.Filled.Menu,
-            contentDescription = stringResource(Res.string.image_settings_menu_content_description),
-            tint = Color.White,
-            modifier = Modifier.size(24.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.5f))
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick)
+                .cursor3DClickTarget(onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Menu,
+                contentDescription = stringResource(Res.string.image_settings_menu_content_description),
+                tint = Color.White,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        if (favoritesOnly) {
+            Box(
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
+                    contentDescription = stringResource(Res.string.image_settings_favorites_only_toggle_label),
+                    tint = Color.Red, // like the gallery's FavoriteIcon
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
     }
 }
 
@@ -268,7 +288,7 @@ fun SettingsRadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The photo-filter toggles of a [ViewerMenuRows] (they narrow down which photos Next/Previous land on). */
+/** The photo-filter toggles of a [ViewerMenuRows] (they narrow down which photos/videos Next/Previous land on). */
 class PhotoFilterMenu(
     val keepBestOfEachOnly: Boolean,
     val favoritesOnly: Boolean,
@@ -326,8 +346,8 @@ fun ViewerMenuRows(
     val prefix = if (videoAnalytics) "video_" else ""
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         photoFilters?.let { f ->
-            // Grouped in an "Image filters" tile (and followed by a wider gap) since all three
-            // narrow down which photos Next/Previous land on - kept visually distinct from the rows below.
+            // Grouped in an "Image/video filters" tile (and followed by a wider gap) since all three
+            // narrow down which photos/videos Next/Previous land on - kept visually distinct from the rows below.
             SettingsMenuTile(stringResource(Res.string.image_settings_image_filters_title), mode3D, Modifier.padding(bottom = 8.dp)) {
                 SettingsMenuToggleRow(stringResource(Res.string.image_settings_keep_best_of_each_toggle_label), f.keepBestOfEachOnly, mode3D) { trackMenuItem("keep_best_of_each"); f.onKeepBestOfEachOnlyChosen(it) }
                 SettingsMenuToggleRow(stringResource(Res.string.image_settings_favorites_only_toggle_label), f.favoritesOnly, mode3D) { trackMenuItem("favorites_only"); f.onFavoritesOnlyChosen(it) }
@@ -388,7 +408,7 @@ fun ViewerMenuRows(
 }
 
 /**
- * A titled group of rows inside a [SettingsMenuPanel] (e.g. "Image filters", "Useful shortcuts"):
+ * A titled group of rows inside a [SettingsMenuPanel] (e.g. "Image/video filters", "Useful shortcuts"):
  * a rounded, faintly outlined box with a bold title on top.
  */
 @Composable

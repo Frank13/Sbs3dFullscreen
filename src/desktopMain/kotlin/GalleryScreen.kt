@@ -387,9 +387,11 @@ internal fun rawEditedLabel(file: File): String {
 /**
  * User-facing text for [rawEditedLabel]'s marker: "raw"/"edited"/"editedN" are shown verbatim,
  * while the "stereo_issues"/"stereo_issuesN" marker (not a word CameraSync3D users would recognize)
- * is shown as "stereo issues spotting" instead.
+ * is shown as "stereo issues spotting" instead. Of the videos, only the aligned ones
+ * ([SbsVideoExtension]) have a label.
  */
 internal fun rawEditedDisplayLabel(file: File): String {
+    if (isVideoFilename(file.name) && !file.name.endsWith(SbsVideoExtension, ignoreCase = true)) return ""
     val label = rawEditedLabel(file)
     return if (label.startsWith("stereo_issues")) "stereo issues spotting" else label
 }
@@ -405,7 +407,34 @@ internal fun rawEditedDisplayLabel(file: File): String {
 internal fun bestVersionsOnly(files: List<File>): Set<File> =
     files.groupBy(::rawEditedGroupKey).values.map { versions -> versions.maxBy(::rawEditedRank) }.toSet()
 
-private fun rawEditedGroupKey(file: File): String {
+/**
+ * The first frames photos among [files] whose aligned video is there too: they only stand for the video
+ * the phones recorded, so AppViewModel's "keep best of each" filter shows the aligned one instead.
+ */
+internal fun firstFramesWithAlignedVideo(files: Collection<File>): Set<File> {
+    val alignedKeys = files.filter(::isAlignedVideo).mapTo(mutableSetOf(), ::versionsKey)
+    return files.filterTo(mutableSetOf()) { rawEditedLabel(it) == VideoNaming.LABEL && versionsKey(it) in alignedKeys }
+}
+
+/**
+ * The best other version of [file] among [candidates], null if there is none: of the same type (photo or
+ * aligned video) if possible, the first frames of a stereo video counting as a video.
+ */
+internal fun bestOtherVersion(file: File, candidates: Collection<File>): File? {
+    val key = versionsKey(file)
+    val wantsVideo = isAlignedVideo(file) || rawEditedLabel(file) == VideoNaming.LABEL
+    return candidates.filter { it != file && versionsKey(it) == key }
+        .maxWithOrNull(compareBy({ isAlignedVideo(it) == wantsVideo }, ::rawEditedRank))
+}
+
+private fun isAlignedVideo(file: File) = file.name.endsWith(SbsVideoExtension, ignoreCase = true)
+
+private fun rawEditedGroupKey(file: File): String =
+    // An edited photo isn't a better version of an aligned video, nor the opposite: both are kept.
+    versionsKey(file) + if (isAlignedVideo(file)) SbsVideoExtension else ""
+
+/** Common to all the versions of a photo or stereo video, whatever their type. */
+private fun versionsKey(file: File): String {
     val name = file.name
     val matchedExt = sbsDoubleExtensions.firstOrNull { name.endsWith(it, ignoreCase = true) }
     val base = if (matchedExt != null) name.dropLast(matchedExt.length) else file.nameWithoutExtension
@@ -416,9 +445,7 @@ private fun rawEditedGroupKey(file: File): String {
     // consumes - without collapsing both to the same single trailing "_", "photo__raw.sbs.jpg" and
     // "photo_edited.sbs.jpg" strip to "photo_" and "photo" respectively and never group together.
     val normalizedBase = if (strippedBase.endsWith("_")) strippedBase else "${strippedBase}_"
-    // An aligned video isn't a better version of the first frames photo it comes from.
-    val kind = if (matchedExt == SbsVideoExtension) SbsVideoExtension else ""
-    return File(file.parentFile, normalizedBase + kind).path
+    return File(file.parentFile, normalizedBase).path
 }
 
 private fun rawEditedRank(file: File): Int {
@@ -515,7 +542,7 @@ private object ThumbnailCache {
 @Composable
 private fun GalleryThumbnail(file: File, pickerMode: Boolean, selected: Boolean, onClick: () -> Unit) {
     val isVideo = remember(file) { isVideoFilename(file.name) }
-    val label = remember(file) { if (isVideo && !file.name.endsWith(SbsVideoExtension, ignoreCase = true)) "" else rawEditedDisplayLabel(file) }
+    val label = remember(file) { rawEditedDisplayLabel(file) }
     val info: ThumbnailInfo? = if (isVideo) {
         null
     } else {

@@ -139,7 +139,7 @@
     <string name="stereo_issue_warning_comment_hint">Décrivez le problème 3D…</string>
     <string name="stereo_issue_warning_comment_will_be_erased">La description du problème 3D sera effacée. Continuer ?</string>
     <string name="image_settings_menu_content_description">Menu</string>
-    <string name="image_settings_image_filters_title">Filtres d'images</string>
+    <string name="image_settings_image_filters_title">Filtres d'images/vidéos</string>
     <string name="image_settings_useful_shortcuts_title">Raccourcis utiles</string>
     <string name="image_settings_2d_3d_settings_title">Réglages 2D-3D</string>
     <string name="image_settings_keep_best_of_each_toggle_label">Ne garder que la meilleure version de chaque photo</string>

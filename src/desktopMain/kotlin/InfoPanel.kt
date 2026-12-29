@@ -5,6 +5,7 @@ import fr.camera3d.camera.feature_gallery.ui.ColorMatchIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -443,28 +445,28 @@ fun DeletePhotoDialog(file: File, mode3D: Boolean, actions: PhotoToolActions, on
             title = { Text(stringResource(if (isVideo) Res.string.delete_video_dialog_title else Res.string.delete_raw_dialog_title)) },
             text = { Text(stringResource(if (isVideo) Res.string.delete_video_dialog_message else Res.string.delete_raw_dialog_message)) },
             confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
+                // All the choices in one column, Cancel included, hence no dismissButton.
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (EyeSide.LEFT in delete.keepableEyes) {
-                        val onKeepLeft = { onDismiss(); actions.onDeleteKeepingLeft() }
-                        TextButton(onClick = onKeepLeft, modifier = Modifier.cursor3DClickTarget(onKeepLeft)) {
-                            Text(stringResource(if (isVideo) Res.string.delete_keep_left_video_button else Res.string.delete_keep_left_button))
-                        }
+                        DeleteChoiceButton(
+                            stringResource(if (isVideo) Res.string.delete_keep_left_video_button else Res.string.delete_keep_left_button),
+                            mode3D,
+                        ) { onDismiss(); actions.onDeleteKeepingLeft() }
                     }
                     if (EyeSide.RIGHT in delete.keepableEyes) {
-                        val onKeepRight = { onDismiss(); actions.onDeleteKeepingRight() }
-                        TextButton(onClick = onKeepRight, modifier = Modifier.cursor3DClickTarget(onKeepRight)) {
-                            Text(stringResource(if (isVideo) Res.string.delete_keep_right_video_button else Res.string.delete_keep_right_button))
-                        }
+                        DeleteChoiceButton(
+                            stringResource(if (isVideo) Res.string.delete_keep_right_video_button else Res.string.delete_keep_right_button),
+                            mode3D,
+                        ) { onDismiss(); actions.onDeleteKeepingRight() }
                     }
-                    val onDeleteAll = { onDismiss(); actions.onDeleteCurrentImage() }
-                    TextButton(onClick = onDeleteAll, modifier = Modifier.cursor3DClickTarget(onDeleteAll)) {
-                        Text(stringResource(if (delete.videos.size == 2) Res.string.delete_both_videos_button else Res.string.delete_completely_button))
+                    DeleteChoiceButton(
+                        stringResource(if (delete.videos.size == 2) Res.string.delete_both_videos_button else Res.string.delete_completely_button),
+                        mode3D,
+                    ) { onDismiss(); actions.onDeleteCurrentImage() }
+                    // The main button: the only choice that loses nothing.
+                    Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().cursor3DClickTarget(onDismiss)) {
+                        Text(stringResource(Res.string.cancel))
                     }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) {
-                    Text(stringResource(Res.string.cancel))
                 }
             },
         )
@@ -486,6 +488,19 @@ fun DeletePhotoDialog(file: File, mode3D: Boolean, actions: PhotoToolActions, on
                 }
             },
         )
+    }
+}
+
+/** One of [DeletePhotoDialog]'s deleting choices: full width, outlined, unlike its filled Cancel button. */
+@Composable
+private fun DeleteChoiceButton(label: String, mode3D: Boolean, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().cursor3DClickTarget(onClick),
+        // Thicker under "3D mode", where shrinkHorizontally halves the width of the vertical edges.
+        border = BorderStroke(if (mode3D) 2.dp else 1.dp, MaterialTheme.colorScheme.primary),
+    ) {
+        Text(label, textAlign = TextAlign.Center)
     }
 }
 

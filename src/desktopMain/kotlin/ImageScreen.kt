@@ -1853,10 +1853,10 @@ private fun CopyBrushOutline(
  * gallery thumbnails agree), shown at the top end of each half so it reads in 3D like every other
  * overlay - duplicated per half and offset by [RawEditedLabelShiftPercent] (0%, i.e. no depth shift
  * here) of half the screen width, same technique as Exif3dInfoPanel. Renders nothing for
- * arbitrarily-named JPEGs that don't carry the marker.
+ * arbitrarily-named JPEGs that don't carry the marker. Also used by VideoScreen.kt.
  */
 @Composable
-private fun RawEditedLabelOverlay(file: File, mode3D: Boolean) {
+internal fun RawEditedLabelOverlay(file: File, mode3D: Boolean) {
     val label = remember(file) { rawEditedDisplayLabel(file) }
     if (label.isEmpty()) return
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1967,7 +1967,8 @@ private fun SettingsMenuHalf(
         contentAlignment = Alignment.TopStart,
     ) {
         Column {
-            SettingsMenuGear(mode3D, SettingsMenuShiftPercent, onToggleExpanded)
+            // No heart while a playlist plays: the filters don't apply to it.
+            SettingsMenuGear(mode3D, SettingsMenuShiftPercent, favoritesOnly && showPhotoFilters, onToggleExpanded)
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
                 SettingsMenuPanel(mode3D, SettingsMenuShiftPercent) {

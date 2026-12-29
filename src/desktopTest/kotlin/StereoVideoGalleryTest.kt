@@ -1,5 +1,7 @@
+import java.awt.image.BufferedImage
 import java.io.File
 import java.util.prefs.Preferences
+import javax.imageio.ImageIO
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -95,8 +97,55 @@ class StereoVideoGalleryTest {
         assertEquals(aligned, viewModel.currentImage)
         assertEquals(Screen.VideoView, viewModel.screen)
         viewModel.showPreviousImage()
-        assertEquals(firstFrame, viewModel.currentImage?.name)
-        assertEquals(Screen.ImageView, viewModel.screen)
+        assertEquals(aligned, viewModel.currentImage) // it replaces its first frames
+    }
+
+    /** What clicking [clicked] in the gallery opens with the best of each filter on. */
+    private fun openedWithBestOfEach(clicked: String, vararg names: String): String? {
+        galleryNames(*names)
+        val group = scanGalleryDirectory(dir).single()
+        val viewModel = AppViewModel(null)
+        viewModel.onKeepBestOfEachOnlyChosen(true)
+        viewModel.openGalleryImage(group, group.files.indexOfFirst { it.name == clicked })
+        val opened = viewModel.currentImage
+        assertEquals(if (opened?.extension == "mp4") Screen.VideoView else Screen.ImageView, viewModel.screen)
+        return opened?.name
+    }
+
+    @Test
+    fun `clicking a stereo video opens its last aligned version with the best of each filter on`() {
+        if (!Vlc.isInstalled()) return
+        val aligned = "2026-12-25_143000_0012_edited2.sbs.mp4"
+        val aligned3 = "2026-12-25_143000_0012_edited3.sbs.mp4"
+        val names = arrayOf(left, right, firstFrame, edited, aligned, aligned3)
+        assertEquals(aligned3, openedWithBestOfEach(firstFrame, *names))
+        assertEquals(aligned3, openedWithBestOfEach(aligned, *names))
+        assertEquals(edited, openedWithBestOfEach(edited, *names))
+    }
+
+    @Test
+    fun `clicking a stereo video never aligned opens its first frames with the best of each filter on`() {
+        assertEquals(firstFrame, openedWithBestOfEach(firstFrame, left, right, firstFrame, "holiday.jpg"))
+    }
+
+    @Test
+    fun `clicking a favorite stereo video still opens it when the filters hide its aligned version`() {
+        prefs.putBoolean("favoritesOnly", true)
+        val photo = File(dir, firstFrame)
+        ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "jpg", photo)
+        Exif3d.setFavoriteInExif(photo, true)
+        val aligned = File(dir, "2026-12-25_143000_0012_edited.sbs.mp4").apply { writeBytes(byteArrayOf(1)) }
+        val viewModel = AppViewModel(null)
+        viewModel.onKeepBestOfEachOnlyChosen(true)
+        viewModel.openGalleryImage(GalleryGroup("", "", listOf(photo, aligned)), 0)
+        assertEquals(photo, viewModel.currentImage)
+    }
+
+    @Test
+    fun `clicking a photo opens its own edited version, not the nearest photo`() {
+        // Sorted between a photo and its edited version, or after both.
+        assertEquals("a_edited.jpg", openedWithBestOfEach("a.jpg", "a.jpg", "a_2.jpg", "a_edited.jpg"))
+        assertEquals("p_edited2.sbs.jpg", openedWithBestOfEach("p_raw.sbs.jpg", "p_edited.sbs.jpg", "p_edited2.sbs.jpg", "p_raw.sbs.jpg", "q.jpg"))
     }
 
     @Test

@@ -865,7 +865,7 @@ private fun runApp(args: Array<String>) = application {
                 // instead of parsing every file's EXIF on the UI thread at each Next/Previous. Skipped
                 // for a playlist, where the filters never apply.
                 LaunchedEffect(viewModel.screen, viewModel.imageFiles, viewModel.playingPlaylist) {
-                    if (viewModel.screen == Screen.ImageView && viewModel.playingPlaylist == null) {
+                    if ((viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView) && viewModel.playingPlaylist == null) {
                         val files = viewModel.imageFiles
                         withContext(Dispatchers.IO) { Exif3dFlagsCache.warm(files) }
                     }
@@ -970,9 +970,10 @@ private fun runApp(args: Array<String>) = application {
                                                 requestFullscreen(
                                                     precheck = { group.files.getOrNull(index)?.let { !isVideoFilename(it.name) || viewModel.requireVlc() } ?: false },
                                                     open = {
-                                                        // The info panel offers to align a stereo video, from its first frames.
-                                                        val isStereoVideo = group.files.getOrNull(index)?.let(StereoVideoAlign::eyeVideosOf) != null
                                                         viewModel.openGalleryImage(group, index).also { opened ->
+                                                            // The info panel offers to align a stereo video, from its first frames. Read once
+                                                            // opened: the filters may have opened the aligned video instead.
+                                                            val isStereoVideo = viewModel.currentImage?.let(StereoVideoAlign::eyeVideosOf) != null
                                                             if (opened && isStereoVideo) showImageInfoPanel = true
                                                         }
                                                     },
@@ -1305,6 +1306,10 @@ private fun runApp(args: Array<String>) = application {
                                             // Only when there is something else to browse.
                                             onNextImage = viewModel::showNextImage.takeIf { viewModel.imageFiles.size > 1 },
                                             onPreviousImage = viewModel::showPreviousImage.takeIf { viewModel.imageFiles.size > 1 },
+                                            photoFilters = PhotoFilterMenu(
+                                                viewModel.keepBestOfEachOnly, viewModel.favoritesOnly, viewModel.excludeStereoIssues,
+                                                viewModel::onKeepBestOfEachOnlyChosen, viewModel::onFavoritesOnlyChosen, viewModel::onExcludeStereoIssuesChosen,
+                                            ),
                                             showSettingsMenu = remoteControlBounds == null,
                                             onAudioDevicesKnown = { videoAudioDevices = it },
                                         )

@@ -182,6 +182,7 @@ private fun rememberVideoPlayerState(file: File, repeat: Boolean, audioOutputDev
 
 @Composable
 private fun VideoPlayerSurface(
+    file: File,
     state: VideoPlayerState,
     isHalfWidth: Boolean,
     isMuted: Boolean,
@@ -191,6 +192,7 @@ private fun VideoPlayerSurface(
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)? = null,
     onPreviousImage: (() -> Unit)? = null,
+    photoFilters: PhotoFilterMenu? = null,
     showSettingsMenu: Boolean = true,
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
 ) {
@@ -218,8 +220,10 @@ private fun VideoPlayerSurface(
                     state.onScrub, state.onScrubEnd, halfWidthDp, mode3D, isMuted,
                 )
             }
+            RawEditedLabelOverlay(file, mode3D)
             if (showSettingsMenu) VideoSettingsMenuOverlay(
                 mode3D, onExitFullscreen, onNextImage, onPreviousImage,
+                photoFilters = photoFilters,
                 audioDevices = state.audioDevices,
                 audioOutputDeviceId = audioOutputDeviceId,
                 onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
@@ -245,12 +249,15 @@ fun VideoScreen(
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)? = null,
     onPreviousImage: (() -> Unit)? = null,
+    photoFilters: PhotoFilterMenu? = null,
     showSettingsMenu: Boolean = true,
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
 ) {
     VideoPlayerSurface(
+        file,
         rememberVideoPlayerState(file, repeat = true, audioOutputDeviceId = audioOutputDeviceId),
         isHalfWidth = !contentFullWidth,
+        photoFilters = photoFilters,
         isMuted = false,
         mode3D = mode3D,
         audioOutputDeviceId = audioOutputDeviceId,
@@ -292,6 +299,7 @@ fun PlaylistVideoSlide(
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
 ) {
     VideoPlayerSurface(
+        file,
         rememberVideoPlayerState(file, repeat = loop, audioOutputDeviceId = audioOutputDeviceId, isMuted = isMuted, onEnded = onEnded),
         isHalfWidth = isHalfWidth,
         isMuted = isMuted,
@@ -512,6 +520,7 @@ private fun VideoSettingsMenuOverlay(
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)?,
     onPreviousImage: (() -> Unit)?,
+    photoFilters: PhotoFilterMenu?,
     audioDevices: List<AudioDevice>,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
@@ -524,10 +533,10 @@ private fun VideoSettingsMenuOverlay(
         val shift = if (mode3D) halfWidth * VideoSettingsMenuShiftPercent else 0.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                VideoSettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (mode3D) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
+                if (mode3D) VideoSettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, mode3D, onExitFullscreen, onNextImage, onPreviousImage, photoFilters, audioOutputExpanded, { audioOutputExpanded = !audioOutputExpanded }, audioDevices, audioOutputDeviceId, onAudioOutputDeviceChosen)
             }
         }
     }
@@ -542,6 +551,7 @@ private fun VideoSettingsMenuHalf(
     onExitFullscreen: () -> Unit,
     onNextImage: (() -> Unit)?,
     onPreviousImage: (() -> Unit)?,
+    photoFilters: PhotoFilterMenu?,
     audioOutputExpanded: Boolean,
     onToggleAudioOutputExpanded: () -> Unit,
     audioDevices: List<AudioDevice>,
@@ -553,12 +563,13 @@ private fun VideoSettingsMenuHalf(
         contentAlignment = Alignment.TopStart,
     ) {
         Column {
-            SettingsMenuGear(mode3D, VideoSettingsMenuShiftPercent, onToggleExpanded)
+            SettingsMenuGear(mode3D, VideoSettingsMenuShiftPercent, photoFilters?.favoritesOnly == true, onToggleExpanded)
             if (expanded) {
                 Spacer(Modifier.height(8.dp))
                 SettingsMenuPanel(mode3D, VideoSettingsMenuShiftPercent) {
                     ViewerMenuRows(
                         mode3D = mode3D,
+                        photoFilters = photoFilters,
                         onNextImage = onNextImage,
                         onPreviousImage = onPreviousImage,
                         audioOutput = AudioOutputMenu(audioDevices, audioOutputDeviceId, audioOutputExpanded, onToggleAudioOutputExpanded, onAudioOutputDeviceChosen),

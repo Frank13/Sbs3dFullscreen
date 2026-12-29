@@ -408,6 +408,8 @@ class AppViewModel(
         if (excludeStereoIssues) visible = visible.filterTo(mutableSetOf()) {
             !Exif3dFlagsCache.get(it).warning && !rawEditedLabel(it).startsWith("stereo_issues")
         }
+        // Last: if the other filters hide the aligned video (e.g. a video is never a favorite), its first frames stay.
+        if (keepBestOfEachOnly) visible = visible - firstFramesWithAlignedVideo(visible)
         return visible
     }
 
@@ -428,17 +430,18 @@ class AppViewModel(
     }
 
     /**
-     * If the currently shown photo doesn't pass every active filter, jumps to the nearest one that
-     * does (forward first, then backward) so turning a filter on never leaves a filtered-out photo
-     * on screen.
+     * If the currently shown photo doesn't pass every active filter, jumps to its best version that
+     * does, else to the nearest photo that does (forward first, then backward; not if
+     * [sameItemOnly]) so turning a filter on never leaves a filtered-out photo on screen.
      */
-    private fun snapToVisiblePhoto() {
+    private fun snapToVisiblePhoto(sameItemOnly: Boolean = false) {
         val index = currentImageIndex
         if (index !in imageFiles.indices || !anyPhotoFilterActive) return
         val visible = visiblePhotos(imageFiles)
         if (imageFiles[index] in visible) return
-        val target = (index + 1..imageFiles.lastIndex).firstOrNull { imageFiles[it] in visible }
-            ?: (index - 1 downTo 0).firstOrNull { imageFiles[it] in visible }
+        val target = bestOtherVersion(imageFiles[index], visible)?.let(imageFiles::indexOf)
+            ?: if (sameItemOnly) null else (index + 1..imageFiles.lastIndex).firstOrNull { imageFiles[it] in visible }
+                ?: (index - 1 downTo 0).firstOrNull { imageFiles[it] in visible }
         if (target != null) {
             currentImageIndex = target
             photoTools.resetAll()
@@ -615,7 +618,8 @@ class AppViewModel(
 
     /**
      * Opens [group]'s file at [index] fullscreen; Left/Right then navigate the photos and videos of
-     * that group only, switching between ImageView and VideoView (see [updateViewerScreen]).
+     * that group only, switching between ImageView and VideoView (see [updateViewerScreen]). If an
+     * active filter hides that file, its best version is opened instead (see [snapToVisiblePhoto]).
      */
     fun openGalleryImage(group: GalleryGroup, index: Int): Boolean {
         val tapped = group.files.getOrNull(index) ?: return false
@@ -628,7 +632,8 @@ class AppViewModel(
         isAutomatedPlaylist = false
         awaitingPlaylistStart = false
         photoTools.resetAll()
-        if (!isVideo && anyPhotoFilterActive) snapToVisiblePhoto()
+        // A clicked video that no filter lets through (e.g. favorites only) is still opened.
+        if (anyPhotoFilterActive) snapToVisiblePhoto(sameItemOnly = isVideo)
         gallery.markEntered()
         screen = viewerScreenOf(currentImage)
         return true
