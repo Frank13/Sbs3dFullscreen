@@ -1,6 +1,8 @@
 import java.io.File
+import java.util.prefs.Preferences
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -12,8 +14,21 @@ class StereoVideoGalleryTest {
     private val firstFrame = "2026-12-25_143000_0012__video.sbs.jpg"
     private val edited = "2026-12-25_143000_0012_edited.sbs.jpg"
 
+    // The photo filters are read from the real user preferences, see AppViewModelNavigationTest.
+    private val prefs = Preferences.userNodeForPackage(AppViewModel::class.java)
+    private val filterKeys = listOf("keepBestOfEachOnly", "favoritesOnly", "excludeStereoIssues")
+    private var savedFilters: Map<String, String?> = emptyMap()
+
+    @BeforeTest
+    fun isolateFilterPreferences() {
+        savedFilters = filterKeys.associateWith { prefs.get(it, null) }
+        filterKeys.forEach { prefs.putBoolean(it, false) }
+    }
+
     @AfterTest
-    fun deleteDir() {
+    fun cleanUp() {
+        savedFilters.forEach { (key, value) -> if (value == null) prefs.remove(key) else prefs.put(key, value) }
+        prefs.flush()
         dir.deleteRecursively()
     }
 
@@ -32,6 +47,66 @@ class StereoVideoGalleryTest {
         assertEquals(listOf(left, right), galleryNames(left, right))
         File(dir, left).delete()
         assertEquals(listOf(firstFrame, right), galleryNames(firstFrame))
+    }
+
+    @Test
+    fun `the viewer skips both videos of a chosen stereo video`() {
+        val viewModel = AppViewModel(null)
+        viewModel.onFilesChosen(listOf(left, right, firstFrame, "holiday.jpg").map { File(dir, it) })
+        assertEquals(listOf(firstFrame, "holiday.jpg"), viewModel.imageFiles.map { it.name })
+        assertEquals(Screen.ImageView, viewModel.screen)
+    }
+
+    @Test
+    fun `an aligned video is browsed after its first frames and shown in the gallery`() {
+        if (!Vlc.isInstalled()) return
+        val next = "2026-12-26_100000_0013__raw.sbs.jpg"
+        galleryNames(left, right, firstFrame, edited, next)
+        val viewModel = AppViewModel(null)
+        viewModel.openGallery(dir)
+        viewModel.openGalleryImage(viewModel.gallery.groups.single(), 0)
+
+        val aligned = File(dir, "2026-12-25_143000_0012_edited2.sbs.mp4").apply { writeBytes(byteArrayOf(1)) }
+        viewModel.insertAlignedVideo(File(dir, firstFrame), aligned)
+        assertEquals(listOf(firstFrame, edited, aligned.name, next), viewModel.imageFiles.map { it.name })
+        assertEquals(firstFrame, viewModel.currentImage?.name)
+
+        repeat(2) { viewModel.showNextImage() }
+        assertEquals(aligned, viewModel.currentImage)
+        assertEquals(Screen.VideoView, viewModel.screen)
+        viewModel.showNextImage()
+        assertEquals(next, viewModel.currentImage?.name)
+        assertEquals(Screen.ImageView, viewModel.screen)
+
+        viewModel.closeImageView()
+        assertEquals(Screen.Gallery, viewModel.screen)
+        assertEquals(listOf(firstFrame, edited, aligned.name, next), viewModel.gallery.groups.single().files.map { it.name })
+    }
+
+    @Test
+    fun `an aligned video is reached with the best of each filter on`() {
+        if (!Vlc.isInstalled()) return
+        val viewModel = AppViewModel(null)
+        viewModel.onFilesChosen(listOf(File(dir, firstFrame)))
+        viewModel.onKeepBestOfEachOnlyChosen(true)
+        val aligned = File(dir, "2026-12-25_143000_0012_edited.sbs.mp4")
+        viewModel.insertAlignedVideo(File(dir, firstFrame), aligned)
+        viewModel.showNextImage()
+        assertEquals(aligned, viewModel.currentImage)
+        assertEquals(Screen.VideoView, viewModel.screen)
+        viewModel.showPreviousImage()
+        assertEquals(firstFrame, viewModel.currentImage?.name)
+        assertEquals(Screen.ImageView, viewModel.screen)
+    }
+
+    @Test
+    fun `inserting an aligned video doesn't change the photo being viewed`() {
+        val next = "2026-12-26_100000_0013__raw.sbs.jpg"
+        val viewModel = AppViewModel(null)
+        viewModel.onFilesChosen(listOf(firstFrame, next).map { File(dir, it) })
+        viewModel.showNextImage()
+        viewModel.insertAlignedVideo(File(dir, firstFrame), File(dir, "2026-12-25_143000_0012_edited.sbs.mp4"))
+        assertEquals(next, viewModel.currentImage?.name)
     }
 
     @Test

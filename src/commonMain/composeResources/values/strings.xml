@@ -87,6 +87,12 @@
     <string name="delete_keep_left_button">Keep left eye (2D)</string>
     <string name="delete_keep_right_button">Keep right eye (2D)</string>
     <string name="delete_completely_button">Delete completely</string>
+    <string name="delete_video_dialog_title">Delete 3D video?</string>
+    <string name="delete_video_dialog_message">The preview photo and its videos will be moved to the Recycle Bin. You can keep one eye as a 2D video.</string>
+    <string name="delete_keep_left_video_button">Keep left video (2D)</string>
+    <string name="delete_keep_right_video_button">Keep right video (2D)</string>
+    <string name="delete_both_videos_button">Delete both videos</string>
+    <string name="delete_failed">Couldn't delete: a file is in use or not available</string>
     <string name="align_finished_success">Alignment applied</string>
     <string name="align_finished_failed">Alignment failed — not enough matching features found</string>
     <string name="correct_zoom_finished_success">Zoom correction applied — zoom: %1$s%, rotation: %2$s°</string>

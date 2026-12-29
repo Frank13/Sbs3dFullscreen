@@ -243,6 +243,8 @@ fun VideoScreen(
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     onExitFullscreen: () -> Unit,
+    onNextImage: (() -> Unit)? = null,
+    onPreviousImage: (() -> Unit)? = null,
     showSettingsMenu: Boolean = true,
     onAudioDevicesKnown: (List<AudioDevice>) -> Unit = {},
 ) {
@@ -254,6 +256,8 @@ fun VideoScreen(
         audioOutputDeviceId = audioOutputDeviceId,
         onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
         onExitFullscreen = onExitFullscreen,
+        onNextImage = onNextImage,
+        onPreviousImage = onPreviousImage,
         showSettingsMenu = showSettingsMenu,
         onAudioDevicesKnown = onAudioDevicesKnown,
     )

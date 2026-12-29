@@ -87,6 +87,12 @@
     <string name="delete_keep_left_button">Garder l'œil gauche (2D)</string>
     <string name="delete_keep_right_button">Garder l'œil droit (2D)</string>
     <string name="delete_completely_button">Supprimer entièrement</string>
+    <string name="delete_video_dialog_title">Supprimer la vidéo 3D ?</string>
+    <string name="delete_video_dialog_message">La photo d'aperçu et ses vidéos seront déplacées dans la corbeille. Vous pouvez conserver un œil sous forme de vidéo 2D.</string>
+    <string name="delete_keep_left_video_button">Garder la vidéo gauche (2D)</string>
+    <string name="delete_keep_right_video_button">Garder la vidéo droite (2D)</string>
+    <string name="delete_both_videos_button">Supprimer les deux vidéos</string>
+    <string name="delete_failed">Suppression impossible : un fichier est en cours d'utilisation ou indisponible</string>
     <string name="align_finished_success">Alignement appliqué</string>
     <string name="align_finished_failed">Échec de l'alignement — pas assez de points communs trouvés</string>
     <string name="correct_zoom_finished_success">Correction du zoom appliquée — zoom : %1$s%, rotation : %2$s°</string>

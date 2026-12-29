@@ -1,6 +1,11 @@
+import fr.camera3d.camera.shared.StereoDelete
 import org.opencv.core.Mat
 import org.opencv.core.Rect
 import java.io.File
+
+/** What deleting the photo [file] involves: its eyes to choose from and its files, see [StereoDelete]. */
+fun stereoDeleteOf(file: File): StereoDelete =
+    StereoDelete.of(file.name, isRawPhoto = rawEditedLabel(file) == "raw") { File(file.absoluteFile.parentFile, it).isFile }
 
 /**
  * Counterpart to [Crop] for InfoPanel's delete tool "keep left/right as 2D" choice (see

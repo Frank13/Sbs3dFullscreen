@@ -1,3 +1,5 @@
+import fr.camera3d.camera.shared.EyeSide
+import fr.camera3d.camera.shared.StereoDeleteKind
 import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
 import fr.camera3d.camera.feature_gallery.ui.ColorMatchIcon
 import androidx.compose.animation.AnimatedVisibility
@@ -116,6 +118,12 @@ import sbs3dViewer.resources.copy_from_image_right_to_left_option
 import sbs3dViewer.resources.correct_zoom_finished_success
 import sbs3dViewer.resources.crop_button
 import sbs3dViewer.resources.delete_button
+import sbs3dViewer.resources.delete_both_videos_button
+import sbs3dViewer.resources.delete_failed
+import sbs3dViewer.resources.delete_keep_left_video_button
+import sbs3dViewer.resources.delete_keep_right_video_button
+import sbs3dViewer.resources.delete_video_dialog_message
+import sbs3dViewer.resources.delete_video_dialog_title
 import sbs3dViewer.resources.delete_completely_button
 import sbs3dViewer.resources.delete_confirm_dialog_message
 import sbs3dViewer.resources.delete_confirm_dialog_title
@@ -163,6 +171,7 @@ import sbs3dViewer.resources.video_align_first_frame_option
 import sbs3dViewer.resources.video_align_progress
 import sbs3dViewer.resources.video_align_saved
 import sbs3dViewer.resources.vlc_missing_message
+import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
 import java.io.File
 import kotlin.time.Duration
@@ -329,7 +338,7 @@ fun InfoPanel(
         onAlignVideo = { openSubmenu = null; actions.onAlignVideo(it) },
     )
     // Read off the UI thread like the EXIF above.
-    var hasEyeVideos by remember(file) { mutableStateOf(false) }
+    var hasEyeVideos by remember(file) { mutableStateOf(VideoNaming.isFirstFrame(file.name)) } // so that the other buttons don't flash
     LaunchedEffect(file) { hasEyeVideos = withContext(Dispatchers.IO) { StereoVideoAlign.eyeVideosOf(file) != null } }
     @Suppress("NAME_SHADOWING") val tools = tools.copy(hasEyeVideos = hasEyeVideos)
     val submenus = ToolSubmenus(openSubmenu) { openSubmenu = if (openSubmenu == it) null else it }
@@ -421,31 +430,35 @@ fun InfoPanel(
  */
 @Composable
 fun DeletePhotoDialog(file: File, mode3D: Boolean, actions: PhotoToolActions, onDismiss: () -> Unit) {
-    // An unedited stereo pair (GalleryScreen.kt's rawEditedLabel == "raw") gets a 3-way delete
-    // choice (keep left eye as 2D / keep right eye as 2D / delete completely) instead of a plain
-    // confirm, since discarding it loses a pair that was never derived from anything else - an
-    // "_edited"/"_editedN" photo, by contrast, still has its raw original elsewhere, so a plain
-    // confirm is enough.
-    val isRawPhoto = remember(file) { rawEditedLabel(file) == "raw" }
-    if (isRawPhoto) {
+    // A stereo video or an unedited stereo pair gets a choice (keep the left eye / keep the right eye /
+    // delete completely) instead of a plain confirm, since discarding it loses a pair that was never
+    // derived from anything else - an "_edited"/"_editedN" photo, by contrast, still has its raw
+    // original elsewhere. See StereoDelete.
+    val delete = remember(file) { stereoDeleteOf(file) }
+    if (delete.keepableEyes.isNotEmpty()) {
+        val isVideo = delete.kind == StereoDeleteKind.VIDEO
         AdaptiveAlertDialog(
             mode3D = mode3D,
             onDismissRequest = onDismiss,
-            title = { Text(stringResource(Res.string.delete_raw_dialog_title)) },
-            text = { Text(stringResource(Res.string.delete_raw_dialog_message)) },
+            title = { Text(stringResource(if (isVideo) Res.string.delete_video_dialog_title else Res.string.delete_raw_dialog_title)) },
+            text = { Text(stringResource(if (isVideo) Res.string.delete_video_dialog_message else Res.string.delete_raw_dialog_message)) },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
-                    val onKeepLeft = { onDismiss(); actions.onDeleteKeepingLeft() }
-                    TextButton(onClick = onKeepLeft, modifier = Modifier.cursor3DClickTarget(onKeepLeft)) {
-                        Text(stringResource(Res.string.delete_keep_left_button))
+                    if (EyeSide.LEFT in delete.keepableEyes) {
+                        val onKeepLeft = { onDismiss(); actions.onDeleteKeepingLeft() }
+                        TextButton(onClick = onKeepLeft, modifier = Modifier.cursor3DClickTarget(onKeepLeft)) {
+                            Text(stringResource(if (isVideo) Res.string.delete_keep_left_video_button else Res.string.delete_keep_left_button))
+                        }
                     }
-                    val onKeepRight = { onDismiss(); actions.onDeleteKeepingRight() }
-                    TextButton(onClick = onKeepRight, modifier = Modifier.cursor3DClickTarget(onKeepRight)) {
-                        Text(stringResource(Res.string.delete_keep_right_button))
+                    if (EyeSide.RIGHT in delete.keepableEyes) {
+                        val onKeepRight = { onDismiss(); actions.onDeleteKeepingRight() }
+                        TextButton(onClick = onKeepRight, modifier = Modifier.cursor3DClickTarget(onKeepRight)) {
+                            Text(stringResource(if (isVideo) Res.string.delete_keep_right_video_button else Res.string.delete_keep_right_button))
+                        }
                     }
                     val onDeleteAll = { onDismiss(); actions.onDeleteCurrentImage() }
                     TextButton(onClick = onDeleteAll, modifier = Modifier.cursor3DClickTarget(onDeleteAll)) {
-                        Text(stringResource(Res.string.delete_completely_button))
+                        Text(stringResource(if (delete.videos.size == 2) Res.string.delete_both_videos_button else Res.string.delete_completely_button))
                     }
                 }
             },
@@ -775,9 +788,11 @@ private fun AlignButtonsRow(
     val noToolActive = !manualAlignMode && !cropMode && !spotIssuesMode && !clickAlignMode && !copyFromImageMode && !hasAlignedPreview
     val hideOtherButtons = noToolActive && openSubmenu == null
     // A dropdown's toggle button shows while no tool is active and no *other* dropdown is open.
-    fun showsSubmenuButton(submenu: ToolSubmenu) = noToolActive && (openSubmenu == null || openSubmenu == submenu) && !tools.photoUnreadable
+    fun showsSubmenuButton(submenu: ToolSubmenu) = noToolActive && (openSubmenu == null || openSubmenu == submenu) && !tools.photoUnreadable && !tools.hasEyeVideos
     // Gates the buttons that start an edit tool (not Delete) - see PhotoToolsUiState.photoUnreadable.
-    val showEditToolButtons = hideOtherButtons && !tools.photoUnreadable
+    // The first frames of a stereo video only get "Align video" and Delete: the other tools would edit this photo,
+    // not the video.
+    val showEditToolButtons = hideOtherButtons && !tools.photoUnreadable && !tools.hasEyeVideos
     Column {
         // FlowRow (not Row) + widthIn(max = ...) so this wraps onto multiple lines instead of
         // overflowing/clipping past the panel's edge - there are up to 6 buttons in the "no tool
@@ -1692,6 +1707,7 @@ fun SaveResultToast(toast: SaveToast?, shiftPercent: Float = InfoPanelShiftPerce
     StereoToast(trigger = toast, shiftPercent = shiftPercent) {
         val exifError = toast?.exifError
         val message = when {
+            toast?.deleteFailed == true -> stringResource(Res.string.delete_failed)
             toast?.readFailed == true -> stringResource(Res.string.photo_read_failed)
             toast?.success != true -> stringResource(Res.string.save_finished_failed)
             exifError != null -> stringResource(Res.string.save_finished_exif_lost, exifError)

@@ -1,3 +1,4 @@
+import fr.camera3d.camera.shared.EyeSide
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.focusable
@@ -629,8 +630,8 @@ private fun runApp(args: Array<String>) = application {
             deletePromptFile = file
         },
         onDeleteCurrentImage = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource) } },
-        onDeleteKeepingLeft = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource, AppViewModel.KeepHalfSide.LEFT) } },
-        onDeleteKeepingRight = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource, AppViewModel.KeepHalfSide.RIGHT) } },
+        onDeleteKeepingLeft = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource, EyeSide.LEFT) } },
+        onDeleteKeepingRight = { coroutineScope.launch { viewModel.performDeleteCurrentImage(deletePromptSource, EyeSide.RIGHT) } },
     )
 
     // Bumped by the window exception handler below to throw away a crashed Window and compose a
@@ -936,7 +937,7 @@ private fun runApp(args: Array<String>) = application {
                                         currentScreenGdiDeviceName = viewModel.screenWatcher.currentGdiDeviceName,
                                         onFilesChosen = { files ->
                                             requestFullscreen(
-                                                precheck = { files.firstOrNull()?.extension?.lowercase() !in VideoExtensions || viewModel.requireVlc() },
+                                                precheck = { hideEyeVideos(files).firstOrNull()?.extension?.lowercase() !in VideoExtensions || viewModel.requireVlc() },
                                                 open = { viewModel.onFilesChosen(files) },
                                             )
                                         },
@@ -1301,6 +1302,9 @@ private fun runApp(args: Array<String>) = application {
                                             audioOutputDeviceId = viewModel.audioOutputDeviceId,
                                             onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
                                             onExitFullscreen = exitFullscreen,
+                                            // Only when there is something else to browse.
+                                            onNextImage = viewModel::showNextImage.takeIf { viewModel.imageFiles.size > 1 },
+                                            onPreviousImage = viewModel::showPreviousImage.takeIf { viewModel.imageFiles.size > 1 },
                                             showSettingsMenu = remoteControlBounds == null,
                                             onAudioDevicesKnown = { videoAudioDevices = it },
                                         )

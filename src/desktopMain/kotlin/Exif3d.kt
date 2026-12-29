@@ -19,6 +19,7 @@ object Exif3dFlagsCache {
     private val cache = ConcurrentHashMap<String, Entry>()
 
     fun get(file: File): Flags {
+        if (file.extension.lowercase() in VideoExtensions) return Flags(favorite = false, warning = false) // no EXIF
         val lastModified = file.lastModified()
         cache[file.path]?.takeIf { it.lastModified == lastModified }?.let { return it.flags }
         // One parse for both flags; an unreadable file reads as neither (see Exif3d's error handling).

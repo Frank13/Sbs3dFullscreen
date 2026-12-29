@@ -1,3 +1,5 @@
+import fr.camera3d.camera.shared.EyeSide
+import fr.camera3d.camera.shared.StereoDeleteKind
 import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,9 +64,9 @@ data class AlignToast(
  * characteristics") across - see SavedFile/Exif.copyExif, whose failure message this carries
  * verbatim for display. Defaults to null so callers that save without going through that
  * pipeline (e.g. nothing currently) don't need to pass it. [readFailed]: same meaning as
- * [AlignToast.readFailed].
+ * [AlignToast.readFailed]. [deleteFailed]: a delete, not a save, failed.
  */
-data class SaveToast(val success: Boolean, val token: Int, val exifError: String? = null, val readFailed: Boolean = false)
+data class SaveToast(val success: Boolean, val token: Int, val exifError: String? = null, val readFailed: Boolean = false, val deleteFailed: Boolean = false)
 
 enum class VideoAlignResult { SAVED, NO_MATCH, VLC_MISSING, FAILED }
 
@@ -440,11 +442,16 @@ class AppViewModel(
         if (target != null) {
             currentImageIndex = target
             photoTools.resetAll()
+            updateViewerScreen()
         }
     }
 
-    /** Opens [files] in the viewer; returns false (raising the VLC-missing sheet) if the first is a video and VLC is absent. */
-    fun onFilesChosen(files: List<File>): Boolean {
+    /**
+     * Opens [chosenFiles] in the viewer, without the left/right videos whose first frames photo is chosen too (see
+     * [hideEyeVideos]); returns false (raising the VLC-missing sheet) if the first is a video and VLC is absent.
+     */
+    fun onFilesChosen(chosenFiles: List<File>): Boolean {
+        val files = browsableFiles(hideEyeVideos(chosenFiles))
         if (files.firstOrNull()?.extension?.lowercase() in VideoExtensions && !requireVlc()) return false
         playingPlaylist = null
         imageFiles = files
@@ -453,12 +460,36 @@ class AppViewModel(
         awaitingPlaylistStart = false
         photoTools.resetAll()
         if (anyPhotoFilterActive) snapToVisiblePhoto()
-        screen = if (files.firstOrNull()?.extension?.lowercase() in VideoExtensions) {
-            Screen.VideoView
-        } else {
-            Screen.ImageView
-        }
+        screen = viewerScreenOf(currentImage)
         return true
+    }
+
+    private fun isVideo(file: File?) = file?.extension?.lowercase() in VideoExtensions
+
+    private fun viewerScreenOf(file: File?) = if (isVideo(file)) Screen.VideoView else Screen.ImageView
+
+    /** [files] without the videos if VLC isn't there to play them, so that Next/Previous never lands on one. */
+    private fun browsableFiles(files: List<File>): List<File> =
+        if (files.none(::isVideo) || Vlc.isInstalled()) files else files.filterNot(::isVideo)
+
+    /**
+     * Outside a playlist (which always stays on Screen.ImageView), switches between ImageView and VideoView after
+     * [currentImageIndex] moved, since photos and videos are browsed together.
+     */
+    private fun updateViewerScreen() {
+        if (playingPlaylist != null || (screen != Screen.ImageView && screen != Screen.VideoView)) return
+        val newScreen = viewerScreenOf(currentImage)
+        if (newScreen == screen) return
+        // Leaving ImageScreen: its past toasts would flash again when coming back to a photo.
+        if (newScreen == Screen.VideoView) clearViewerToasts()
+        screen = newScreen
+    }
+
+    private fun clearViewerToasts() {
+        alignToast = null
+        saveToast = null
+        share.clearToast()
+        videoAlignToast = null
     }
 
     /**
@@ -583,26 +614,23 @@ class AppViewModel(
     }
 
     /**
-     * Opens [group]'s file at [index] fullscreen; Left/Right then navigate the same-type files
-     * (photos or videos) within that group only - a mixed group's photos and videos aren't
-     * interleaved into one navigation session, since ImageView/VideoView are two different
-     * screens the raw file browsing flow doesn't switch between mid-session (unlike a playlist
-     * slideshow, which stays on Screen.ImageView throughout and branches per playlistItem.isVideo).
+     * Opens [group]'s file at [index] fullscreen; Left/Right then navigate the photos and videos of
+     * that group only, switching between ImageView and VideoView (see [updateViewerScreen]).
      */
     fun openGalleryImage(group: GalleryGroup, index: Int): Boolean {
         val tapped = group.files.getOrNull(index) ?: return false
         val isVideo = isVideoFilename(tapped.name)
         if (isVideo && !requireVlc()) return false
-        val sameTypeFiles = group.files.filter { isVideoFilename(it.name) == isVideo }
+        val files = browsableFiles(group.files)
         playingPlaylist = null
-        imageFiles = sameTypeFiles
-        currentImageIndex = sameTypeFiles.indexOf(tapped)
+        imageFiles = files
+        currentImageIndex = files.indexOf(tapped)
         isAutomatedPlaylist = false
         awaitingPlaylistStart = false
         photoTools.resetAll()
         if (!isVideo && anyPhotoFilterActive) snapToVisiblePhoto()
         gallery.markEntered()
-        screen = if (isVideo) Screen.VideoView else Screen.ImageView
+        screen = viewerScreenOf(currentImage)
         return true
     }
 
@@ -1019,21 +1047,40 @@ class AppViewModel(
         videoAlignProgress = 0f
         try {
             val windowMode = alignWindowMode
-            withContext(Dispatchers.IO) {
+            val aligned = withContext(Dispatchers.IO) {
                 try {
                     val video = StereoVideoAlign.align(file, mode, windowMode, onProgress = { videoAlignProgress = it }, isCancelled = { videoAlignCancelled })
                     if (video == null) report(VideoAlignResult.NO_MATCH) else report(VideoAlignResult.SAVED, video.name)
+                    video
                 } catch (_: CancellationException) {
                     logOutcome("cancelled") // by the user: nothing to tell them
+                    null
                 } catch (e: IOException) {
                     System.err.println("Video alignment failed: ${e.message}")
                     report(VideoAlignResult.FAILED)
+                    null
                 }
             }
+            if (aligned != null) insertAlignedVideo(file, aligned)
             if (screen == Screen.Gallery) gallery.refresh()
         } finally {
             videoAlignProgress = null
         }
+    }
+
+    /**
+     * Makes [video], just aligned from the first frames [photo], reachable with Next/Previous: after [photo] and its
+     * previous versions, as in the gallery. Does nothing if [photo] isn't among the browsed files anymore.
+     */
+    internal fun insertAlignedVideo(photo: File, video: File) {
+        val photoIndex = imageFiles.indexOf(photo)
+        if (playingPlaylist != null || photoIndex == -1 || video in imageFiles) return
+        val baseName = photo.name.substringBefore("__") + "_"
+        var index = photoIndex + 1
+        while (index < imageFiles.size && imageFiles[index].name.let { it.startsWith(baseName) && it.lowercase() < video.name.lowercase() }) index++
+        val current = currentImageIndex
+        imageFiles = imageFiles.toMutableList().apply { add(index, video) }
+        if (current >= index) currentImageIndex = current + 1 // the user may have moved on meanwhile
     }
 
     fun cancelVideoAlign() {
@@ -1094,43 +1141,55 @@ class AppViewModel(
         }) { file -> kind?.let { AutoAlign.saveAligned(file, it, alignWindowMode) } }
     }
 
-    /** Which eye-half to keep as a standalone 2D photo when deleting an unedited stereo pair - see [performDeleteCurrentImage]. */
-    enum class KeepHalfSide { LEFT, RIGHT }
-
     /** What asked for a delete: the info panel's button or the Del key (analytics only). */
     enum class DeleteSource { BUTTON, KEY }
 
+    /** Replaced in the tests, which must not fill the real Recycle Bin. */
+    internal var recycle: (File) -> Boolean = ::moveToRecycleBin
+
     /**
-     * Deletes the currently shown photo by moving it to the Windows Recycle Bin (see
-     * [moveToRecycleBin]), so a mistaken delete can be restored. With [keepHalf] set (InfoPanel's delete tool
-     * offers this only for an unedited "_raw" photo - see GalleryScreen.kt's rawEditedLabel), that
-     * eye-half is first saved as a standalone 2D JPEG via [KeepHalf.saveHalf] (same file-naming/
-     * EXIF-copy step every save path uses) and swapped into the current slot, triggering [saveToast]
-     * like performSaveCrop/performSaveManualAlign/etc.; with [keepHalf] null the photo is simply
-     * removed from [imageFiles] and disk with no replacement - same shape as playlistEditor's
-     * deleteItem - landing on whichever photo is now at the same index (the previous one if the
-     * deletion emptied the tail), or closing the viewer if the list becomes empty. No toast for
-     * this path: the photo disappearing from the list is its own feedback, and a failed disk
-     * delete (e.g. a locked file) simply leaves the photo in place rather than desyncing the list
-     * from disk.
+     * Deletes the currently shown photo by moving it to the Windows Recycle Bin (see [moveToRecycleBin]), so a
+     * mistaken delete can be restored. The first frames photo of a stereo video takes its left and right videos with
+     * it: [StereoDelete] tells which files go. [keep] keeps one eye:
+     *  - of a stereo video: its video simply stays in the folder;
+     *  - of an unedited photo: it is first saved as a standalone 2D JPEG via [KeepHalf.saveHalf] and swapped into the
+     *    current slot, triggering [saveToast] like the other saves.
+     * Otherwise the photo is removed from [imageFiles], landing on whichever photo is now at the same index (the
+     * previous one if the deletion emptied the tail), or closing the viewer if the list becomes empty. No toast then:
+     * the photo disappearing is its own feedback. A failed delete (e.g. a locked file) leaves the photo in place,
+     * with an error toast.
      */
-    suspend fun performDeleteCurrentImage(source: DeleteSource, keepHalf: KeepHalfSide? = null) {
+    suspend fun performDeleteCurrentImage(source: DeleteSource, keep: EyeSide? = null) {
         if (!canEditPhotos) return
         val file = currentImage ?: return
         isAligning = true
         try {
-            if (keepHalf != null) {
-                val attempt = withContext(Dispatchers.IO) { tryReadPhoto { KeepHalf.saveHalf(file, keepHalf == KeepHalfSide.LEFT) } }
+            val delete = withContext(Dispatchers.IO) { stereoDeleteOf(file) }
+            // The video to keep may have disappeared since the dialog; the alignment in progress may be reading the videos.
+            if ((keep != null && keep !in delete.keepableEyes) ||
+                (delete.kind == StereoDeleteKind.VIDEO && videoAlignProgress != null)
+            ) {
+                reportDeleteFailed()
+                return
+            }
+            var savedEye: File? = null
+            if (keep != null && delete.kind == StereoDeleteKind.RAW_PHOTO) {
+                val attempt = withContext(Dispatchers.IO) { tryReadPhoto { KeepHalf.saveHalf(file, keep == EyeSide.LEFT) } }
                 val saved = attempt.value
                 reportSaveResult(saved != null, saved?.exifError, readFailed = attempt.readFailed)
-                if (saved == null) return
-                withContext(Dispatchers.IO) { moveToRecycleBin(file) }
-                imageFiles = imageFiles.toMutableList().apply { this[currentImageIndex] = saved.file }
+                savedEye = saved?.file ?: return
+            }
+            val deleted = withContext(Dispatchers.IO) {
+                delete.filesToDelete(keep).all { recycle(File(file.absoluteFile.parentFile, it)) }
+            }
+            if (savedEye != null) {
+                imageFiles = imageFiles.toMutableList().apply { this[currentImageIndex] = savedEye }
                 photoTools.resetAll()
-                Analytics.logEvent("photo_delete", mapOf("keep_half" to keepHalf.name.lowercase(), "source" to source.name.lowercase()))
             } else {
-                val deleted = withContext(Dispatchers.IO) { moveToRecycleBin(file) }
-                if (!deleted) return
+                if (!deleted) {
+                    reportDeleteFailed()
+                    return
+                }
                 val newFiles = imageFiles.toMutableList().apply { removeAt(currentImageIndex) }
                 imageFiles = newFiles
                 if (newFiles.isEmpty()) {
@@ -1138,12 +1197,24 @@ class AppViewModel(
                 } else {
                     currentImageIndex = currentImageIndex.coerceAtMost(newFiles.lastIndex)
                     photoTools.resetAll()
+                    updateViewerScreen()
                 }
-                Analytics.logEvent("photo_delete", mapOf("keep_half" to "none", "source" to source.name.lowercase()))
             }
+            Analytics.logEvent(
+                "photo_delete",
+                mapOf(
+                    "keep_half" to (keep?.name?.lowercase() ?: "none"),
+                    "source" to source.name.lowercase(),
+                    "type" to if (delete.kind == StereoDeleteKind.VIDEO) "video" else "photo",
+                ),
+            )
         } finally {
             isAligning = false
         }
+    }
+
+    private fun reportDeleteFailed() {
+        saveToast = SaveToast(success = false, token = ++saveToastCounter, deleteFailed = true)
     }
 
     /**
@@ -1366,10 +1437,7 @@ class AppViewModel(
         // Otherwise the stale toast re-flashes on next open: leaving ImageView recreates the whole
         // Window (see Main.kt's key(undecorated)), which resets StereoToast's remembered visibility
         // but not this still-non-null trigger, so its LaunchedEffect fires again on first composition.
-        alignToast = null
-        saveToast = null
-        share.clearToast()
-        videoAlignToast = null
+        clearViewerToasts()
         screen = when {
             playlistEditor.editing != null -> Screen.PlaylistEdit
             gallery.enteredFromGallery -> {
@@ -1448,6 +1516,7 @@ class AppViewModel(
         currentImageIndex = nextIndex
         startEndSlideCreditsIfPlaced()
         photoTools.resetAll()
+        updateViewerScreen()
         trackPlaylistPhotoViewedIfApplicable()
     }
 
@@ -1463,6 +1532,7 @@ class AppViewModel(
         currentImageIndex = previousIndex
         creditsSlideIndex = null
         photoTools.resetAll()
+        updateViewerScreen()
         trackPlaylistPhotoViewedIfApplicable()
     }
 

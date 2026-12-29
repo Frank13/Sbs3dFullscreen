@@ -19,9 +19,10 @@ data class GalleryGroup(val relativePath: String, val displayName: String, val f
 /**
  * Hides both videos (one per eye) of each stereo video recorded by CameraSync3D among the [files] of a
  * folder: like in CameraSync3D's gallery, its first frames photo stands for it. Nothing is hidden if one
- * of the 3 files is missing. See VideoNaming for their names.
+ * of the 3 files is missing. See VideoNaming for their names. Also applied to the files picked on Welcome
+ * (AppViewModel.onFilesChosen), so that Next/Previous skip these videos too.
  */
-private fun hideEyeVideos(files: List<File>): List<File> {
+internal fun hideEyeVideos(files: List<File>): List<File> {
     val names = files.mapTo(mutableSetOf()) { it.name }
     val hidden = names.map(VideoNaming::eyeVideoNames).filter { it.isNotEmpty() && names.containsAll(it) }.flatten().toSet()
     return files.filter { it.name !in hidden }
