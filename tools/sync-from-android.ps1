@@ -13,8 +13,8 @@
     source's package-relative path.
 
     Also warns if these have drifted between the two projects:
-      - Jackson (tools.jackson.*): Desc3d.kt/YamlPlaylistFormat.kt are only wire-compatible
-        between apps if both sides serialize/deserialize with the same version.
+      - kotlinx-serialization-json and snakeyaml-engine: they parse the EXIF3D JSON (Desc3d.kt) and the playlist
+        YAML (YamlPlaylistFormat.kt), which both apps must read the same way.
       - OpenCV: AutoAlignCore.kt and SpmAlignCore.kt call OpenCV 5-specific packages (org.opencv.features,
         org.opencv.geometry); a version drift could mean mismatched APIs or algorithm behavior
         between the two apps' auto-align results.
@@ -153,7 +153,7 @@ function Test-ForbiddenImportLine([string]$line) {
     return $true
 }
 
-# --- Jackson version check ---
+# --- JSON and YAML parsers version check ---
 # CameraSync3D declares its dependencies through the Gradle version catalog
 # (gradle\libs.versions.toml) rather than as inline "group:name:version" strings, so resolve
 # "group:name" -> version from there.
@@ -174,47 +174,24 @@ function Get-AndroidCatalogLibraries([string]$projectPath) {
 }
 $androidCatalog = Get-AndroidCatalogLibraries $AndroidProjectPath
 
-# Desc3d.kt/YamlPlaylistFormat.kt are only wire-compatible between the two apps if both serialize
-# with the same Jackson version, so a drift here is worth flagging even though it can't break the
-# sync/copy itself.
-function Get-JacksonVersions([string]$buildFilePath) {
-    $versions = @{}
-    if (-not (Test-Path $buildFilePath)) { return $versions }
-    $content = Get-Content -Path $buildFilePath -Raw
-    foreach ($m in [regex]::Matches($content, '(tools\.jackson\.[\w.]+:[\w-]+):(\d+(?:\.\d+)+)')) {
-        $versions[$m.Groups[1].Value] = $m.Groups[2].Value
-    }
-    return $versions
-}
-
 $androidBuildFile = Join-Path $AndroidProjectPath "app\build.gradle"
 $desktopBuildFile = Join-Path $repoRoot "build.gradle.kts"
-$androidJackson = Get-JacksonVersions $androidBuildFile
-foreach ($key in $androidCatalog.Keys) {
-    if ($key -like 'tools.jackson.*') { $androidJackson[$key] = $androidCatalog[$key] }
-}
 # sbs3Dfullscreen also declares its dependencies in gradle\libs.versions.toml (same catalog format).
-$desktopJackson = @{}
 $desktopCatalog = Get-AndroidCatalogLibraries $repoRoot
-foreach ($key in $desktopCatalog.Keys) {
-    if ($key -like 'tools.jackson.*') { $desktopJackson[$key] = $desktopCatalog[$key] }
-}
 
-$jacksonCoords = @($androidJackson.Keys) + @($desktopJackson.Keys) | Select-Object -Unique
-if ($jacksonCoords.Count -eq 0) {
-    Write-Warning "Could not find any tools.jackson.* dependency declarations in either build file - skipping version check."
-}
-foreach ($coord in $jacksonCoords) {
-    $androidVersion = $androidJackson[$coord]
-    $desktopVersion = $desktopJackson[$coord]
-    if ($androidVersion -and $desktopVersion -and $androidVersion -ne $desktopVersion) {
-        Write-Warning "Jackson version mismatch for ${coord}: CameraSync3D uses $androidVersion, sbs3Dfullscreen uses $desktopVersion. Update gradle\libs.versions.toml to match - otherwise EXIF3D/playlist YAML data written by one app may not round-trip through the other."
-    } elseif ($androidVersion -and -not $desktopVersion) {
+# Desc3d.kt/YamlPlaylistFormat.kt parse the data exchanged between the two apps with these libraries, so a drift here
+# is worth flagging even though it can't break the sync/copy itself.
+foreach ($coord in @("org.jetbrains.kotlinx:kotlinx-serialization-json", "org.snakeyaml:snakeyaml-engine")) {
+    $androidVersion = $androidCatalog[$coord]
+    $desktopVersion = $desktopCatalog[$coord]
+    if (-not $androidVersion) {
+        Write-Warning "${coord} not found in CameraSync3D's gradle\libs.versions.toml - skipping its version check."
+    } elseif (-not $desktopVersion) {
         Write-Warning "${coord} ($androidVersion) is declared in CameraSync3D but not in sbs3Dfullscreen's gradle\libs.versions.toml."
-    } elseif ($desktopVersion -and -not $androidVersion) {
-        Write-Warning "${coord} ($desktopVersion) is declared in sbs3Dfullscreen but not found in CameraSync3D's build.gradle."
+    } elseif ($androidVersion -ne $desktopVersion) {
+        Write-Warning "Version mismatch for ${coord}: CameraSync3D uses $androidVersion, sbs3Dfullscreen uses $desktopVersion. Update gradle\libs.versions.toml to match - otherwise EXIF3D/playlist YAML data written by one app may not round-trip through the other."
     } else {
-        Write-Host "Jackson version OK: $coord = $androidVersion"
+        Write-Host "Version OK: $coord = $androidVersion"
     }
 }
 

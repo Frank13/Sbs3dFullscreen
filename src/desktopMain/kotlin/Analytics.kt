@@ -2,7 +2,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import tools.jackson.module.kotlin.jacksonObjectMapper
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.awt.GraphicsEnvironment
 import java.net.HttpURLConnection
 import java.net.URI
@@ -42,6 +46,17 @@ private object ClientIdPreference {
     }
 }
 
+/** JSON of a map, list, number, boolean, string or null; the text of anything else. */
+internal fun Any?.toJsonElement(): JsonElement = when (this) {
+    null -> JsonNull
+    is Map<*, *> -> JsonObject(entries.associate { (key, value) -> key.toString() to value.toJsonElement() })
+    is Iterable<*> -> JsonArray(map { it.toJsonElement() })
+    is Boolean -> JsonPrimitive(this)
+    // NaN and infinity are not valid JSON numbers
+    is Number -> if (toDouble().isFinite()) JsonPrimitive(this) else JsonPrimitive(toString())
+    else -> JsonPrimitive(toString())
+}
+
 /**
  * Sends usage events to Google Analytics 4 via its Measurement Protocol (plain HTTPS POST) -
  * there is no native GA SDK for desktop JVM apps. Nothing is ever sent unless the user granted
@@ -63,7 +78,6 @@ object Analytics {
     // machines ("Unable to establish loopback connection", seen on Store installs) - and since
     // that happened in this object's initializer, it crashed the app at startup.
     private const val TimeoutMillis = 5_000
-    private val mapper = jacksonObjectMapper()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CrashReporting.coroutineHandler)
 
     // One id per app run, not persisted - lets GA4 group the events of a single launch into one
@@ -194,7 +208,7 @@ object Analytics {
             osCountry?.let { put("user_location", mapOf("country_id" to it)) }
             put("events", events)
         }
-        val json = mapper.writeValueAsString(body)
+        val json = body.toJsonElement().toString()
         scope.launch {
             try {
                 val path = if (validate) "debug/mp/collect" else "mp/collect"

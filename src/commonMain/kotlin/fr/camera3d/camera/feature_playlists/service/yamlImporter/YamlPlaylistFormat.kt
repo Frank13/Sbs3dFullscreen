@@ -9,8 +9,13 @@ import fr.camera3d.camera.feature_playlists.domain.Playlist
 import fr.camera3d.camera.feature_playlists.domain.PlaylistFonts
 import fr.camera3d.camera.feature_playlists.domain.TextFontFamily
 import fr.camera3d.camera.feature_playlists.domain.TextStyleConfig
-import tools.jackson.databind.JsonNode
-import tools.jackson.dataformat.yaml.YAMLMapper
+import org.snakeyaml.engine.v2.api.LoadSettings
+import org.snakeyaml.engine.v2.api.lowlevel.Compose
+import org.snakeyaml.engine.v2.nodes.MappingNode
+import org.snakeyaml.engine.v2.nodes.Node
+import org.snakeyaml.engine.v2.nodes.ScalarNode
+import org.snakeyaml.engine.v2.nodes.SequenceNode
+import org.snakeyaml.engine.v2.nodes.Tag
 
 /**
  * DEFINITION OF THE YAML FORMAT TO STORE PLAYLISTS
@@ -154,10 +159,10 @@ fun getYamlPlaylistFromYaml(yamlDocument : String): YamlPlaylistV1{
     // Unknown properties are ignored, not fatal: an index written by a newer app version (CameraSync3D or
     // SBS 3D Viewer) that added a field must still load here - otherwise the parse failure made
     // Playlist.loadPlaylist fall back to a bare disk scan, and the next save wiped the whole index.
-    // The YAML is read as a tree and mapped by hand, NOT with mapper.readValue(yaml, YamlPlaylistV1::class.java):
-    // Jackson 3 data binding calls Class.isRecord() (Android 14+ only) and crashes on older Android versions.
-    val root = YAMLMapper.builder().build().readTree(yamlDocument)
-    if (root == null || !root.isObject) throw Exception("playlist index is not a YAML mapping")
+    // The YAML is read as a tree and mapped by hand: a malformed optional field gets its default value instead of
+    // losing the whole index.
+    val root = Compose(LoadSettings.builder().build()).composeAllFromString(yamlDocument).firstOrNull()
+    if (root !is MappingNode) throw Exception("playlist index is not a YAML mapping")
     val playlist = root.toYamlPlaylistV1()
     if (playlist.formatVersion != 1.0f){
         throw Exception("expected version 1.0")
@@ -167,7 +172,7 @@ fun getYamlPlaylistFromYaml(yamlDocument : String): YamlPlaylistV1{
     }
 }
 
-private fun JsonNode.toYamlPlaylistV1(): YamlPlaylistV1 {
+private fun Node.toYamlPlaylistV1(): YamlPlaylistV1 {
     val d = YamlPlaylistV1(formatVersion = 1.0f, name = "") // only used for the default values
     return YamlPlaylistV1(
         formatVersion = floatOrNull("formatVersion") ?: throw Exception("missing formatVersion"),
@@ -182,7 +187,7 @@ private fun JsonNode.toYamlPlaylistV1(): YamlPlaylistV1 {
         subtitleStyle = prop("subtitleStyle")?.toYamlTextStyleV1(),
         isAutomated = booleanOrNull("isAutomated") ?: d.isAutomated,
         scrollSpeedLimitPercent = floatOrNull("scrollSpeedLimitPercent") ?: d.scrollSpeedLimitPercent,
-        soundtrack = prop("soundtrack")?.takeIf { it.isArray }?.values()?.mapNotNull { it.scalarString() } ?: d.soundtrack,
+        soundtrack = (prop("soundtrack") as? SequenceNode)?.value?.mapNotNull { it.scalarString() } ?: d.soundtrack,
         credits = stringOrNull("credits") ?: d.credits,
         creditsZ = floatOrNull("creditsZ") ?: d.creditsZ,
         creditsStyle = prop("creditsStyle")?.toYamlTextStyleV1(),
@@ -190,11 +195,11 @@ private fun JsonNode.toYamlPlaylistV1(): YamlPlaylistV1 {
         isCommentTts = booleanOrNull("isCommentTts") ?: d.isCommentTts,
         ttsLanguage = stringOrNull("ttsLanguage") ?: d.ttsLanguage,
         embedFonts = booleanOrNull("embedFonts") ?: d.embedFonts,
-        photos = prop("photos")?.takeIf { it.isArray }?.values()?.map { it.toYamlPlaylistItemV1() } ?: d.photos,
+        photos = (prop("photos") as? SequenceNode)?.value?.map { it.toYamlPlaylistItemV1() } ?: d.photos,
     )
 }
 
-private fun JsonNode.toYamlPlaylistItemV1(): YamlPlaylistItemV1 {
+private fun Node.toYamlPlaylistItemV1(): YamlPlaylistItemV1 {
     val d = YamlPlaylistItemV1(filename = "") // only used for the default values
     return YamlPlaylistItemV1(
         filename = stringOrNull("filename") ?: throw Exception("missing photo filename"),
@@ -213,8 +218,8 @@ private fun JsonNode.toYamlPlaylistItemV1(): YamlPlaylistItemV1 {
 }
 
 /** "commentStyle : {}" gives a style with only defaults (not null), see PlaylistToYAML */
-private fun JsonNode.toYamlTextStyleV1(): YamlTextStyleV1? {
-    if (!isObject) return null
+private fun Node.toYamlTextStyleV1(): YamlTextStyleV1? {
+    if (this !is MappingNode) return null
     return YamlTextStyleV1(
         font = stringOrNull("font"),
         fontFamily = stringOrNull("fontFamily"),
@@ -236,25 +241,24 @@ private fun JsonNode.toYamlTextStyleV1(): YamlTextStyleV1? {
     )
 }
 
-/** value of property [name], null if absent or YAML null (e.g. "comment :" with no value) */
-private fun JsonNode.prop(name: String): JsonNode? = get(name)?.takeUnless { it.isNull || it.isMissingNode }
+/** value of property [name] (the last one if duplicated), null if absent or YAML null (e.g. "comment :" with no value) */
+private fun Node.prop(name: String): Node? =
+    (this as? MappingNode)?.value?.lastOrNull { (it.keyNode as? ScalarNode)?.value == name }?.valueNode?.takeUnless { it.tag == Tag.NULL }
 
-/** text of a scalar node (a number or boolean gives its YAML text), null for a mapping or a list */
-private fun JsonNode.scalarString(): String? = if (isValueNode && !isNull) asString() else null
+/** text of a scalar node (a number or boolean gives its YAML text), null for YAML null, a mapping or a list */
+private fun Node.scalarString(): String? = (this as? ScalarNode)?.takeUnless { it.tag == Tag.NULL }?.value
 
-private fun JsonNode.stringOrNull(name: String): String? = prop(name)?.scalarString()
+private fun Node.stringOrNull(name: String): String? = prop(name)?.scalarString()
 
-private fun JsonNode.floatOrNull(name: String): Float? =
-    prop(name)?.let { if (it.isNumber) it.floatValue() else it.scalarString()?.trim()?.toFloatOrNull() }
+private fun Node.floatOrNull(name: String): Float? = stringOrNull(name)?.trim()?.toFloatOrNull()
 
-private fun JsonNode.intOrNull(name: String): Int? =
-    prop(name)?.let { if (it.isNumber) it.intValue() else it.scalarString()?.trim()?.toIntOrNull() }
+private fun Node.intOrNull(name: String): Int? =
+    stringOrNull(name)?.trim()?.let { it.toIntOrNull() ?: it.toDoubleOrNull()?.toInt() }
 
-private fun JsonNode.longOrNull(name: String): Long? =
-    prop(name)?.let { if (it.isNumber) it.longValue() else it.scalarString()?.trim()?.toLongOrNull() }
+private fun Node.longOrNull(name: String): Long? =
+    stringOrNull(name)?.trim()?.let { it.toLongOrNull() ?: it.toDoubleOrNull()?.toLong() }
 
-private fun JsonNode.booleanOrNull(name: String): Boolean? =
-    prop(name)?.let { if (it.isBoolean) it.booleanValue() else it.scalarString()?.trim()?.toBooleanStrictOrNull() }
+private fun Node.booleanOrNull(name: String): Boolean? = stringOrNull(name)?.trim()?.lowercase()?.toBooleanStrictOrNull()
 
 /**
  * Returns a YAML string representing the Playlist. Every user-provided string goes through

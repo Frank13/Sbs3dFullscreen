@@ -3,9 +3,10 @@ package fr.camera3d.camera.shared
 // SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
 // Must stay free of android.* / desktop-only imports. Sync via tools/sync-from-android.ps1.
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import tools.jackson.databind.JsonNode
-import tools.jackson.module.kotlin.jacksonObjectMapper
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.roundToLong
 
 /**
@@ -13,9 +14,6 @@ import kotlin.math.roundToLong
  * Serialized as JSON into the standard "ImageDescription" EXIF tag (see Exif3d)
  */
 
-private val mapper = jacksonObjectMapper()
-
-@JsonIgnoreProperties(ignoreUnknown = true)
 data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode : String="", val deviceCount : Int=2, val favorite: Boolean = false, val warning: Boolean = false, val warningComment: String = "", val hasLegend: Boolean = false, val isPhantogram: Boolean = false, val phantogramTiltDeg: Int = -1,
                   val captureTiming: String = "",
                   // signed gap (right - left) between the hardware capture timestamps of the two phones, in microseconds, null when unknown
@@ -66,10 +64,9 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
             if (json=="") return Desc3d()
             // else parse the json string
             try {
-                // Tree parsing + manual mapping, NOT mapper.readValue(json, Desc3d::class.java): Jackson 3 data
-                // binding calls Class.isRecord() (Android 14+ only) and crashes on older Android versions
-                val node = mapper.readTree(json)
-                if (node == null || !node.isObject) return Desc3d()
+                // Tree parsing + manual mapping, NOT a @Serializable class: a malformed field must only lose its own
+                // value, not the whole description
+                val node = Json.parseToJsonElement(json) as? JsonObject ?: return Desc3d()
                 val d = Desc3d()
                 val captureTiming = node.stringOr("captureTiming", d.captureTiming)
                 return Desc3d(
@@ -86,7 +83,7 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                     captureTiming = captureTiming,
                     hardwareClockGapUs = node.longOrNull("hardwareClockGapUs") ?: legacyGapUs(captureTiming),
                     globalDisparityPercent = node.doubleOrNull("globalDisparityPercent"),
-                    halfWidth = node.prop("halfWidth")?.let { node.booleanOr("halfWidth", false) },
+                    halfWidth = node.scalar("halfWidth")?.let { node.booleanOr("halfWidth", false) },
                 )
             }
             catch (e: Exception) {
@@ -110,24 +107,23 @@ private fun escapeJson(text: String): String = buildString {
     }
 }
 
-/** value of property [name], null if absent or JSON null */
-private fun JsonNode.prop(name: String): JsonNode? = get(name)?.takeUnless { it.isNull || it.isMissingNode }
+/** text of the scalar property [name] (quoted or not), null if absent, JSON null, an object or an array */
+private fun JsonObject.scalar(name: String): String? = (get(name) as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
 
-private fun JsonNode.stringOr(name: String, default: String): String = prop(name)?.asString(default) ?: default
+private fun JsonObject.stringOr(name: String, default: String): String = scalar(name) ?: default
 
-private fun JsonNode.intOr(name: String, default: Int): Int =
-    prop(name)?.let { if (it.isNumber) it.intValue() else it.asString().trim().toIntOrNull() } ?: default
+private fun JsonObject.intOr(name: String, default: Int): Int =
+    scalar(name)?.trim()?.let { it.toIntOrNull() ?: it.toDoubleOrNull()?.toInt() } ?: default
 
-private fun JsonNode.longOrNull(name: String): Long? =
-    prop(name)?.let { if (it.isNumber) it.longValue() else it.asString().trim().toLongOrNull() }
+private fun JsonObject.longOrNull(name: String): Long? =
+    scalar(name)?.trim()?.let { it.toLongOrNull() ?: it.toDoubleOrNull()?.toLong() }
 
-private fun JsonNode.doubleOrNull(name: String): Double? =
-    prop(name)?.let { if (it.isNumber) it.doubleValue() else it.asString().trim().toDoubleOrNull() }
+private fun JsonObject.doubleOrNull(name: String): Double? = scalar(name)?.trim()?.toDoubleOrNull()
 
 /** older photos store the gap in nanoseconds inside captureTiming ("gapNs=412345;...") */
 private fun legacyGapUs(captureTiming: String): Long? =
     captureTiming.split(";").firstOrNull { it.startsWith("gapNs=") }
         ?.substringAfter("=")?.toLongOrNull()?.let { (it / 1000.0).roundToLong() }
 
-private fun JsonNode.booleanOr(name: String, default: Boolean): Boolean =
-    prop(name)?.let { if (it.isBoolean) it.booleanValue() else it.asString().trim().toBooleanStrictOrNull() } ?: default
+private fun JsonObject.booleanOr(name: String, default: Boolean): Boolean =
+    scalar(name)?.trim()?.toBooleanStrictOrNull() ?: default

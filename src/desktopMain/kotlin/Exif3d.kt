@@ -1,5 +1,6 @@
 import fr.camera3d.camera.shared.Desc3d
-import tools.jackson.module.kotlin.jacksonObjectMapper
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -121,10 +122,8 @@ object Exif3d {
     private fun hasForeignDescription(file: File): Boolean {
         val text = runCatching { Exif.getExifTag(file, "ImageDescription") }.getOrNull()
         if (text.isNullOrBlank()) return false
-        return runCatching { jsonMapper.readTree(text).isObject }.getOrDefault(false).not()
+        return runCatching { Json.parseToJsonElement(text) is JsonObject }.getOrDefault(false).not()
     }
-
-    private val jsonMapper = jacksonObjectMapper()
 
     /** Success(null) when the file simply has no Desc3d; Failure when its EXIF can't be read/parsed. */
     private fun readDesc(file: File): Result<Desc3d?> = runCatching {

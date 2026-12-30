@@ -48,10 +48,11 @@ kotlin {
                 // CameraSync3D's playlist screens use, for a matching look on desktop.
                 implementation(libs.compose.material.icons.extended)
                 implementation(libs.compose.components.resources)
-                // Jackson: same coordinates/version as CameraSync3D (see gradle/libs.versions.toml) (the companion Android app) so the
-                // EXIF3D (Desc3d) and playlist YAML formats stay wire-compatible between the two apps.
-                implementation(libs.jackson.module.kotlin)
-                implementation(libs.jackson.dataformat.yaml)
+                // JSON (EXIF3D Desc3d) and YAML (playlists) parsers of the files shared with CameraSync3D (the companion
+                // Android app): same versions, see gradle/libs.versions.toml. Only the JSON tree API is used, so the
+                // serialization compiler plugin isn't needed.
+                implementation(libs.kotlinx.serialization.json)
+                implementation(libs.snakeyaml.engine)
                 // Same coordinates as CameraSync3D's app/build.gradle, so the shared playlist item
                 // Composable (synced from Android) can use coil3.compose.SubcomposeAsyncImage identically
                 // on both platforms.

@@ -69,7 +69,6 @@ private val openSourceLibraries = listOf(
     OpenSourceLibrary("kotlinx.coroutines", "Apache License 2.0"),
     OpenSourceLibrary("JetBrains Compose Multiplatform", "Apache License 2.0"),
     OpenSourceLibrary("Material Icons Extended", "Apache License 2.0"),
-    OpenSourceLibrary("Jackson (jackson-module-kotlin, jackson-dataformat-yaml)", "Apache License 2.0"),
     OpenSourceLibrary("Coil", "Apache License 2.0"),
     OpenSourceLibrary("Reorderable (sh.calvin.reorderable)", "Apache License 2.0"),
     OpenSourceLibrary("Apache Commons Imaging", "Apache License 2.0"),

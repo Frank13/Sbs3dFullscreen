@@ -9,9 +9,10 @@ compose = "1.13.0"
 composeHotReload = "1.3.0"
 # Last published version of the Material icon set (no longer released with Compose).
 composeMaterialIcons = "1.7.3"
-# Jackson: same version as CameraSync3D, so the EXIF3D (Desc3d) and playlist YAML formats stay
-# wire-compatible between the two apps (tools/sync-from-android.ps1 checks it).
-jackson = "3.3.0"
+# JSON and YAML parsers of the shared Desc3d.kt / YamlPlaylistFormat.kt: same versions as CameraSync3D, so that both
+# apps read the EXIF3D and playlist formats the same way (tools/sync-from-android.ps1 checks it).
+kotlinxSerialization = "1.13.0"
+snakeyamlEngine = "3.0.1"
 coil = "3.6.3"
 reorderable = "3.1.0"
 kotlinxCoroutines = "1.10.2"
@@ -28,8 +29,8 @@ compose-material3 = { group = "org.jetbrains.compose.material3", name = "materia
 compose-material-icons-extended = { group = "org.jetbrains.compose.material", name = "material-icons-extended", version.ref = "composeMaterialIcons" }
 compose-components-resources = { group = "org.jetbrains.compose.components", name = "components-resources", version.ref = "compose" }
 compose-ui-test-junit4 = { group = "org.jetbrains.compose.ui", name = "ui-test-junit4", version.ref = "compose" }
-jackson-module-kotlin = { group = "tools.jackson.module", name = "jackson-module-kotlin", version.ref = "jackson" }
-jackson-dataformat-yaml = { group = "tools.jackson.dataformat", name = "jackson-dataformat-yaml", version.ref = "jackson" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+snakeyaml-engine = { group = "org.snakeyaml", name = "snakeyaml-engine", version.ref = "snakeyamlEngine" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "kotlinxCoroutines" }
