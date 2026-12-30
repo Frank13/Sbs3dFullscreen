@@ -173,7 +173,7 @@
     <string name="use_playlist_default_value">playlist default value</string>
     <string name="video_align_aspect_current">Current</string>
     <string name="video_align_aspect_section">Aspect ratio (black bars are added if needed)</string>
-    <string name="video_align_button">Align video</string>
+    <string name="video_align_button">Merge and align videos</string>
     <string name="video_align_each_frame_option">Frame-by-frame alignment (slow)</string>
     <string name="video_align_first_frame_option">Same alignment for the whole video (fast)</string>
     <string name="video_align_half_width_option">Squeeze each eye to half width (Half-SBS)</string>

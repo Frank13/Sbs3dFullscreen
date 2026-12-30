@@ -387,13 +387,18 @@ internal fun rawEditedLabel(file: File): String {
 /**
  * User-facing text for [rawEditedLabel]'s marker: "raw"/"edited"/"editedN" are shown verbatim,
  * while the "stereo_issues"/"stereo_issuesN" marker (not a word CameraSync3D users would recognize)
- * is shown as "stereo issues spotting" instead. Of the videos, only the aligned ones
+ * is shown as "stereo issues spotting" instead, and the "video" marker of a stereo video's first
+ * frames as "L/R videos" (one video per eye). Of the videos, only the aligned ones
  * ([SbsVideoExtension]) have a label.
  */
 internal fun rawEditedDisplayLabel(file: File): String {
     if (isVideoFilename(file.name) && !file.name.endsWith(SbsVideoExtension, ignoreCase = true)) return ""
     val label = rawEditedLabel(file)
-    return if (label.startsWith("stereo_issues")) "stereo issues spotting" else label
+    return when {
+        label.startsWith("stereo_issues") -> "stereo issues spotting"
+        label == VideoNaming.LABEL -> "L/R videos"
+        else -> label
+    }
 }
 
 /**
@@ -637,7 +642,7 @@ private fun GalleryThumbnailInfoRow(label: String, info: ThumbnailInfo?, isStere
         }
         if (isStereoVideo) {
             Spacer(Modifier.width(4.dp))
-            // like CameraSync3D's VideoIcon; the "video" label next to it already describes it
+            // like CameraSync3D's VideoIcon; the "L/R videos" label next to it already describes it
             Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(15.dp))
         }
         val legendType = info?.legendType ?: LegendIconType.AddLegend

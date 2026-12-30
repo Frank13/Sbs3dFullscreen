@@ -457,7 +457,7 @@ fun InfoPanel(
     }
 }
 
-/** What the "Align video" button opens: the options shared with the Android app, in this app's kind of dialog. */
+/** What the "Merge and align videos" button opens: the options shared with the Android app, in this app's kind of dialog. */
 @Composable
 private fun VideoAlignOptionsDialog(
     mode3D: Boolean,
@@ -886,7 +886,7 @@ private fun AlignButtonsRow(
     // A dropdown's toggle button shows while no tool is active and no *other* dropdown is open.
     fun showsSubmenuButton(submenu: ToolSubmenu) = noToolActive && (openSubmenu == null || openSubmenu == submenu) && tools.canEdit
     // Gates the buttons that start an edit tool (not Delete) - see PhotoToolsUiState.photoUnreadable.
-    // The first frames of a stereo video only get "Align video" and Delete: the other tools would edit this photo,
+    // The first frames of a stereo video only get "Merge and align videos" and Delete: the other tools would edit this photo,
     // not the video.
     val showEditToolButtons = hideOtherButtons && tools.canEdit
     Column {
@@ -1802,7 +1802,7 @@ fun SaveResultToast(toast: SaveToast?, shiftPercent: Float = InfoPanelShiftPerce
     }
 }
 
-/** Outcome of an "Align video" run, see AppViewModel.performVideoAlign. */
+/** Outcome of an "Merge and align videos" run, see AppViewModel.performVideoAlign. */
 @Composable
 fun VideoAlignResultToast(toast: VideoAlignToast?, shiftPercent: Float = InfoPanelShiftPercent) {
     StereoToast(trigger = toast, shiftPercent = shiftPercent, duration = GuideToastDuration) {

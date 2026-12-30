@@ -173,7 +173,7 @@
     <string name="use_playlist_default_value">valeur par défaut du diaporama</string>
     <string name="video_align_aspect_current">Actuel</string>
     <string name="video_align_aspect_section">Format d'image (bandes noires ajoutées si besoin)</string>
-    <string name="video_align_button">Aligner la vidéo</string>
+    <string name="video_align_button">Fusionner et aligner les vidéos</string>
     <string name="video_align_each_frame_option">Alignement image par image (lent)</string>
     <string name="video_align_first_frame_option">Même alignement pour toute la vidéo (rapide)</string>
     <string name="video_align_half_width_option">Comprimer chaque œil en demi-largeur (Half-SBS)</string>

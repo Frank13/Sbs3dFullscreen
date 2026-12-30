@@ -15,7 +15,7 @@ data class PhotoToolActions(
     val onCorrectZoom: () -> Unit = {},
     // "Match colors" dropdown: the eye whose colors are kept.
     val onMatchColors: (ColorMatchReference) -> Unit = {},
-    /** The "Align video" button, for the first frames photo of a stereo video: set by InfoPanel itself, to open the options panel. */
+    /** The "Merge and align videos" button, for the first frames photo of a stereo video: set by InfoPanel itself, to open the options panel. */
     val onAlignVideo: () -> Unit = {},
     /** Start button of this panel: aligns with the last chosen options. onEnd is called once the alignment is over, whatever its outcome. */
     val onStartVideoAlign: (onEnd: () -> Unit) -> Unit = {},

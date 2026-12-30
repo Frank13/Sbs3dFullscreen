@@ -1054,7 +1054,7 @@ class AppViewModel(
     }
 
     /**
-     * "Align video" tool: makes a side-by-side video from the left and right ones of the first frames photo [file], with
+     * "Merge and align videos" tool: makes a side-by-side video from the left and right ones of the first frames photo [file], with
      * [videoAlignOptions].
      * It can last minutes, so unlike the photo tools it doesn't hold [isAligning]: the user can keep browsing, or leave
      * the viewer, meanwhile. One video at a time.
