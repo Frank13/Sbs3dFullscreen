@@ -1,3 +1,4 @@
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.opencv.core.Core
@@ -12,7 +13,11 @@ import org.opencv.imgproc.Imgproc
 import fr.camera3d.camera.feature_edit.videoalign.AlignmentTrack
 import fr.camera3d.camera.feature_edit.videoalign.FrameMatches
 import fr.camera3d.camera.feature_edit.videoalign.Mp4
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignAspect
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignHeight
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
+import fr.camera3d.camera.feature_edit.videoalign.VideoEyeLayout
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CancellationException
@@ -80,7 +85,10 @@ class StereoVideoAlignTest {
     }
 
     private fun align(mode: VideoAlignMode, onProgress: (Float) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
-        StereoVideoAlign.align(photo, mode, SpmWindowMode.UNCHANGED, onProgress, isCancelled)
+        align(VideoAlignOptions(mode), onProgress, isCancelled)
+
+    private fun align(options: VideoAlignOptions, onProgress: (Float) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
+        StereoVideoAlign.align(photo, options, SpmWindowMode.UNCHANGED, onProgress, isCancelled)
 
     /** Mean difference between both halves of each frame: the generated scene is flat, so they match once aligned. */
     private fun halvesDifferences(video: File): List<Double> = VlcFrameReader(video, Mp4.readInfo(video)).use { reader ->
@@ -115,6 +123,65 @@ class StereoVideoAlignTest {
         assertTrue(each.max() < 12, "$each")
         assertTrue(single.last() > each.last() * 1.5, "single=$single each=$each")
     }
+
+    @Test
+    fun `the size of the video follows the options`() {
+        fun layout(width: Int, height: Int, aspect: VideoAlignAspect, maxHeight: VideoAlignHeight, halfWidth: Boolean = false) =
+            VideoEyeLayout.of(width, height, VideoAlignOptions(aspect = aspect, height = maxHeight, halfWidth = halfWidth))
+        val current = VideoAlignAspect.CURRENT
+        val full = VideoAlignHeight.CURRENT
+        val max1080 = VideoAlignHeight.MAX_1080
+        assertEquals(VideoEyeLayout(1880, 1050, 0, 0, 1880, 1050), layout(1881, 1051, current, full))
+        assertEquals(VideoEyeLayout(940, 1050, 0, 0, 940, 1050), layout(1881, 1051, current, max1080, halfWidth = true))
+        // bars on the sides, then at the top and bottom
+        assertEquals(VideoEyeLayout(1920, 1080, 240, 0, 1440, 1080), layout(1440, 1080, VideoAlignAspect.RATIO_16_9, full))
+        assertEquals(VideoEyeLayout(960, 1080, 120, 0, 720, 1080), layout(2880, 2160, VideoAlignAspect.RATIO_16_9, max1080, halfWidth = true))
+        assertEquals(VideoEyeLayout(1440, 1080, 0, 134, 1440, 810), layout(1920, 1080, VideoAlignAspect.RATIO_4_3, max1080))
+        assertEquals(VideoEyeLayout(1920, 1440, 0, 180, 1920, 1080), layout(1920, 1080, VideoAlignAspect.RATIO_4_3, full))
+        // the encoders' limits: a 4K eye only fits squeezed
+        assertEquals(VideoEyeLayout(1920, 2160, 0, 0, 1920, 2160), layout(3840, 2160, current, full, halfWidth = true))
+        assertEquals(VideoEyeLayout(2048, 1152, 0, 0, 2048, 1152), layout(3840, 2160, current, full))
+    }
+
+    @Test
+    fun `a half width 16-9 video has black bars and tells it is squeezed`() {
+        prepare(frames = 3) { 1.5 }
+        val result = align(VideoAlignOptions(aspect = VideoAlignAspect.RATIO_16_9, halfWidth = true))!!
+        assertEquals(true, isHalfWidth(result))
+        assertTrue(Exif3d.setFavoriteInExif(result, true))
+        assertEquals(true, isHalfWidth(result))
+        assertTrue(halvesDifferences(result).max() < 12)
+        VlcFrameReader(result, Mp4.readInfo(result)).use { reader ->
+            val mat = reader.next()!!.mat
+            val eyeWidth = mat.cols() / 2
+            assertEquals(16.0 / 9 / 2, eyeWidth / mat.rows().toDouble(), 0.02)
+            fun brightness(x: Int, width: Int) = Core.mean(Mat(mat, Rect(x, 0, width, mat.rows()))).`val`.take(3).average()
+            for (eyeX in listOf(0, eyeWidth)) {
+                assertTrue(brightness(eyeX, 10) < 5)
+                assertTrue(brightness(eyeX + eyeWidth - 10, 10) < 5)
+                assertTrue(brightness(eyeX + eyeWidth / 2 - 20, 40) > 50)
+            }
+            mat.release()
+        }
+        // a picture extracted from it stays squeezed and tells it, with or without the first frames photo
+        val frame = java.awt.image.BufferedImage(200, 100, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        fun extract() = FrameExtract.save(result, frame.toComposeImageBitmap(), 0).also { assertNull(it.exifError) }.file
+        photo.delete()
+        val alone = extract()
+        assertEquals(200, javax.imageio.ImageIO.read(alone).width)
+        assertEquals(true, isHalfWidth(alone))
+        javax.imageio.ImageIO.write(frame, "jpg", photo)
+        assertTrue(Exif.modifyExif(photo, "ImageDescription", """{"baseMm":65}"""))
+        val picture = extract()
+        assertEquals(true, isHalfWidth(picture))
+        assertEquals(65, Exif3d.get3dCameraCharacteristics(picture)?.baseMm)
+        // kept by the changes made to the picture
+        assertTrue(Exif3d.setFavoriteInExif(picture, true))
+        assertEquals(true, isHalfWidth(picture))
+        assertEquals(false, isHalfWidth(align(VideoAlignMode.FIRST_FRAME)!!))
+    }
+
+    private fun isHalfWidth(file: File) = Exif3dFlagsCache.get(file).halfWidth
 
     @Test
     fun `the colors are kept`() {

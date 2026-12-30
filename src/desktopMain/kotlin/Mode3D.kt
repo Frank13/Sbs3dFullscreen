@@ -204,15 +204,16 @@ private fun Stereo3DAlertDialogHalf(
         ) {
             // Material buttons (TextButton...) set their own labelLarge style (14sp), overriding
             // LocalTextStyle, hence the typography override to raise them to the 3D minimum too.
+            // All bold: the squeeze makes thin strokes hard to read.
             val typography = MaterialTheme.typography
             MaterialTheme(
                 colorScheme = MaterialTheme.colorScheme,
                 shapes = MaterialTheme.shapes,
-                typography = typography.copy(labelLarge = typography.labelLarge.copy(fontSize = Stereo3DMinFontSize)),
+                typography = typography.copy(labelLarge = typography.labelLarge.copy(fontSize = Stereo3DMinFontSize, fontWeight = FontWeight.Bold)),
             ) {
                 CompositionLocalProvider(
                     LocalContentColor provides Color.White,
-                    LocalTextStyle provides TextStyle(color = Color.White, fontSize = Stereo3DMinFontSize),
+                    LocalTextStyle provides TextStyle(color = Color.White, fontSize = Stereo3DMinFontSize, fontWeight = FontWeight.Bold),
                 ) {
                     Column {
                         CompositionLocalProvider(

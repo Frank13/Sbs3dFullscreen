@@ -65,6 +65,22 @@ class PlaylistEditorStateTest {
     }
 
     @Test
+    fun `a photo that tells it is half-width switches the half-width setting of its item on`() = runBlocking<Unit> {
+        val editor = PlaylistEditorState(rootOverride = root)
+        editor.startCreate("Widths")
+        val halfWidth = realJpeg(sources, "half.jpg")
+        assertTrue(Exif.modifyExif(halfWidth, "ImageDescription", """{"halfWidth": true}"""))
+        editor.addPhotos(listOf(realJpeg(sources, "a.jpg"), halfWidth))
+        assertEquals(listOf(false, true), editor.editing?.photos?.map { it.isHalfWidth })
+
+        // also in an imported folder without an index
+        val folder = File(sources, "Folder").apply { mkdirs() }
+        realJpeg(folder, "1.jpg")
+        halfWidth.copyTo(File(folder, "2.jpg"))
+        assertEquals(listOf(false, true), assertNotNull(editor.importFolder(folder)).photos.map { it.isHalfWidth })
+    }
+
+    @Test
     fun `importing a folder copies it in, and a second import of the same name is refused`() = runBlocking<Unit> {
         val external = File(sources, "Trip").apply { mkdirs() }
         realJpeg(external, "1.jpg")

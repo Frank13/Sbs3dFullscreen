@@ -4,7 +4,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Per-file cache of the two EXIF3D flags AppViewModel's photo filters (favoritesOnly/
+ * Per-file cache of whether the file is half-width (see [rememberRecordedHalfWidth]) and of the two EXIF3D flags AppViewModel's photo filters (favoritesOnly/
  * excludeStereoIssues) test on every Next/Previous - without it, each key press re-parsed the EXIF
  * of every file in the selection on the UI thread (twice with both filters on). Keyed on the
  * file's lastModified as well as its path, so an EXIF write (InfoPanel's favorite/warning toggles,
@@ -12,20 +12,28 @@ import java.util.concurrent.ConcurrentHashMap
  * [warm] call on a background thread, so the filters normally only ever hit the cache.
  */
 object Exif3dFlagsCache {
-    data class Flags(val favorite: Boolean, val warning: Boolean)
+    data class Flags(
+        val favorite: Boolean,
+        val warning: Boolean,
+        /** Whether each eye is squeezed to half its width, null if nothing in the file tells it. */
+        val halfWidth: Boolean? = null,
+    )
 
     private data class Entry(val lastModified: Long, val flags: Flags)
 
     private val cache = ConcurrentHashMap<String, Entry>()
+
+    /** What [get] would answer if it needs no reading, else null. */
+    fun peek(file: File): Flags? = cache[file.path]?.takeIf { it.lastModified == file.lastModified() }?.flags
 
     fun get(file: File): Flags {
         // Only the aligned videos have 3D metadata.
         if (file.extension.lowercase() in VideoExtensions && !isAlignedVideo(file)) return Flags(favorite = false, warning = false)
         val lastModified = file.lastModified()
         cache[file.path]?.takeIf { it.lastModified == lastModified }?.let { return it.flags }
-        // One parse for both flags; an unreadable file reads as neither (see Exif3d's error handling).
+        // One parse for all the flags; an unreadable file reads as neither (see Exif3d's error handling).
         val desc = Exif3d.get3dCameraCharacteristics(file)
-        val flags = Flags(favorite = desc?.favorite == true, warning = desc?.warning == true)
+        val flags = Flags(favorite = desc?.favorite == true, warning = desc?.warning == true, halfWidth = desc?.halfWidth)
         cache[file.path] = Entry(lastModified, flags)
         return flags
     }
@@ -97,11 +105,15 @@ object Exif3d {
     /**
      * The ImageDescription to save with another frame of the video whose first frames are [file]: without what only
      * concerns [file] itself (favorite, stereo issue, measured disparity). Null to keep the original tag.
+     * @param file null if this photo isn't there anymore
+     * @param halfWidth of the video, null if unknown. If true, it even replaces a plain text of another app: without it, the
+     * photo would be shown squeezed
      */
-    fun descriptionForOtherFrame(file: File): String? {
-        if (hasForeignDescription(file)) return null
+    fun descriptionForOtherFrame(file: File?, halfWidth: Boolean?): String? {
+        if (file == null) return Desc3d(halfWidth = halfWidth).toString().ifEmpty { null }
+        if (hasForeignDescription(file)) return if (halfWidth == true) Desc3d(halfWidth = true).toString() else null
         val current = readDescForUpdate(file) ?: return null
-        val updated = current.copy(favorite = false, warning = false, warningComment = "", globalDisparityPercent = null)
+        val updated = current.copy(favorite = false, warning = false, warningComment = "", globalDisparityPercent = null, halfWidth = halfWidth)
         return if (updated == current) null else updated.toString()
     }
 

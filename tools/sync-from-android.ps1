@@ -68,6 +68,9 @@ $filesToSync = @(
     # Alignment of the left and right videos into a side-by-side one. The decoder and the encoder are behind
     # interfaces, implemented on desktop by VlcFrameReader.kt / MediaFoundationWriter.kt.
     @{ Path = "fr\camera3d\camera\feature_edit\videoalign\StereoVideoAligner.kt"; SourceSet = "commonMain" }
+    # Options of this alignment (and the size of the video they give), and their panel.
+    @{ Path = "fr\camera3d\camera\feature_edit\videoalign\VideoAlignOptions.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_edit\videoalign\PortableVideoAlignOptionsPanel.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\videoalign\AlignmentTrack.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\videoalign\VideoColors.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\videoalign\Mp4.kt"; SourceSet = "commonMain" }

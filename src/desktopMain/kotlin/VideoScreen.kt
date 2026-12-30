@@ -509,8 +509,8 @@ private fun VideoInfoPanelOverlay(
 /**
  * Standalone video playback (file-association double-click, or a video picked directly) - played
  * once, then a button in the middle of the screen plays it again. There's no per-item [isHalfWidth][PlaylistItem.isHalfWidth] flag outside a playlist, so
- * the global "My content is in full-width images" setting ([contentFullWidth]) says whether the
- * source is half-width, same as ImageScreen's photo viewing; 3D mode ([mode3D]) says
+ * the video itself says whether it is half-width if it was aligned by this app, else the global "My content is in full-width
+ * images" setting ([contentFullWidth]) does, same as ImageScreen's photo viewing; 3D mode ([mode3D]) says
  * whether the display needs a squeezed frame - see [VideoFrameHalf].
  */
 @Composable
@@ -533,7 +533,7 @@ fun VideoScreen(
     VideoPlayerSurface(
         file,
         rememberVideoPlayerState(file, pauseAtEnd = true, audioOutputDeviceId = audioOutputDeviceId),
-        isHalfWidth = !contentFullWidth,
+        isHalfWidth = rememberRecordedHalfWidth(file) ?: !contentFullWidth,
         photoFilters = photoFilters,
         isMuted = false,
         mode3D = mode3D,

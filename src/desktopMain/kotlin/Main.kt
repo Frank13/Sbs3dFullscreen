@@ -590,7 +590,16 @@ private fun runApp(args: Array<String>) = application {
         onAutoAlign = { kind -> coroutineScope.launch { viewModel.performAutoAlign(file, kind) } },
         onCorrectZoom = { coroutineScope.launch { viewModel.performAutoAlign(file, AlignKind.AFFINE) } },
         onMatchColors = { reference -> coroutineScope.launch { viewModel.performColorMatch(file, reference) } },
-        onAlignVideo = { mode -> coroutineScope.launch { viewModel.performVideoAlign(file, mode) } },
+        onStartVideoAlign = { onEnd ->
+            coroutineScope.launch {
+                try {
+                    viewModel.performVideoAlign(file)
+                } finally {
+                    onEnd()
+                }
+            }
+        },
+        onVideoAlignOptionsChosen = viewModel::onVideoAlignOptionsChosen,
         onCancelVideoAlign = viewModel::cancelVideoAlign,
         onSaveAligned = { coroutineScope.launch { viewModel.performSaveAligned() } },
         onCancelAligned = viewModel::cancelAligned,
@@ -864,10 +873,10 @@ private fun runApp(args: Array<String>) = application {
                 // non-photo extensions).
                 // Pre-reads the EXIF3D favorite/warning flags of the whole selection into
                 // Exif3dFlagsCache, so the photo filters (see AppViewModel.visiblePhotos) hit the cache
-                // instead of parsing every file's EXIF on the UI thread at each Next/Previous. Skipped
-                // for a playlist, where the filters never apply.
-                LaunchedEffect(viewModel.screen, viewModel.imageFiles, viewModel.playingPlaylist) {
-                    if ((viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView) && viewModel.playingPlaylist == null) {
+                // instead of parsing every file's EXIF on the UI thread at each Next/Previous. Also tells
+                // which files are half-width before they are shown, playlists included.
+                LaunchedEffect(viewModel.screen, viewModel.imageFiles) {
+                    if (viewModel.screen == Screen.ImageView || viewModel.screen == Screen.VideoView) {
                         val files = viewModel.imageFiles
                         withContext(Dispatchers.IO) { Exif3dFlagsCache.warm(files) }
                     }
@@ -1210,6 +1219,7 @@ private fun runApp(args: Array<String>) = application {
                                                     shareToast = viewModel.share.toast,
                                                     videoAlignToast = viewModel.videoAlignToast,
                                                     videoAlignProgress = viewModel.videoAlignProgress,
+                                                    videoAlignOptions = viewModel.videoAlignOptions,
                                                     keepBestOfEachOnly = viewModel.keepBestOfEachOnly,
                                                     favoritesOnly = viewModel.favoritesOnly,
                                                     excludeStereoIssues = viewModel.excludeStereoIssues,

@@ -98,6 +98,7 @@ import sbs3dViewer.resources.align_auto_align_homography_option
 import sbs3dViewer.resources.align_auto_align_vertical_option
 import sbs3dViewer.resources.align_correct_zoom_button
 import sbs3dViewer.resources.align_finished_failed
+import sbs3dViewer.resources.ishalfwidth
 import sbs3dViewer.resources.toast_infinity_disparity
 import sbs3dViewer.resources.align_finished_success
 import sbs3dViewer.resources.align_manual_align_button
@@ -168,15 +169,23 @@ import sbs3dViewer.resources.stereo_issue_warning_comment_hint
 import sbs3dViewer.resources.stereo_issue_warning_comment_title
 import sbs3dViewer.resources.stereo_issue_warning_comment_will_be_erased
 import sbs3dViewer.resources.video_align_button
+import sbs3dViewer.resources.video_align_aspect_current
+import sbs3dViewer.resources.video_align_aspect_section
 import sbs3dViewer.resources.video_align_each_frame_option
 import sbs3dViewer.resources.video_align_failed
 import sbs3dViewer.resources.video_align_first_frame_option
+import sbs3dViewer.resources.video_align_half_width_option
+import sbs3dViewer.resources.video_align_height_current
+import sbs3dViewer.resources.video_align_height_section
 import sbs3dViewer.resources.video_align_progress
 import sbs3dViewer.resources.video_picture_extracted
 import sbs3dViewer.resources.video_align_saved
+import sbs3dViewer.resources.video_align_start
 import sbs3dViewer.resources.vlc_missing_message
 import fr.camera3d.camera.feature_camera.video.VideoNaming
-import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
+import fr.camera3d.camera.feature_edit.videoalign.PortableVideoAlignOptionsPanel
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptionsStrings
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -331,6 +340,7 @@ fun InfoPanel(
     // No camera/OCR scan on desktop (unlike ScanLegendFragment's Acquire/Confirm/Crop steps), so
     // the legend button only ports the "type the legend text directly" path (EnterLegendScreen).
     var showLegendDialog by remember(file) { mutableStateOf(false) }
+    var showVideoAlignDialog by remember(file) { mutableStateOf(false) }
 
     // Which of AlignButtonsRow's dropdown buttons ("Auto Align": vertical vs. homography, "Manual
     // Align": keyboard nudge vs. click matching points, "Copy from image": its two directions) is
@@ -346,7 +356,8 @@ fun InfoPanel(
         onStartClickAlign = { openSubmenu = null; actions.onStartClickAlign() },
         onStartCopyFromImage = { openSubmenu = null; actions.onStartCopyFromImage(it) },
         onMatchColors = { openSubmenu = null; actions.onMatchColors(it) },
-        onAlignVideo = { openSubmenu = null; actions.onAlignVideo(it) },
+        // The button only opens the options panel, which then starts the alignment.
+        onAlignVideo = { showVideoAlignDialog = true },
     )
     // Read off the UI thread like the EXIF above.
     var hasEyeVideos by remember(file) { mutableStateOf(VideoNaming.isFirstFrame(file.name)) } // so that the other buttons don't flash
@@ -358,7 +369,7 @@ fun InfoPanel(
     // app-wide shortcuts while any of the dialogs below is open (see ImageScreen's
     // onDialogShownChanged doc) - under "3D mode" they render in-scene rather than as a
     // separate native window, so those keys would otherwise never reach the dialog itself.
-    val anyDialogOpen = showWarningCommentDialog || showWarningEraseDialog || showLegendDialog
+    val anyDialogOpen = showWarningCommentDialog || showWarningEraseDialog || showLegendDialog || showVideoAlignDialog
     LaunchedEffect(anyDialogOpen) { onDialogOpenChanged(anyDialogOpen) }
     // Toggling the info panel closed (Shift/Ctrl) while a dialog is open removes InfoPanel from
     // composition without ever seeing anyDialogOpen go back to false - reset explicitly so
@@ -432,6 +443,62 @@ fun InfoPanel(
             },
         )
     }
+    if (showVideoAlignDialog) {
+        VideoAlignOptionsDialog(
+            mode3D = mode3D,
+            options = tools.videoAlignOptions,
+            onOptionsChange = actions.onVideoAlignOptionsChosen,
+            progress = tools.videoAlignProgress,
+            // During an alignment, Escape only closes the panel: the info panel then shows the progress.
+            onDismiss = { showVideoAlignDialog = false },
+            onStart = { actions.onStartVideoAlign { showVideoAlignDialog = false } },
+            onCancelAlignment = actions.onCancelVideoAlign,
+        )
+    }
+}
+
+/** What the "Align video" button opens: the options shared with the Android app, in this app's kind of dialog. */
+@Composable
+private fun VideoAlignOptionsDialog(
+    mode3D: Boolean,
+    options: VideoAlignOptions,
+    onOptionsChange: (VideoAlignOptions) -> Unit,
+    progress: Float?,
+    onDismiss: () -> Unit,
+    onStart: () -> Unit,
+    onCancelAlignment: () -> Unit,
+) {
+    val strings = VideoAlignOptionsStrings(
+        firstFrame = stringResource(Res.string.video_align_first_frame_option),
+        eachFrame = stringResource(Res.string.video_align_each_frame_option),
+        aspectSection = stringResource(Res.string.video_align_aspect_section),
+        aspectCurrent = stringResource(Res.string.video_align_aspect_current),
+        heightSection = stringResource(Res.string.video_align_height_section),
+        heightCurrent = stringResource(Res.string.video_align_height_current),
+        halfWidth = stringResource(Res.string.video_align_half_width_option),
+        start = stringResource(Res.string.video_align_start),
+        cancel = stringResource(Res.string.cancel),
+        progress = stringResource(Res.string.video_align_progress, "${((progress ?: 0f) * 100).toInt()}%"),
+    )
+    AdaptiveAlertDialog(
+        mode3D = mode3D,
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.video_align_button)) },
+        text = {
+            PortableVideoAlignOptionsPanel(
+                options = options,
+                onOptionsChange = onOptionsChange,
+                onStart = onStart,
+                onCancel = onDismiss,
+                strings = strings,
+                progress = progress,
+                onCancelAlignment = onCancelAlignment,
+                clickTarget = { onClick -> cursor3DClickTarget(onClick) },
+            )
+        },
+        confirmButton = {}, // the panel has its own buttons
+        dismissOnBackspace = true,
+    )
 }
 
 /**
@@ -751,7 +818,7 @@ private fun InfoPanelHalf(
 }
 
 /** AlignButtonsRow's dropdown buttons. */
-private enum class ToolSubmenu { AUTO_ALIGN, MANUAL_ALIGN, COPY, COLOR_MATCH, VIDEO_ALIGN }
+private enum class ToolSubmenu { AUTO_ALIGN, MANUAL_ALIGN, COPY, COLOR_MATCH }
 
 /** Which of AlignButtonsRow's dropdowns is open ([open], null = none) and how to toggle one, hoisted in InfoPanel. */
 private data class ToolSubmenus(
@@ -799,9 +866,6 @@ private fun AlignButtonsRow(
         disabledContentColor = Color.White.copy(alpha = 0.6f),
     )
     val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
-    val videoAlignSubmenuExpanded = openSubmenu == ToolSubmenu.VIDEO_ALIGN
-    val onVideoAlignSubmenuToggle = { submenus.onToggle(ToolSubmenu.VIDEO_ALIGN) }
-    var videoAlignButtonWidth by remember { mutableStateOf(0.dp) }
     // Tracked so ManualAlignSubmenuPanel can be widened to at least this, rather than only ever
     // hugging its own (often narrower) row text - see its doc.
     val density = LocalDensity.current
@@ -838,23 +902,15 @@ private fun AlignButtonsRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // First frames of a stereo video: makes the side-by-side video from the left and right ones, in the
+            // First frames of a stereo video: opens the options panel, which makes the side-by-side video from the left and right ones, in the
             // background (one at a time), see AppViewModel.performVideoAlign.
-            if (tools.hasEyeVideos && noToolActive && (openSubmenu == null || videoAlignSubmenuExpanded) && tools.videoAlignProgress == null) {
+            if (tools.hasEyeVideos && hideOtherButtons && tools.videoAlignProgress == null) {
                 Button(
-                    onClick = onVideoAlignSubmenuToggle,
+                    onClick = onAlignVideo,
                     colors = panelButtonColors,
-                    modifier = Modifier.focusProperties { canFocus = false }
-                        .cursor3DClickTarget(onVideoAlignSubmenuToggle)
-                        .onSizeChanged { videoAlignButtonWidth = with(density) { it.width.toDp() } },
+                    modifier = Modifier.focusProperties { canFocus = false }.cursor3DClickTarget(onAlignVideo),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.video_align_button), fontSize = buttonFontSize)
-                        Icon(
-                            imageVector = if (videoAlignSubmenuExpanded) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown,
-                            contentDescription = null,
-                        )
-                    }
+                    Text(stringResource(Res.string.video_align_button), fontSize = buttonFontSize)
                 }
             }
             // canFocus = false for the same reason as the favorite icon above: this HUD can be
@@ -1154,16 +1210,6 @@ private fun AlignButtonsRow(
                 }
             }
         }
-        if (videoAlignSubmenuExpanded) {
-            ManualAlignSubmenuPanel(videoAlignButtonWidth) {
-                ManualAlignSubmenuRow(stringResource(Res.string.video_align_first_frame_option), mode3D) {
-                    onAlignVideo(VideoAlignMode.FIRST_FRAME)
-                }
-                ManualAlignSubmenuRow(stringResource(Res.string.video_align_each_frame_option), mode3D) {
-                    onAlignVideo(VideoAlignMode.EACH_FRAME)
-                }
-            }
-        }
         if (autoAlignSubmenuExpanded) {
             ManualAlignSubmenuPanel(autoAlignButtonWidth) {
                 ManualAlignSubmenuRow(stringResource(Res.string.align_auto_align_vertical_option), mode3D) {
@@ -1373,16 +1419,19 @@ private fun InfoPanelContent(
                     .cursor3DClickTarget(onLegendClick),
             )
         }
-        if (has3dData) {
+        // Only said when true: full width is the usual case, and other files don't say.
+        val isHalfWidth = desc.halfWidth == true
+        if (has3dData || isHalfWidth) {
             val threeDIconSize = 22.dp
             val lines = listOfNotNull(
                 desc.baseMm.takeIf { it != -1 }?.let { stringResource(Res.string.panel_base_measurement, "%.1f".format(it / 10f)) },
-                stringResource(Res.string.panel_device_count, desc.deviceCount),
+                if (has3dData) stringResource(Res.string.panel_device_count, desc.deviceCount) else null,
                 desc.extMode.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.panel_mode, it) },
                 desc.triggerMode.takeIf { it.isNotEmpty() && desc.deviceCount != 1 }?.let { stringResource(Res.string.panel_trigger, it) },
                 desc.hardwareClockGapUs?.let { stringResource(Res.string.panel_hardware_clock_gap, formatHardwareClockGap(it)) },
                 desc.globalDisparityPercent?.let { stringResource(Res.string.panel_global_disparity, "%.1f".format(it)) },
                 summary.focalLengthIn35mmFilm?.let { stringResource(Res.string.panel_focal_length, it) },
+                if (isHalfWidth) stringResource(Res.string.ishalfwidth) else null,
             )
             InfoCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

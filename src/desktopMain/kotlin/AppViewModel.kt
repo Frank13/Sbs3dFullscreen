@@ -18,7 +18,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignAspect
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignHeight
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CancellationException
@@ -95,6 +98,10 @@ private val excludeStereoIssuesPref = BooleanPref("excludeStereoIssues", false)
 private val mode3DPref = BooleanPref("mode3D", true)
 // Default = CameraSync3D's own default for its SPM mode.
 private val alignWindowModePref = EnumPref("alignWindowMode", SpmWindowMode.INFINITY_AT_1_30, SpmWindowMode::valueOf)
+private val videoAlignModePref = EnumPref("videoAlignMode", VideoAlignOptions().mode, VideoAlignMode::valueOf)
+private val videoAlignAspectPref = EnumPref("videoAlignAspect", VideoAlignOptions().aspect, VideoAlignAspect::valueOf)
+private val videoAlignHeightPref = EnumPref("videoAlignHeight", VideoAlignOptions().height, VideoAlignHeight::valueOf)
+private val videoAlignHalfWidthPref = BooleanPref("videoAlignHalfWidth", VideoAlignOptions().halfWidth)
 private val demoModePref = BooleanPref("demoMode", false)
 private val idleMediaPathPref = StringPref("idleMediaPath", "")
 private val idleMediaHalfWidthPref = BooleanPref("idleMediaHalfWidth", false)
@@ -1032,16 +1039,38 @@ class AppViewModel(
     private var videoAlignToastCounter = 0
     @Volatile private var videoAlignCancelled = false
 
+    /** Options of [performVideoAlign], persisted as soon as they change in the options panel, even if it is then cancelled. */
+    var videoAlignOptions by mutableStateOf(
+        VideoAlignOptions(videoAlignModePref.load(), videoAlignAspectPref.load(), videoAlignHeightPref.load(), videoAlignHalfWidthPref.load()),
+    )
+        private set
+
+    fun onVideoAlignOptionsChosen(options: VideoAlignOptions) {
+        videoAlignOptions = options
+        videoAlignModePref.save(options.mode)
+        videoAlignAspectPref.save(options.aspect)
+        videoAlignHeightPref.save(options.height)
+        videoAlignHalfWidthPref.save(options.halfWidth)
+    }
+
     /**
-     * "Align video" tool: makes a side-by-side video from the left and right ones of the first frames photo [file].
+     * "Align video" tool: makes a side-by-side video from the left and right ones of the first frames photo [file], with
+     * [videoAlignOptions].
      * It can last minutes, so unlike the photo tools it doesn't hold [isAligning]: the user can keep browsing, or leave
      * the viewer, meanwhile. One video at a time.
      */
-    suspend fun performVideoAlign(file: File, mode: VideoAlignMode) {
+    suspend fun performVideoAlign(file: File) {
         if (videoAlignProgress != null) return
-        // Tells whether users wait for the slow frame-by-frame mode. Never the file name.
+        val options = videoAlignOptions
+        // Tells whether users wait for the slow frame-by-frame mode, and which formats they need. Never the file name.
         fun logOutcome(outcome: String) =
-            Analytics.logEvent("video_align", mapOf("mode" to mode.name.lowercase(), "result" to outcome))
+            Analytics.logEvent("video_align", mapOf(
+                "mode" to options.mode.name.lowercase(),
+                "aspect" to options.aspect.name.lowercase(),
+                "max_height" to options.height.name.lowercase(),
+                "half_width" to options.halfWidth.toString(),
+                "result" to outcome,
+            ))
         fun report(result: VideoAlignResult, fileName: String = "") {
             logOutcome(if (result == VideoAlignResult.SAVED) "saved" else "failed")
             videoAlignToast = VideoAlignToast(result, ++videoAlignToastCounter, fileName)
@@ -1056,7 +1085,7 @@ class AppViewModel(
             val windowMode = alignWindowMode
             val aligned = withContext(Dispatchers.IO) {
                 try {
-                    val video = StereoVideoAlign.align(file, mode, windowMode, onProgress = { videoAlignProgress = it }, isCancelled = { videoAlignCancelled })
+                    val video = StereoVideoAlign.align(file, options, windowMode, onProgress = { videoAlignProgress = it }, isCancelled = { videoAlignCancelled })
                     if (video == null) report(VideoAlignResult.NO_MATCH) else report(VideoAlignResult.SAVED, video.name)
                     video
                 } catch (_: CancellationException) {

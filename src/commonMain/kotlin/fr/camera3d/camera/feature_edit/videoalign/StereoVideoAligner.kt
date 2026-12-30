@@ -17,19 +17,14 @@ import fr.camera3d.camera.feature_edit.autoalign.windowShiftFor
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Rect
+import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import java.util.concurrent.CancellationException
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-
-enum class VideoAlignMode {
-    /** the alignment of the first frames is applied to the whole video */
-    FIRST_FRAME,
-    /** each pair of frames gets its own alignment */
-    EACH_FRAME,
-}
+import kotlin.math.roundToInt
 
 /** A decoded frame: 3-channel 8-bit image, and its time from the start of the file. Its receiver releases [mat]. */
 class VideoFrame(val mat: Mat, val timeUs: Long)
@@ -51,7 +46,7 @@ interface VideoFrameWriter : AutoCloseable {
  * Makes one side-by-side video from the videos of the left and right eyes, with the same "vertical auto align" as
  * the photos (SpmAlignCore.kt): the depth isn't changed, except for the position of the stereo window.
  *
- * The crop, hence the size, is common to all the frames. In [VideoAlignMode.EACH_FRAME], the alignment and the stereo
+ * The crop, hence the size, is common to all the frames, see [VideoEyeLayout] for the size of the video. In [VideoAlignMode.EACH_FRAME], the alignment and the stereo
  * window follow the movements of the cameras smoothly, see [AlignmentTrack].
  *
  * Blocking and slow: to be run on a background thread, with OpenCV loaded.
@@ -74,7 +69,8 @@ class StereoVideoAligner(
     private val isCancelled: () -> Boolean = { false },
 ) {
     /** @return false if the frames couldn't be aligned (not enough matches): nothing is written */
-    fun align(mode: VideoAlignMode): Boolean {
+    fun align(options: VideoAlignOptions): Boolean {
+        val mode = options.mode
         val measureShare = if (mode == VideoAlignMode.EACH_FRAME) MEASURE_PROGRESS_SHARE else 0f
         val (alignments, width, height) = when (mode) {
             VideoAlignMode.FIRST_FRAME -> measureFirstFrame()
@@ -83,22 +79,28 @@ class StereoVideoAligner(
         val warps = alignments.map { Warp(it.left, multiply3x3(translation(-windowShift(it, width), 0.0), it.right)) }
         val crop = commonCrop(warps, width, height) ?: return false
 
-        // even sizes for the encoder, for each eye too: the middle of the video is on a whole chroma sample
-        val scale = min(1.0, min(MAX_EYE_WIDTH / crop.width.toDouble(), MAX_HEIGHT / crop.height.toDouble()))
-        val eyeWidth = (crop.width * scale).toInt() / 2 * 2
-        val outHeight = (crop.height * scale).toInt() / 2 * 2
+        val layout = VideoEyeLayout.of(crop.width, crop.height, options)
+        val eyeWidth = layout.eyeWidth
+        val outHeight = layout.eyeHeight
+        val leftArea = Rect(layout.imageX, layout.imageY, layout.imageWidth, layout.imageHeight)
+        val rightArea = Rect(eyeWidth + layout.imageX, layout.imageY, layout.imageWidth, layout.imageHeight)
+        val scaleX = layout.imageWidth / crop.width.toDouble()
+        val scaleY = layout.imageHeight / crop.height.toDouble()
+        // A warp only reads 4 pixels of the source for each one it writes: a much smaller image would flicker. It is then
+        // made this many times larger, and averaged.
+        val oversampling = Size((1 / scaleX).roundToInt().coerceAtLeast(1).toDouble(), (1 / scaleY).roundToInt().coerceAtLeast(1).toDouble())
         val toOutput = multiply3x3(
-            doubleArrayOf(scale, 0.0, 0.0, 0.0, scale, 0.0, 0.0, 0.0, 1.0),
+            doubleArrayOf(scaleX * oversampling.width, 0.0, 0.0, 0.0, scaleY * oversampling.height, 0.0, 0.0, 0.0, 1.0),
             translation(-crop.x.toDouble(), -crop.y.toDouble()),
         )
         openWriter(eyeWidth * 2, outHeight).use { writer ->
-            val sideBySide = Mat(outHeight, eyeWidth * 2, CvType.CV_8UC3)
+            val sideBySide = Mat(outHeight, eyeWidth * 2, CvType.CV_8UC3, Scalar(0.0, 0.0, 0.0)) // black bars
             try {
                 var index = 0
                 forEachPair { left, right, timeUs ->
                     val warp = warps[min(index, warps.lastIndex)]
-                    warpInto(left, multiply3x3(toOutput, warp.left), sideBySide, Rect(0, 0, eyeWidth, outHeight))
-                    warpInto(right, multiply3x3(toOutput, warp.right), sideBySide, Rect(eyeWidth, 0, eyeWidth, outHeight))
+                    warpInto(left, multiply3x3(toOutput, warp.left), sideBySide, leftArea, oversampling)
+                    warpInto(right, multiply3x3(toOutput, warp.right), sideBySide, rightArea, oversampling)
                     writer.write(sideBySide, timeUs)
                     index++
                     report(index, measureShare, 1f)
@@ -239,10 +241,19 @@ class StereoVideoAligner(
     private fun windowShift(alignment: FrameAlignment, width: Int): Double =
         windowShiftFor(NearFarDisparity(alignment.near, alignment.far, 0), width, windowMode)
 
-    private fun warpInto(source: Mat, matrix: DoubleArray, sideBySide: Mat, area: Rect) {
+    /** @param matrix : to an image [oversampling] times larger than [area] */
+    private fun warpInto(source: Mat, matrix: DoubleArray, sideBySide: Mat, area: Rect, oversampling: Size) {
         val m = matOf(matrix)
-        val target = Mat(sideBySide, area) // same size and type as the result: warpPerspective writes in place
-        Imgproc.warpPerspective(source, target, m, Size(area.width.toDouble(), area.height.toDouble()), Imgproc.INTER_LINEAR)
+        val target = Mat(sideBySide, area) // same size and type as the result: OpenCV writes in place
+        val size = Size(area.width * oversampling.width, area.height * oversampling.height)
+        if (size == target.size()) {
+            Imgproc.warpPerspective(source, target, m, size, Imgproc.INTER_LINEAR)
+        } else {
+            val large = Mat()
+            Imgproc.warpPerspective(source, large, m, size, Imgproc.INTER_LINEAR)
+            Imgproc.resize(large, target, target.size(), 0.0, 0.0, Imgproc.INTER_AREA)
+            large.release()
+        }
         target.release()
         m.release()
     }
@@ -252,9 +263,6 @@ class StereoVideoAligner(
         const val MEASURE_PROGRESS_SHARE = 0.85f
         const val MAX_PAIR_GAP_US = 100_000L
         val ROUGH_SOLVER_STOP = SpmLoopStop(maxLoops = 2)
-        // largest size of the H.264 encoders found everywhere (level 5.1)
-        const val MAX_EYE_WIDTH = 2048
-        const val MAX_HEIGHT = 2176
     }
 }
 

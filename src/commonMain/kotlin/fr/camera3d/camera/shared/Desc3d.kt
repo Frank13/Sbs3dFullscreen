@@ -21,7 +21,9 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                   // signed gap (right - left) between the hardware capture timestamps of the two phones, in microseconds, null when unknown
                   val hardwareClockGapUs: Long? = null,
                   // depth range from the nearest point to infinity measured by the auto-align, in % of one eye's width, null when unknown
-                  val globalDisparityPercent: Double? = null){
+                  val globalDisparityPercent: Double? = null,
+                  // whether each eye of a side-by-side photo or video is squeezed to half its width, null when unknown
+                  val halfWidth: Boolean? = null){
 
     override fun toString(): String {
         val favStr = if (favorite) """, "favorite": true""" else ""
@@ -36,10 +38,11 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
         val gapStr = if (hardwareClockGapUs != null) """, "hardwareClockGapUs": $hardwareClockGapUs""" else ""
         // NaN / Infinity are not valid JSON
         val disparityStr = if (globalDisparityPercent?.isFinite() == true) """, "globalDisparityPercent": $globalDisparityPercent""" else ""
+        val halfWidthStr = if (halfWidth != null) """, "halfWidth": $halfWidth""" else ""
         // triggerMode alone cannot signal "no 3D data": deviceCount==1 photos never have a
         // triggerMode (see below) yet still carry real baseMm/extMode/deviceCount.
         val has3dData = baseMm != -1 || triggerMode != "" || extMode != "" || deviceCount != 2
-        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty() && hardwareClockGapUs == null && disparityStr.isEmpty()) return ""
+        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty() && hardwareClockGapUs == null && disparityStr.isEmpty() && halfWidth == null) return ""
         if (!has3dData) {
             val parts = mutableListOf<String>()
             if (favorite) parts.add(""""favorite": true""")
@@ -51,11 +54,12 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
             if (timingStr.isNotEmpty()) parts.add(timingStr.removePrefix(", "))
             if (gapStr.isNotEmpty()) parts.add(gapStr.removePrefix(", "))
             if (disparityStr.isNotEmpty()) parts.add(disparityStr.removePrefix(", "))
+            if (halfWidthStr.isNotEmpty()) parts.add(halfWidthStr.removePrefix(", "))
             return """{${parts.joinToString(", ")}}"""
         }
-        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr}"""
-        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr}"""
-        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr}"""
+        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr}"""
+        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr}"""
+        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr}"""
     }
     companion object {
         fun parse(json : String): Desc3d {
@@ -82,6 +86,7 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                     captureTiming = captureTiming,
                     hardwareClockGapUs = node.longOrNull("hardwareClockGapUs") ?: legacyGapUs(captureTiming),
                     globalDisparityPercent = node.doubleOrNull("globalDisparityPercent"),
+                    halfWidth = node.prop("halfWidth")?.let { node.booleanOr("halfWidth", false) },
                 )
             }
             catch (e: Exception) {

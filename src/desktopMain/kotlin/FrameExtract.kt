@@ -64,7 +64,7 @@ object FrameExtract {
             .first { !it.exists() }
 
     /**
-     * Blocking: call it on a background thread. The EXIF comes from the first frames photo of the video (see
+     * Blocking: call it on a background thread. The photo of a half-width video is half-width too, and its EXIF says so. The EXIF comes from the first frames photo of the video (see
      * VideoNaming), if it is still there.
      * @throws IOException if the photo can't be written
      */
@@ -88,7 +88,7 @@ object FrameExtract {
         val exifError = Exif.copyExif(
             source = firstFrames ?: video, // no EXIF in a video: only the date is written
             dest = target,
-            imageDescription = firstFrames?.let(Exif3d::descriptionForOtherFrame),
+            imageDescription = Exif3d.descriptionForOtherFrame(firstFrames, halfWidth = Exif3dFlagsCache.get(video).halfWidth),
             takenAt = name.takenAt?.format(exifFormat),
         )
         return SavedFile(target, exifError)

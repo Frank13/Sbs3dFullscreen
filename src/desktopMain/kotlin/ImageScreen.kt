@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
 import fr.camera3d.camera.shared.SideBySideLikeliness
 import kotlin.math.abs
@@ -148,6 +149,7 @@ fun ImageScreen(
     shareToast: ShareToast? = null,
     videoAlignToast: VideoAlignToast? = null,
     videoAlignProgress: Float? = null,
+    videoAlignOptions: VideoAlignOptions = VideoAlignOptions(),
     keepBestOfEachOnly: Boolean = false,
     favoritesOnly: Boolean = false,
     excludeStereoIssues: Boolean = false,
@@ -450,7 +452,9 @@ fun ImageScreen(
     // painting phase starts or ends (its aligned crop frames the photo differently).
     val zoomAllowed = !cropMode && !spotIssuesMode &&
         fullscreenScrollPhoto == null && !anyDialogShown
-    val imageScaleX = imageScaleX(mode3D, halveLeftRightImages)
+    // What the photo says of itself wins over the global setting, which stays the one shown in the menu.
+    val contentFullWidth = rememberRecordedHalfWidth(file)?.not() ?: halveLeftRightImages
+    val imageScaleX = imageScaleX(mode3D, contentFullWidth)
     val zoomPerSubBox = ((clickAlignMode || copyPickingPoints) && mode3D) || copyPaintComparison
     // Turning 3D off/on while painting keeps the zoom, converted to the other layout (see CopyBrushPicker below).
     val zoomResetKey = zoomPerSubBox && !copyPainting
@@ -725,6 +729,7 @@ fun ImageScreen(
                             hasCopyPainting = hasCopyPainting,
                             photoUnreadable = photoUnreadable,
                             videoAlignProgress = videoAlignProgress,
+                            videoAlignOptions = videoAlignOptions,
                         ),
                         actions = photoToolActions,
                         showEditTools = showEditTools,
@@ -975,7 +980,7 @@ internal fun SettingsDialog(
                 if (alignWindow != null) {
                     Spacer(Modifier.height(16.dp))
                     // Same choices as the Welcome settings' tile.
-                    SettingsDialogTile(stringResource(Res.string.menu_spm_window_title)) {
+                    SettingsDialogTile(stringResource(Res.string.menu_spm_window_title), mode3D) {
                         AlignWindowChoices.forEach { (mode, label) ->
                             SettingsRadioRow(stringResource(label), selected = windowMode == mode) { windowMode = mode }
                         }
@@ -994,7 +999,7 @@ internal fun SettingsDialog(
  * both in the dark 3D popup (Stereo3DAlertDialog) and in the remote control's light 2D one.
  */
 @Composable
-private fun SettingsDialogTile(title: String, content: @Composable () -> Unit) {
+private fun SettingsDialogTile(title: String, mode3D: Boolean, content: @Composable () -> Unit) {
     val contentColor = LocalContentColor.current
     val shape = RoundedCornerShape(12.dp)
     Column(
@@ -1005,7 +1010,7 @@ private fun SettingsDialogTile(title: String, content: @Composable () -> Unit) {
             .background(contentColor.copy(alpha = 0.08f))
             .padding(12.dp),
     ) {
-        Text(title, color = contentColor, fontWeight = FontWeight.SemiBold)
+        Text(title, color = contentColor, fontWeight = if (mode3D) FontWeight.Bold else FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         content()
     }
@@ -1041,7 +1046,7 @@ private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, mode3D: Boolea
             }
         }
         Spacer(Modifier.width(4.dp))
-        Text("%", style = TextStyle(fontSize = if (mode3D) SettingsMenuShrunkFontSize else TextUnit.Unspecified))
+        Text("%", style = TextStyle(fontSize = if (mode3D) SettingsMenuShrunkFontSize else TextUnit.Unspecified, fontWeight = if (mode3D) FontWeight.Bold else null))
     }
 }
 
@@ -1628,6 +1633,17 @@ private fun copyEyeCrop(bitmap: ImageBitmap, aligned: Boolean, left: PointFracti
     val dy = ((left.y - right.y) * heightPx).roundToInt().coerceIn(-(heightPx - 1).coerceAtLeast(0), (heightPx - 1).coerceAtLeast(0))
     val origin = if (isLeftEye) IntOffset(maxOf(dx, 0), maxOf(dy, 0)) else IntOffset(maxOf(-dx, 0), maxOf(-dy, 0))
     return origin to IntSize(halfWidth - abs(dx), heightPx - abs(dy))
+}
+
+/**
+ * Whether [file], a photo or a video, says that each of its eyes is squeezed to half its width (see Desc3d.halfWidth); null if
+ * it doesn't tell, or as long as it isn't read: Main.kt reads the browsed files beforehand.
+ */
+@Composable
+fun rememberRecordedHalfWidth(file: File): Boolean? {
+    var halfWidth by remember(file) { mutableStateOf(Exif3dFlagsCache.peek(file)?.halfWidth) }
+    LaunchedEffect(file) { halfWidth = withContext(Dispatchers.IO) { Exif3dFlagsCache.get(file).halfWidth } }
+    return halfWidth
 }
 
 /**

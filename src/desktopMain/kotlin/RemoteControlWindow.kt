@@ -184,6 +184,7 @@ fun RemoteControlContent(
                                     copyFromImageMode = tools.copyDirection != null,
                                         photoUnreadable = photoUnreadable,
                                         videoAlignProgress = viewModel.videoAlignProgress,
+                                        videoAlignOptions = viewModel.videoAlignOptions,
                                 ),
                                 actions = photoToolActions,
                                 showEditTools = viewModel.playingPlaylist == null,

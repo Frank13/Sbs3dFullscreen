@@ -41,10 +41,6 @@
     <string name="align_auto_align_button">Alignement auto</string>
     <string name="align_auto_align_vertical_option">Alignement auto vertical</string>
     <string name="align_auto_align_homography_option">Alignement auto par homographie</string>
-    <string name="video_align_button">Aligner la vidéo</string>
-    <string name="video_align_first_frame_option">Même alignement pour toute la vidéo (rapide)</string>
-    <string name="video_align_each_frame_option">Alignement image par image (lent)</string>
-    <string name="video_align_progress">Alignement de la vidéo : %1$s</string>
     <string name="video_align_saved">Vidéo alignée enregistrée : %1$s</string>
     <string name="video_align_failed">Impossible d'aligner cette vidéo — un fichier est peut-être corrompu ou non téléchargé (OneDrive), ou le résultat n'a pas pu être enregistré</string>
     <string name="video_extract_picture_button">Extraire une photo 3D</string>

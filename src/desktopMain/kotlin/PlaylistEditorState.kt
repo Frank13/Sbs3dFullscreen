@@ -387,7 +387,12 @@ class PlaylistEditorState(
             }
             val storage = DesktopPlaylistStorage(playlistsRoot)
             val hadIndex = storage.indexFileExists(destination.name)
-            val loaded = load(playlistsRoot, destination.name)
+            val loaded = load(playlistsRoot, destination.name).let { playlist ->
+                // Without an index, nothing was chosen by the user yet: same setting as in addPhotos.
+                if (hadIndex) playlist else playlist.copy(photos = playlist.photos.map { item ->
+                    Exif3dFlagsCache.get(playlistItemFile(item.imageUriString)).halfWidth?.let { item.copy(isHalfWidth = it) } ?: item
+                })
+            }
             val indexCreated = !hadIndex && try {
                 loaded.save(storage)
                 true
@@ -476,7 +481,7 @@ class PlaylistEditorState(
             // coil3's percent-decoder truncates each unescaped char to one byte (Uri.kt's
             // `code.toByte()`), turning "è" into "�" so the thumbnail's file is never found.
             val isVideo = isVideoFilename(destName)
-            PlaylistItem(destName, dest.toPath().toUri().toASCIIString(), isHalfWidth = isVideo, isVideo = isVideo)
+            PlaylistItem(destName, dest.toPath().toUri().toASCIIString(), isHalfWidth = Exif3dFlagsCache.get(src).halfWidth ?: isVideo, isVideo = isVideo)
         } }
         if (copiedItems.isEmpty() || !isStillEditing(playlist)) return
         // From the current state, not the snapshot taken before the copy: nothing else could change

@@ -1,5 +1,5 @@
 import fr.camera3d.camera.feature_edit.colormatch.ColorMatchReference
-import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 
 /**
  * Every callback of the per-photo edit tools (auto-align/correct zoom, manual and click align, crop,
@@ -15,8 +15,11 @@ data class PhotoToolActions(
     val onCorrectZoom: () -> Unit = {},
     // "Match colors" dropdown: the eye whose colors are kept.
     val onMatchColors: (ColorMatchReference) -> Unit = {},
-    // "Align video" dropdown, for the first frames photo of a stereo video.
-    val onAlignVideo: (VideoAlignMode) -> Unit = {},
+    /** The "Align video" button, for the first frames photo of a stereo video: set by InfoPanel itself, to open the options panel. */
+    val onAlignVideo: () -> Unit = {},
+    /** Start button of this panel: aligns with the last chosen options. onEnd is called once the alignment is over, whatever its outcome. */
+    val onStartVideoAlign: (onEnd: () -> Unit) -> Unit = {},
+    val onVideoAlignOptionsChosen: (VideoAlignOptions) -> Unit = {},
     val onCancelVideoAlign: () -> Unit = {},
     val onSaveAligned: () -> Unit = {},
     val onCancelAligned: () -> Unit = {},
@@ -88,6 +91,7 @@ data class PhotoToolsUiState(
     val isAlignedVideo: Boolean = false,
     // 0..1 while a video is being aligned in the background (this one or another one), null otherwise.
     val videoAlignProgress: Float? = null,
+    val videoAlignOptions: VideoAlignOptions = VideoAlignOptions(),
 ) {
     /** Whether the photo edit tools (not Delete) are offered. */
     val canEdit: Boolean get() = !photoUnreadable && !hasEyeVideos && !isAlignedVideo

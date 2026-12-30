@@ -38,6 +38,7 @@ data class Video3dMetadata(
         "hardwareClockGapUs" to desc3d.hardwareClockGapUs,
         "captureTiming" to desc3d.captureTiming,
         "globalDisparityPercent" to desc3d.globalDisparityPercent?.takeIf { it.isFinite() },
+        "halfWidth" to desc3d.halfWidth, // false has a key: it is not the same as unknown
     ).mapNotNull { (name, value) -> value?.toString()?.takeIf { it.isNotBlank() }?.let { KEY_PREFIX + name to it } }.toMap()
 
     companion object {
@@ -66,6 +67,7 @@ data class Video3dMetadata(
                     captureTiming = text("captureTiming"),
                     hardwareClockGapUs = text("hardwareClockGapUs").toLongOrNull(),
                     globalDisparityPercent = text("globalDisparityPercent").toDoubleOrNull(),
+                    halfWidth = text("halfWidth").toBooleanStrictOrNull(),
                 ),
                 focal35mm = text("focal35mm").toIntOrNull(),
                 copyright = text("copyright"),

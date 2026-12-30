@@ -4,7 +4,7 @@ import fr.camera3d.camera.shared.nextAvailableSuffixedFilename
 import org.opencv.core.CvException
 import fr.camera3d.camera.feature_edit.videoalign.Mp4
 import fr.camera3d.camera.feature_edit.videoalign.StereoVideoAligner
-import fr.camera3d.camera.feature_edit.videoalign.VideoAlignMode
+import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -32,7 +32,7 @@ object StereoVideoAlign {
      * @throws IOException if a video can't be read or the result can't be written
      * @throws CancellationException once [isCancelled] is true
      */
-    fun align(photo: File, mode: VideoAlignMode, windowMode: SpmWindowMode, onProgress: (Float) -> Unit, isCancelled: () -> Boolean): File? {
+    fun align(photo: File, options: VideoAlignOptions, windowMode: SpmWindowMode, onProgress: (Float) -> Unit, isCancelled: () -> Boolean): File? {
         val (left, right) = eyeVideosOf(photo) ?: throw IOException("Missing video for ${photo.name}")
         AutoAlign.ensureOpenCvLoaded()
         val leftInfo = Mp4.readInfo(left)
@@ -51,15 +51,15 @@ object StereoVideoAlign {
                 focal35mm = AutoAlign.focal35mmOf(photo),
                 onProgress = onProgress,
                 isCancelled = isCancelled,
-            ).align(mode)
+            ).align(options)
             if (!aligned) return null
             val target = nextAvailableFile(photo)
             // Not an mp4 name until it is complete, so that the gallery ignores it.
             val unfinished = File(target.path + ".part").also { partial = it }
             Mp4.mux(encoded, listOf(left, right), unfinished)
             Files.move(unfinished.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            // Keeps the 3D characteristics of the photo if the phones didn't write them in their videos.
-            AlignedVideoMetadata.update(target) { it }
+            // Also keeps the 3D characteristics of the photo if the phones didn't write them in their videos.
+            AlignedVideoMetadata.update(target) { it.copy(desc3d = it.desc3d.copy(halfWidth = options.halfWidth)) }
             return target
         } catch (e: CancellationException) {
             throw e // an IllegalStateException too
