@@ -102,7 +102,7 @@
     <string name="ishalfwidth">Demi-largeur</string>
     <string name="menu_spm_window_infinity">Fenêtre : infini à 1/30</string>
     <string name="menu_spm_window_near">Fenêtre : premier plan sur la fenêtre</string>
-    <string name="menu_spm_window_title">Fenêtre stéréo après l'alignement auto</string>
+    <string name="menu_spm_window_title">Options d'alignement auto</string>
     <string name="menu_spm_window_unchanged">Ne pas aligner horizontalement</string>
     <string name="modify_scroll_speed_limit">Modifier la vitesse max de défilement des images</string>
     <string name="modify_slideshow_default_duration_between_images">Modifier la durée par défaut entre les photos du diaporama</string>

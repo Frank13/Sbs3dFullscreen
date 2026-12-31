@@ -102,7 +102,7 @@
     <string name="ishalfwidth">Half width</string>
     <string name="menu_spm_window_infinity">Window: infinity at 1/30</string>
     <string name="menu_spm_window_near">Window: nearest point at the window</string>
-    <string name="menu_spm_window_title">Stereo window after auto align</string>
+    <string name="menu_spm_window_title">Auto alignment options</string>
     <string name="menu_spm_window_unchanged">Don't align horizontally</string>
     <string name="modify_scroll_speed_limit">Modify the image scroll speed limit</string>
     <string name="modify_slideshow_default_duration_between_images">Modify slideshow default duration between images</string>
