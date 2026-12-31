@@ -1,9 +1,11 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
 import fr.camera3d.camera.shared.Desc3d
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import java.awt.Dimension
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -65,6 +67,18 @@ object Exif3dFlagsCache {
     fun warm(files: List<File>) {
         files.forEach(::get)
     }
+}
+
+/**
+ * [percent] (Desc3d.globalDisparityPercent, in % of the width of one eye's image) in % of the width that image has once
+ * black stripes are added on its sides to reach 16:9. Unchanged for an image already as wide as 16:9 or wider.
+ * @param sbsSize of the whole side-by-side picture
+ * @param halfWidth each eye is squeezed to half its width in the file
+ */
+fun globalDisparity16x9Percent(percent: Double, sbsSize: Dimension, halfWidth: Boolean): Double? {
+    val eyeWidth = sbsSize.width / 2.0 * (if (halfWidth) 2 else 1)
+    if (eyeWidth <= 0 || sbsSize.height <= 0) return null
+    return percent * eyeWidth / AutoAlignOptions(target16x9 = true).displayWidth(eyeWidth, sbsSize.height.toDouble())
 }
 
 /**

@@ -167,6 +167,7 @@ fun RemoteControlContent(
                             InfoPanel(
                                 file,
                                 mode3D = false,
+                                contentFullWidth = viewModel.halveLeftRightImages,
                                 onDialogOpenChanged = { infoPanelDialogOpen = it },
                                 onExifUpdated = { exifUpdatedToken++ },
                                 onExifUpdateFailed = { exifFailedToken++ },

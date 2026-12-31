@@ -7,6 +7,7 @@ import fr.camera3d.camera.feature_edit.autoalign.globalDisparityAfterCrop
 import fr.camera3d.camera.feature_edit.autoalign.globalDisparityAfterCut
 import fr.camera3d.camera.feature_edit.autoalign.globalDisparityPercent
 import fr.camera3d.camera.shared.Desc3d
+import java.awt.Dimension
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -195,6 +196,21 @@ class GlobalDisparityTest {
             val saved = assertNotNull(AutoAlign.saveAligned(source, kind, onImageWidth), "$kind")
             assertEquals(-2.0, Exif3d.get3dCameraCharacteristics(saved.file)?.stereoWindowZPercent, "$kind")
         }
+    }
+
+    @Test
+    fun `16 by 9 disparity counts the black stripes on the sides`() {
+        assertEquals(3.0, assertNotNull(globalDisparity16x9Percent(4.0, Dimension(8000, 3000), halfWidth = false)), 1e-9) // 4:3
+        assertEquals(4.0, assertNotNull(globalDisparity16x9Percent(4.0, Dimension(3840, 1080), halfWidth = false)), 1e-9)
+        assertEquals(4.0, assertNotNull(globalDisparity16x9Percent(4.0, Dimension(1920, 1080), halfWidth = true)), 1e-9)
+        assertEquals(4.0, assertNotNull(globalDisparity16x9Percent(4.0, Dimension(6000, 1000), halfWidth = false)), 1e-9) // wider
+    }
+
+    @Test
+    fun `the size of a photo is read, not the one of an unreadable file`() {
+        assertEquals(Dimension(400, 100), Exif.getJpegSize(realJpeg("size.jpg")))
+        assertNull(Exif.getJpegSize(File(dir, "empty.jpg").also { it.writeBytes(ByteArray(0)) }))
+        assertNull(Exif.getJpegSize(File(dir, "missing.jpg")))
     }
 
     @Test

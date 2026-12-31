@@ -729,6 +729,7 @@ fun ImageScreen(
                     InfoPanel(
                         file,
                         mode3D = mode3D,
+                        contentFullWidth = contentFullWidth,
                         onDialogOpenChanged = { infoPanelDialogOpen = it },
                         onExifUpdated = { exifUpdateToken++ },
                         onExifUpdateFailed = { exifUpdateFailedToken++ },

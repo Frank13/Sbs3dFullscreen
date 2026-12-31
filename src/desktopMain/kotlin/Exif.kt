@@ -10,6 +10,7 @@ import org.apache.commons.imaging.formats.tiff.taginfos.TagInfoAscii
 import org.apache.commons.imaging.formats.tiff.taginfos.TagInfoGpsText
 import org.apache.commons.imaging.formats.tiff.write.TiffOutputField
 import org.apache.commons.imaging.formats.tiff.write.TiffOutputSet
+import java.awt.Dimension
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
@@ -87,6 +88,10 @@ object Exif {
 
     private fun jpegMetadataOf(file: File): JpegImageMetadata? =
         if (file.extension.lowercase() in jpegExtensions) Imaging.getMetadata(file) as? JpegImageMetadata else null
+
+    /** Size in pixels of a JPEG, both eyes included, from its header only. Null if it can't be read (corrupt, offline OneDrive file...). */
+    fun getJpegSize(file: File): Dimension? =
+        if (file.extension.lowercase() in jpegExtensions) runCatching { Imaging.getImageSize(file) }.getOrNull() else null
 
     fun getExifTag(file: File, tag: String): String? {
         val tagInfo = tagsByName[tag] ?: return null

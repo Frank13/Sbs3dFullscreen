@@ -168,6 +168,7 @@ import sbs3dViewer.resources.panel_base_measurement
 import sbs3dViewer.resources.panel_device_count
 import sbs3dViewer.resources.panel_focal_length
 import sbs3dViewer.resources.panel_global_disparity
+import sbs3dViewer.resources.panel_global_disparity_16_9
 import sbs3dViewer.resources.panel_hardware_clock_gap
 import sbs3dViewer.resources.panel_mode
 import sbs3dViewer.resources.panel_trigger
@@ -192,6 +193,7 @@ import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.feature_edit.videoalign.PortableVideoAlignOptionsPanel
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptionsStrings
+import java.awt.Dimension
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -225,6 +227,8 @@ private data class Exif3dSummary(
     val copyright: String,
     val comment: String,
     val focalLengthIn35mmFilm: Int?,
+    /** Size of the whole side-by-side photo, null if unknown or for a video. */
+    val sbsSize: Dimension? = null,
     val readFailed: Boolean = false,
 )
 
@@ -272,6 +276,8 @@ fun InfoPanel(
     bottomPadding: Dp = InfoPanelMargin,
     // The panel's width as drawn, i.e. once squeezed under 3D mode.
     onWidthChanged: (Dp) -> Unit = {},
+    // The global content switch, for a photo that doesn't say itself whether it is half-width.
+    contentFullWidth: Boolean = true,
 ) {
     // Read off the UI thread and show a spinner meanwhile: EXIF I/O is normally fast, but this
     // guards against a slow/network drive stalling the toggled-open HUD from appearing at all.
@@ -289,6 +295,7 @@ fun InfoPanel(
                     copyright = Exif.getExifCopyright(file),
                     comment = Exif.getExifUserComment(file) ?: "",
                     focalLengthIn35mmFilm = Exif.getExifFocalLengthIn35mmFilm(file),
+                    sbsSize = Exif.getJpegSize(file),
                 )
             }.getOrElse { Exif3dSummary(Desc3d(), copyright = "", comment = "", focalLengthIn35mmFilm = null, readFailed = true) }
         }
@@ -404,7 +411,7 @@ fun InfoPanel(
     // dialog card could otherwise still catch a click meant for it.
     val panelHidden = anyDialogOpen || deletePromptShown
     if (!panelHidden && !stereo) {
-        InfoPanelHalf(file, summary, offsetX = 0.dp, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
+        InfoPanelHalf(file, summary, contentFullWidth, offsetX = 0.dp, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
     } else if (!panelHidden) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val halfWidth = maxWidth / 2
@@ -415,11 +422,11 @@ fun InfoPanel(
             val inset = if (mode3D) -halfWidth * windowShift / 2 else 0.dp
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().weight(1f)) {
-                    InfoPanelHalf(file, summary, offsetX = inset - shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
+                    InfoPanelHalf(file, summary, contentFullWidth, offsetX = inset - shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
                 }
                 Box(Modifier.fillMaxSize().weight(1f)) {
                     if (mode3D) {
-                        InfoPanelHalf(file, summary, offsetX = inset + shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
+                        InfoPanelHalf(file, summary, contentFullWidth, offsetX = inset + shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
                     }
                 }
             }
@@ -870,6 +877,7 @@ private fun LegendTextDialog(mode3D: Boolean, initialText: String, onDismiss: ()
 private fun InfoPanelHalf(
     file: File,
     summary: Exif3dSummary?,
+    contentFullWidth: Boolean,
     offsetX: Dp,
     mode3D: Boolean,
     onToggleFavorite: () -> Unit,
@@ -916,7 +924,7 @@ private fun InfoPanelHalf(
                     // to half the screen (see Exif3dInfoPanel's BoxWithConstraints) so dropping it also
                     // gives AlignButtonsRow more room.
                     if (!tools.anyToolActive) {
-                        InfoPanelContent(summary, onToggleFavorite, onWarningToggleRequest, onLegendClick)
+                        InfoPanelContent(summary, contentFullWidth, onToggleFavorite, onWarningToggleRequest, onLegendClick)
                     }
                     if (showEditTools) {
                         // Same card treatment as the info sections above (see InfoCard), so the action
@@ -1478,6 +1486,7 @@ private fun ManualAlignSubmenuRow(label: String, mode3D: Boolean, leadingIcon: (
 @Composable
 private fun InfoPanelContent(
     summary: Exif3dSummary,
+    contentFullWidth: Boolean,
     onToggleFavorite: () -> Unit,
     onWarningToggleRequest: (Boolean) -> Unit,
     onLegendClick: () -> Unit,
@@ -1548,6 +1557,9 @@ private fun InfoPanelContent(
         val hasStereoWindowZ = desc.stereoWindowZPercent != 0.0
         if (has3dData || isHalfWidth || hasStereoWindowZ) {
             val threeDIconSize = 22.dp
+            val disparity16x9 = desc.globalDisparityPercent?.let { percent ->
+                summary.sbsSize?.let { globalDisparity16x9Percent(percent, it, halfWidth = desc.halfWidth ?: !contentFullWidth) }
+            }
             val lines = listOfNotNull(
                 desc.baseMm.takeIf { it != -1 }?.let { stringResource(Res.string.panel_base_measurement, "%.1f".format(it / 10f)) },
                 if (has3dData) stringResource(Res.string.panel_device_count, desc.deviceCount) else null,
@@ -1555,6 +1567,7 @@ private fun InfoPanelContent(
                 desc.triggerMode.takeIf { it.isNotEmpty() && desc.deviceCount != 1 }?.let { stringResource(Res.string.panel_trigger, it) },
                 desc.hardwareClockGapUs?.let { stringResource(Res.string.panel_hardware_clock_gap, formatHardwareClockGap(it)) },
                 desc.globalDisparityPercent?.let { stringResource(Res.string.panel_global_disparity, "%.1f".format(it)) },
+                disparity16x9?.let { stringResource(Res.string.panel_global_disparity_16_9, "%.1f".format(it)) },
                 summary.focalLengthIn35mmFilm?.let { stringResource(Res.string.panel_focal_length, it) },
                 if (isHalfWidth) stringResource(Res.string.ishalfwidth) else null,
                 if (hasStereoWindowZ) stringResource(Res.string.panel_stereo_window, "%.2f".format(desc.stereoWindowZPercent)) else null,
