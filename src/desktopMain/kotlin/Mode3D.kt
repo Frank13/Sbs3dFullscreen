@@ -259,6 +259,8 @@ fun StereoBlinkingCaretTextField(
     // Only a minimum, no maxLines cap: a capped BasicTextField scrolls its text internally, and the
     // hand-drawn caret below is positioned from the unscrolled TextLayoutResult, so it would drift.
     minLines: Int = 1,
+    // A click only places the caret: the keyboard focus is up to the caller when there are several fields.
+    onClick: () -> Unit = {},
 ) {
     // The state-based BasicTextField owns its text in a TextFieldState, but [value] stays hoisted
     // by the caller and shared by both stereo halves (see the doc above), so each instance keeps
@@ -311,6 +313,7 @@ fun StereoBlinkingCaretTextField(
                     // press never reaches this field to place the caret under it, so this resolves
                     // it by hand from the press position + this instance's own TextLayoutResult.
                     .cursor3DTextClickTarget { localOffset ->
+                        onClick()
                         val layout = layoutResultGetter?.invoke() ?: return@cursor3DTextClickTarget
                         // localOffset is in window/screen space, i.e. already squeezed by
                         // Mode3DScaleX (this field is only ever composed inside a

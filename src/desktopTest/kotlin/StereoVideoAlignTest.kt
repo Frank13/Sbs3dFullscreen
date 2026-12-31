@@ -1,5 +1,6 @@
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
+import fr.camera3d.camera.feature_edit.autoalign.EyeDisparityMode
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.opencv.core.Core
 import org.opencv.core.CvType
@@ -88,7 +89,7 @@ class StereoVideoAlignTest {
         align(VideoAlignOptions(mode), onProgress, isCancelled)
 
     private fun align(options: VideoAlignOptions, onProgress: (Float) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
-        StereoVideoAlign.align(photo, options, SpmWindowMode.UNCHANGED, onProgress, isCancelled)
+        StereoVideoAlign.align(photo, options, AutoAlignOptions(eyeDisparity = EyeDisparityMode.UNCHANGED), onProgress, isCancelled)
 
     /** Mean difference between both halves of each frame: the generated scene is flat, so they match once aligned. */
     private fun halvesDifferences(video: File): List<Double> = VlcFrameReader(video, Mp4.readInfo(video)).use { reader ->

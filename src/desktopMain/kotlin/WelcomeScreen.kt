@@ -90,7 +90,8 @@ import sbs3dViewer.resources.file_dialog_title
 import sbs3dViewer.resources.gallery_dialog_title
 import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.menu_spm_window_title
-import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import androidx.compose.ui.text.input.TextFieldValue
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
 import sbs3dViewer.resources.open_gallery_button
 import sbs3dViewer.resources.welcome_demo_tab_hint
 import sbs3dViewer.resources.welcome_demo_tab_stop_hint
@@ -105,8 +106,8 @@ fun WelcomeScreen(
     window: java.awt.Window,
     language: String?,
     onLanguageChosen: (String?) -> Unit,
-    alignWindowMode: SpmWindowMode,
-    onAlignWindowModeChosen: (SpmWindowMode) -> Unit,
+    autoAlignOptions: AutoAlignOptions,
+    onAutoAlignOptionsChosen: (AutoAlignOptions) -> Unit,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     halveLeftRightImages: Boolean,
@@ -234,8 +235,8 @@ fun WelcomeScreen(
                 window = window,
                 language = language,
                 onLanguageChosen = onLanguageChosen,
-                alignWindowMode = alignWindowMode,
-                onAlignWindowModeChosen = onAlignWindowModeChosen,
+                autoAlignOptions = autoAlignOptions,
+                onAutoAlignOptionsChosen = onAutoAlignOptionsChosen,
                 audioOutputDeviceId = audioOutputDeviceId,
                 onAudioOutputDeviceChosen = onAudioOutputDeviceChosen,
                 halveLeftRightImages = halveLeftRightImages,
@@ -330,8 +331,8 @@ private fun WelcomeSettingsDialog(
     window: java.awt.Window,
     language: String?,
     onLanguageChosen: (String?) -> Unit,
-    alignWindowMode: SpmWindowMode,
-    onAlignWindowModeChosen: (SpmWindowMode) -> Unit,
+    autoAlignOptions: AutoAlignOptions,
+    onAutoAlignOptionsChosen: (AutoAlignOptions) -> Unit,
     audioOutputDeviceId: String,
     onAudioOutputDeviceChosen: (String) -> Unit,
     halveLeftRightImages: Boolean,
@@ -379,12 +380,17 @@ private fun WelcomeSettingsDialog(
                     // Where Correct Zoom / Vertical / Homography auto align put the stereo window -
                     // same choices as the viewer's settings menu (see ViewerMenuRows).
                     SettingsSection(icon = Icons.Filled.Tune, title = stringResource(Res.string.menu_spm_window_title)) {
-                        AlignWindowChoices.forEach { (mode, label) ->
-                            WelcomeSettingsRadioRow(stringResource(label), alignWindowMode == mode) {
-                                trackMenuItem("welcome_align_window_mode")
-                                onAlignWindowModeChosen(mode)
-                            }
-                        }
+                        var customText by remember { mutableStateOf(TextFieldValue(autoAlignOptions.customInfinityText)) }
+                        AutoAlignOptionsPanel(
+                            autoAlignOptions,
+                            onOptionsChange = {
+                                // not for each character typed in the custom value
+                                if (it.copy(customInfinityPercent = autoAlignOptions.customInfinityPercent) != autoAlignOptions) trackMenuItem("welcome_align_window_mode")
+                                onAutoAlignOptionsChosen(it)
+                            },
+                            customText = customText,
+                            onCustomTextChange = { customText = it },
+                        )
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {

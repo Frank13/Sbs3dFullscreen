@@ -1,6 +1,6 @@
 import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.shared.RawEditedLabel
-import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
 import fr.camera3d.camera.shared.nextAvailableSuffixedFilename
 import org.opencv.core.CvException
 import fr.camera3d.camera.feature_edit.videoalign.Mp4
@@ -33,7 +33,7 @@ object StereoVideoAlign {
      * @throws IOException if a video can't be read or the result can't be written
      * @throws CancellationException once [isCancelled] is true
      */
-    fun align(photo: File, options: VideoAlignOptions, windowMode: SpmWindowMode, onProgress: (Float) -> Unit, isCancelled: () -> Boolean): File? {
+    fun align(photo: File, options: VideoAlignOptions, autoAlignOptions: AutoAlignOptions, onProgress: (Float) -> Unit, isCancelled: () -> Boolean): File? {
         val (left, right) = eyeVideosOf(photo) ?: throw IOException("Missing video for ${photo.name}")
         AutoAlign.ensureOpenCvLoaded()
         val leftInfo = Mp4.readInfo(left)
@@ -48,7 +48,7 @@ object StereoVideoAlign {
                 openWriter = { width, height -> MediaFoundationWriter(encoded, width, height, leftInfo.fps) },
                 frameCount = minOf(leftInfo.frameCount, rightInfo.frameCount),
                 framesPerSecond = leftInfo.fps,
-                windowMode = windowMode,
+                autoAlignOptions = autoAlignOptions,
                 focal35mm = AutoAlign.focal35mmOf(photo),
                 onProgress = onProgress,
                 isCancelled = isCancelled,

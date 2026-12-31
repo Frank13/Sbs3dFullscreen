@@ -86,16 +86,6 @@ private const val TRIM_COUNT = 5
  */
 private val DISPARITY_MEASURE_STOP = SpmLoopStop(maxLoops = 3)
 
-/** Stereo window placement after alignment. */
-enum class SpmWindowMode {
-    /** Infinity points get a disparity of 1/30 of the image width (behind the window). */
-    INFINITY_AT_1_30,
-    /** The nearest point is at the stereo window (zero disparity). */
-    NEAR_AT_WINDOW,
-    /** The window is not moved: the disparities stay as the alignment left them. */
-    UNCHANGED,
-}
-
 /** Near and infinity horizontal disparities (dx = xR - xL) of [count] matched points. */
 data class NearFarDisparity(val near: Double, val far: Double, val count: Int)
 
@@ -414,7 +404,7 @@ fun measureNearFarMats(leftMat: Mat, rightMat: Mat, focal35mm: Float = DEFAULT_F
     }
 
 /**
- * Aligns a PARALLEL left/right pair the SPM way, places the stereo window according to [windowMode],
+ * Aligns a PARALLEL left/right pair the SPM way, places the stereo window according to [options],
  * and crops both images to their common valid area.
  * Mat-in/Mat-out core of autoAlignSpm: platform-specific Bitmap/BufferedImage <-> Mat conversion and
  * OpenCV native loading stay in each platform's own wrapper.
@@ -423,18 +413,14 @@ fun measureNearFarMats(leftMat: Mat, rightMat: Mat, focal35mm: Float = DEFAULT_F
  * @return Pair(Pair(alignedLeft, alignedRight), result) or null if not enough matches were found.
  * The returned Mats are new: the caller releases them.
  */
-fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, windowMode: SpmWindowMode, focal35mm: Float = DEFAULT_FOCAL_35MM): Pair<Pair<Mat, Mat>, SpmAlignResult>? {
+fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, options: AutoAlignOptions, focal35mm: Float = DEFAULT_FOCAL_35MM): Pair<Pair<Mat, Mat>, SpmAlignResult>? {
     val w = leftMat.cols()
     val h = leftMat.rows()
     val (solution, k) = solveSpmMats(leftMat, rightMat, focal35mm) ?: return null
     val workW = w * k
 
     // Stereo window: shifting the right image by -shift makes disparity `shift` the zero parallax plane
-    val shift = when (windowMode) {
-        SpmWindowMode.INFINITY_AT_1_30 -> solution.nearFar.far - workW / 30
-        SpmWindowMode.NEAR_AT_WINDOW -> solution.nearFar.near
-        SpmWindowMode.UNCHANGED -> 0.0
-    }
+    val shift = windowShiftFor(solution.nearFar, workW, options)
     val hRight = multiply3x3(translation3x3(-shift, 0.0), solution.hRight)
 
     // centered working coordinates <-> full image pixels
@@ -498,16 +484,16 @@ fun nearFarAfterTransforms(hLeft: DoubleArray, hRight: DoubleArray,
 
 /**
  * Horizontal shift (pixels) that places the stereo window of an aligned pair [width] pixels wide with
- * near / infinity disparities [nearFar], per [windowMode] - same targets as [autoAlignSpmMats]:
- * infinity at 1/30 of the width, the nearest point at zero disparity, or no shift ([SpmWindowMode.UNCHANGED]). Every disparity dx becomes
- * dx - shift once [computeWindowCrop] is applied. Used by the zoom + rotation and homography
- * alignments (the SPM-like one places its window itself).
+ * near / infinity disparities [nearFar], per [AutoAlignOptions.eyeDisparity]: infinity at the chosen
+ * percentage of the width, the nearest point at zero disparity, or no shift. Every disparity dx becomes
+ * dx - shift, once [computeWindowCrop] is applied for the zoom + rotation and homography alignments,
+ * or by [autoAlignSpmMats] which translates the right image.
  */
-fun windowShiftFor(nearFar: NearFarDisparity, width: Int, windowMode: SpmWindowMode): Double =
-    when (windowMode) {
-        SpmWindowMode.INFINITY_AT_1_30 -> nearFar.far - width / 30.0
-        SpmWindowMode.NEAR_AT_WINDOW -> nearFar.near
-        SpmWindowMode.UNCHANGED -> 0.0
+fun windowShiftFor(nearFar: NearFarDisparity, width: Double, options: AutoAlignOptions): Double =
+    when (options.eyeDisparity) {
+        EyeDisparityMode.INFINITY -> nearFar.far - width * options.infinityPercent / 100
+        EyeDisparityMode.NEAR_AT_WINDOW -> nearFar.near
+        EyeDisparityMode.UNCHANGED -> 0.0
     }
 
 /**

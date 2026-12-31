@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
-import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
 import fr.camera3d.camera.feature_playlists.domain.CreditsPlacement
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.Playlist
@@ -96,8 +96,8 @@ private val keepBestOfEachOnlyPref = BooleanPref("keepBestOfEachOnly", false)
 private val favoritesOnlyPref = BooleanPref("favoritesOnly", false)
 private val excludeStereoIssuesPref = BooleanPref("excludeStereoIssues", false)
 private val mode3DPref = BooleanPref("mode3D", true)
-// Default = CameraSync3D's own default for its SPM mode.
-private val alignWindowModePref = EnumPref("alignWindowMode", SpmWindowMode.INFINITY_AT_1_30, SpmWindowMode::valueOf)
+// AutoAlignOptions.toText(). The key dates from when there was only a window mode, whose names parse() still reads.
+private val autoAlignOptionsPref = StringPref("alignWindowMode", "")
 private val videoAlignModePref = EnumPref("videoAlignMode", VideoAlignOptions().mode, VideoAlignMode::valueOf)
 private val videoAlignAspectPref = EnumPref("videoAlignAspect", VideoAlignOptions().aspect, VideoAlignAspect::valueOf)
 private val videoAlignHeightPref = EnumPref("videoAlignHeight", VideoAlignOptions().height, VideoAlignHeight::valueOf)
@@ -151,7 +151,7 @@ class AppViewModel(
         private set
     // Where Correct Zoom / Vertical / Homography auto align put the stereo window (Welcome settings):
     // infinity at 1/30 of the width, the nearest point at the window, or not moved - see AutoAlign.placeWindow.
-    var alignWindowMode by mutableStateOf(alignWindowModePref.load())
+    var autoAlignOptions by mutableStateOf(AutoAlignOptions.parse(autoAlignOptionsPref.load()))
         private set
     // Toggled from ImageScreen's settings menu: when true, showNextImage/showPreviousImage/
     // advanceSlideshow skip over any photo that isn't the highest raw/edited version in its group
@@ -329,9 +329,9 @@ class AppViewModel(
         language = languageTag
     }
 
-    fun onAlignWindowModeChosen(value: SpmWindowMode) {
-        alignWindowMode = value
-        alignWindowModePref.save(value)
+    fun onAutoAlignOptionsChosen(value: AutoAlignOptions) {
+        autoAlignOptions = value
+        autoAlignOptionsPref.save(value.toText())
     }
 
     fun onKeepBestOfEachOnlyChosen(value: Boolean) {
@@ -1024,7 +1024,7 @@ class AppViewModel(
         if (!canEditPhotos) return
         isAligning = true
         try {
-            val attempt = withContext(Dispatchers.IO) { tryReadPhoto { AutoAlign.autoAlign(file, kind, alignWindowMode) } }
+            val attempt = withContext(Dispatchers.IO) { tryReadPhoto { AutoAlign.autoAlign(file, kind, autoAlignOptions) } }
             applyAlignedPreview(attempt.value, kind, readFailed = attempt.readFailed)
         } finally {
             isAligning = false
@@ -1082,10 +1082,10 @@ class AppViewModel(
         videoAlignCancelled = false
         videoAlignProgress = 0f
         try {
-            val windowMode = alignWindowMode
+            val alignOptions = autoAlignOptions
             val aligned = withContext(Dispatchers.IO) {
                 try {
-                    val video = StereoVideoAlign.align(file, options, windowMode, onProgress = { videoAlignProgress = it }, isCancelled = { videoAlignCancelled })
+                    val video = StereoVideoAlign.align(file, options, alignOptions, onProgress = { videoAlignProgress = it }, isCancelled = { videoAlignCancelled })
                     if (video == null) report(VideoAlignResult.NO_MATCH) else report(VideoAlignResult.SAVED, video.name)
                     video
                 } catch (_: CancellationException) {
@@ -1224,7 +1224,7 @@ class AppViewModel(
         // being there to detect a failed save (and the user can retry).
         runSave("align_save", mapOf("mode" to mode), afterAttempt = {
             if (saveToast?.success == true) photoTools.resetAll()
-        }) { file -> kind?.let { AutoAlign.saveAligned(file, it, alignWindowMode) } }
+        }) { file -> kind?.let { AutoAlign.saveAligned(file, it, autoAlignOptions) } }
     }
 
     /** What asked for a delete: the info panel's button or the Del key (analytics only). */

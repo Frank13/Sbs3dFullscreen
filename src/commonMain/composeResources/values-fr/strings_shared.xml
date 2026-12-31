@@ -9,6 +9,18 @@
      Never use @string/ references or \@ / \? escapes here: Compose Multiplatform can't resolve them. -->
 <resources>
     <string name="add_music">Ajouter de la musique</string>
+    <string name="auto_align_disparity_infinity">Régler la disparité de l'infini</string>
+    <string name="auto_align_disparity_near">Placer le premier plan sur la fenêtre</string>
+    <string name="auto_align_disparity_section">Disparité max entre les yeux</string>
+    <string name="auto_align_disparity_unchanged">Ne pas modifier la disparité</string>
+    <string name="auto_align_infinity_custom">Valeur libre</string>
+    <string name="auto_align_infinity_large_screen">2,5 % : grands écrans (cinéma)</string>
+    <string name="auto_align_infinity_medium_screen">3,5 % : écrans moyens (règle du 1/30e environ)</string>
+    <string name="auto_align_infinity_small_screen">4,3 % : petits écrans (ordinateur)</string>
+    <string name="auto_align_window_custom">Disparité libre de la fenêtre (négative uniquement)</string>
+    <string name="auto_align_window_floating">Fenêtre flottante automatique (devant l'écran, évite les violations de fenêtre)</string>
+    <string name="auto_align_window_on_screen">Fenêtre sur l'écran (disparité 0 %)</string>
+    <string name="auto_align_window_section">Réglages de la fenêtre stéréoscopique</string>
     <string name="automated_slideshow">Diaporama automatisé</string>
     <string name="cancel">Annuler</string>
     <string name="cannot_save_playlist">Le diaporama n'a pas pu être enregistré (droits d'accès aux fichiers insuffisants ?)</string>
@@ -100,10 +112,7 @@
     <string name="half_width_documentation">Indique si l'image 3D est un côte-à-côte en pleine largeur ou en demi-largeur</string>
     <string name="half_width_documentation_video">Indique si la vidéo 3D est un côte-à-côte en pleine largeur ou en demi-largeur</string>
     <string name="ishalfwidth">Demi-largeur</string>
-    <string name="menu_spm_window_infinity">Fenêtre : infini à 1/30</string>
-    <string name="menu_spm_window_near">Fenêtre : premier plan sur la fenêtre</string>
     <string name="menu_spm_window_title">Options d'alignement auto</string>
-    <string name="menu_spm_window_unchanged">Ne pas aligner horizontalement</string>
     <string name="modify_scroll_speed_limit">Modifier la vitesse max de défilement des images</string>
     <string name="modify_slideshow_default_duration_between_images">Modifier la durée par défaut entre les photos du diaporama</string>
     <string name="muted">Muet</string>

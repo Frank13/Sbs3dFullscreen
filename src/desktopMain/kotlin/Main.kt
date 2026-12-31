@@ -927,8 +927,8 @@ private fun runApp(args: Array<String>) = application {
                                         window = window,
                                         language = viewModel.language,
                                         onLanguageChosen = viewModel::onLanguageChosen,
-                                        alignWindowMode = viewModel.alignWindowMode,
-                                        onAlignWindowModeChosen = viewModel::onAlignWindowModeChosen,
+                                        autoAlignOptions = viewModel.autoAlignOptions,
+                                        onAutoAlignOptionsChosen = viewModel::onAutoAlignOptionsChosen,
                                         audioOutputDeviceId = viewModel.audioOutputDeviceId,
                                         onAudioOutputDeviceChosen = viewModel::onAudioOutputDeviceChosen,
                                         halveLeftRightImages = viewModel.halveLeftRightImages,
@@ -1275,8 +1275,8 @@ private fun runApp(args: Array<String>) = application {
                                                     onHalveLeftRightImagesChosen = viewModel::onHalveLeftRightImagesChosen,
                                                     onMode3DChosen = viewModel::onMode3DChosen,
                                                     // Hidden while a playlist plays, like the align tools it applies to.
-                                                    alignWindow = if (viewModel.playingPlaylist == null) {
-                                                        AlignWindowMenu(viewModel.alignWindowMode, viewModel::onAlignWindowModeChosen)
+                                                    autoAlignMenu = if (viewModel.playingPlaylist == null) {
+                                                        AutoAlignOptionsMenu(viewModel.autoAlignOptions, viewModel::onAutoAlignOptionsChosen)
                                                     } else null,
                                                     onManualAlignStepPercentChosen = viewModel::onManualAlignStepPercentChosen,
                                                     onExitFullscreen = exitFullscreen,

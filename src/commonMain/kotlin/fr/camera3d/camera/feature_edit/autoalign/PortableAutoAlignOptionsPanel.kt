@@ -1,0 +1,198 @@
+package fr.camera3d.camera.feature_edit.autoalign
+
+// SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
+// Must stay free of android.* / desktop-only imports. Sync via tools/sync-from-android.ps1.
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** Texts of [PortableAutoAlignOptionsPanel], resolved by each app from its strings_shared.xml. */
+data class AutoAlignOptionsStrings(
+    val eyeDisparitySection: String,
+    val disparityUnchanged: String,
+    val disparityNear: String,
+    val disparityInfinity: String,
+    val infinitySmallScreen: String,
+    val infinityMediumScreen: String,
+    val infinityLargeScreen: String,
+    val infinityCustom: String,
+    val windowSection: String,
+    val windowOnScreen: String,
+    val windowFloating: String,
+    val windowCustom: String,
+)
+
+/**
+ * Options of the auto alignments, without scroll nor buttons: they belong to each app, like the title. Stateless: [options]
+ * is to be kept, and remembered, by the caller. The colors and the font size are the ones of the surrounding content.
+ *
+ * @param customText : content of the input box of the custom value, starting with [AutoAlignOptions.customInfinityText]. Kept
+ * by the caller, which should refuse to apply the options while [AutoAlignOptions.accepts] is false
+ * @param rowPadding : above and below each choice
+ * @param customField : replaces the input box, with what to call when its text changes and when it is clicked. For the 3D
+ * interface of the desktop app, whose two halves must show the same text and caret
+ * @param clickTarget : added to all that can be clicked. For the desktop app, whose 3D interface handles the clicks itself
+ */
+@Composable
+fun PortableAutoAlignOptionsPanel(
+    options: AutoAlignOptions,
+    onOptionsChange: (AutoAlignOptions) -> Unit,
+    customText: TextFieldValue,
+    onCustomTextChange: (TextFieldValue) -> Unit,
+    strings: AutoAlignOptionsStrings,
+    modifier: Modifier = Modifier,
+    rowPadding: Dp = 10.dp,
+    customField: (@Composable (onTextChange: (TextFieldValue) -> Unit, onSelect: () -> Unit) -> Unit)? = null,
+    clickTarget: @Composable Modifier.(onClick: () -> Unit) -> Modifier = { this },
+) {
+    Column(modifier) {
+        SectionTitle(strings.eyeDisparitySection)
+        for (mode in EyeDisparityMode.entries) {
+            val label = when (mode) {
+                EyeDisparityMode.UNCHANGED -> strings.disparityUnchanged
+                EyeDisparityMode.NEAR_AT_WINDOW -> strings.disparityNear
+                EyeDisparityMode.INFINITY -> strings.disparityInfinity
+            }
+            RadioOption(label, options.eyeDisparity == mode, true, rowPadding, clickTarget) { onOptionsChange(options.copy(eyeDisparity = mode)) }
+        }
+        if (options.eyeDisparity == EyeDisparityMode.INFINITY) {
+            Column(Modifier.padding(start = 28.dp)) {
+                for (infinity in InfinityDisparity.entries) {
+                    val label = when (infinity) {
+                        InfinityDisparity.SMALL_SCREEN -> strings.infinitySmallScreen
+                        InfinityDisparity.MEDIUM_SCREEN -> strings.infinityMediumScreen
+                        InfinityDisparity.LARGE_SCREEN -> strings.infinityLargeScreen
+                        InfinityDisparity.CUSTOM -> strings.infinityCustom
+                    }
+                    val onSelect = { onOptionsChange(options.copy(infinity = infinity)) }
+                    if (infinity != InfinityDisparity.CUSTOM) {
+                        RadioOption(label, options.infinity == infinity, true, rowPadding, clickTarget, onClick = onSelect)
+                    } else Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioOption(label, options.infinity == infinity, true, rowPadding, clickTarget, Modifier, onSelect)
+                        val onTextChange = { value: TextFieldValue ->
+                            // Not for a move of the caret, which also happens when the box loses the focus to another choice.
+                            if (value.text != customText.text) onOptionsChange(options.withCustomInfinityText(value.text))
+                            onCustomTextChange(value)
+                        }
+                        Row(Modifier.padding(start = 12.dp, end = 4.dp)) {
+                            if (customField != null) customField(onTextChange, onSelect)
+                            else PercentField(customText, onTextChange, onSelect, label, isError = AutoAlignOptions.parseCustomInfinity(customText.text) == null)
+                        }
+                        Text("%")
+                    }
+                }
+            }
+        }
+
+        SectionTitle(strings.windowSection, Modifier.padding(top = 12.dp))
+        for (window in StereoWindowMode.entries) {
+            val label = when (window) {
+                StereoWindowMode.ON_SCREEN -> strings.windowOnScreen
+                StereoWindowMode.FLOATING -> strings.windowFloating
+                StereoWindowMode.CUSTOM -> strings.windowCustom
+            }
+            RadioOption(label, options.window == window, window.available, rowPadding, clickTarget) { onOptionsChange(options.copy(window = window)) }
+        }
+    }
+}
+
+private const val DISABLED_ALPHA = 0.38f
+
+@Composable
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, fontWeight = FontWeight.Bold, modifier = modifier.padding(bottom = 4.dp))
+}
+
+@Composable
+private fun PercentField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    onSelect: () -> Unit,
+    label: String,
+    isError: Boolean,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    LaunchedEffect(interactions) { interactions.interactions.collect { if (it is PressInteraction.Press) currentOnSelect() } }
+    val color = LocalContentColor.current
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.width(64.dp).semantics { contentDescription = label },
+        textStyle = LocalTextStyle.current.copy(color = color),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true,
+        interactionSource = interactions,
+        cursorBrush = SolidColor(color),
+        decorationBox = { innerTextField ->
+            Row(
+                Modifier
+                    .border(1.dp, if (isError) MaterialTheme.colorScheme.error else color.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) { innerTextField() }
+        },
+    )
+}
+
+@Composable
+private fun RadioOption(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    rowPadding: Dp,
+    clickTarget: @Composable Modifier.(onClick: () -> Unit) -> Modifier,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .then(if (enabled) Modifier.clickTarget(onClick) else Modifier)
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .padding(vertical = rowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The color of the text for both states: the theme's ones are for a light background only.
+        val color = LocalContentColor.current
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(selectedColor = color, unselectedColor = color),
+        )
+        Text(label, modifier = Modifier.padding(start = 8.dp))
+    }
+}

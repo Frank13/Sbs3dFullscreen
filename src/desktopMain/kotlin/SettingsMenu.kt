@@ -47,12 +47,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import androidx.compose.ui.text.input.TextFieldValue
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptionsStrings
+import fr.camera3d.camera.feature_edit.autoalign.PortableAutoAlignOptionsPanel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import sbs3dViewer.resources.menu_spm_window_infinity
-import sbs3dViewer.resources.menu_spm_window_near
-import sbs3dViewer.resources.menu_spm_window_unchanged
+import sbs3dViewer.resources.auto_align_disparity_infinity
+import sbs3dViewer.resources.auto_align_disparity_near
+import sbs3dViewer.resources.auto_align_disparity_section
+import sbs3dViewer.resources.auto_align_disparity_unchanged
+import sbs3dViewer.resources.auto_align_infinity_custom
+import sbs3dViewer.resources.auto_align_infinity_large_screen
+import sbs3dViewer.resources.auto_align_infinity_medium_screen
+import sbs3dViewer.resources.auto_align_infinity_small_screen
+import sbs3dViewer.resources.auto_align_window_custom
+import sbs3dViewer.resources.auto_align_window_floating
+import sbs3dViewer.resources.auto_align_window_on_screen
+import sbs3dViewer.resources.auto_align_window_section
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.image_settings_menu_content_description
 import sbs3dViewer.resources.image_settings_audio_output_label
@@ -301,17 +313,45 @@ class PhotoFilterMenu(
 )
 
 /**
- * The auto-align tools' stereo-window choices (shared strings, same as CameraSync3D's menu), in display
- * order - used by both the Welcome settings and the viewer's Settings popup (ImageScreen.kt's SettingsDialog).
+ * The shared options panel of the auto-align tools (same as CameraSync3D's dialog), used by both the Welcome
+ * settings and the viewer's Settings popup (ImageScreen.kt's SettingsDialog). Rows are compact: the 3D popup can't scroll.
+ * [customText] / [onCustomTextChange] / [customField]: input box of the custom value, see PortableAutoAlignOptionsPanel.
  */
-val AlignWindowChoices: List<Pair<SpmWindowMode, StringResource>> = listOf(
-    SpmWindowMode.NEAR_AT_WINDOW to Res.string.menu_spm_window_near,
-    SpmWindowMode.INFINITY_AT_1_30 to Res.string.menu_spm_window_infinity,
-    SpmWindowMode.UNCHANGED to Res.string.menu_spm_window_unchanged,
-)
+@Composable
+fun AutoAlignOptionsPanel(
+    options: AutoAlignOptions,
+    onOptionsChange: (AutoAlignOptions) -> Unit,
+    customText: TextFieldValue,
+    onCustomTextChange: (TextFieldValue) -> Unit,
+    customField: (@Composable (onTextChange: (TextFieldValue) -> Unit, onSelect: () -> Unit) -> Unit)? = null,
+) {
+    PortableAutoAlignOptionsPanel(
+        options = options,
+        onOptionsChange = onOptionsChange,
+        customText = customText,
+        onCustomTextChange = onCustomTextChange,
+        customField = customField,
+        strings = AutoAlignOptionsStrings(
+            eyeDisparitySection = stringResource(Res.string.auto_align_disparity_section),
+            disparityUnchanged = stringResource(Res.string.auto_align_disparity_unchanged),
+            disparityNear = stringResource(Res.string.auto_align_disparity_near),
+            disparityInfinity = stringResource(Res.string.auto_align_disparity_infinity),
+            infinitySmallScreen = stringResource(Res.string.auto_align_infinity_small_screen),
+            infinityMediumScreen = stringResource(Res.string.auto_align_infinity_medium_screen),
+            infinityLargeScreen = stringResource(Res.string.auto_align_infinity_large_screen),
+            infinityCustom = stringResource(Res.string.auto_align_infinity_custom),
+            windowSection = stringResource(Res.string.auto_align_window_section),
+            windowOnScreen = stringResource(Res.string.auto_align_window_on_screen),
+            windowFloating = stringResource(Res.string.auto_align_window_floating),
+            windowCustom = stringResource(Res.string.auto_align_window_custom),
+        ),
+        rowPadding = 3.dp,
+        clickTarget = { onClick -> cursor3DClickTarget(onClick) },
+    )
+}
 
-/** The stereo-window tile of the viewer's Settings popup (where Correct Zoom / auto align put the window, see AppViewModel.alignWindowMode). */
-class AlignWindowMenu(val mode: SpmWindowMode, val onChosen: (SpmWindowMode) -> Unit)
+/** The auto-align tile of the viewer's Settings popup, see AppViewModel.autoAlignOptions. */
+class AutoAlignOptionsMenu(val options: AutoAlignOptions, val onChosen: (AutoAlignOptions) -> Unit)
 
 /** The "Audio output" row of a [ViewerMenuRows], expanding in place into its device list. */
 class AudioOutputMenu(

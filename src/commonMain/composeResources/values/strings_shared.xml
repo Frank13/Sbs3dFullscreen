@@ -9,6 +9,18 @@
      Never use @string/ references or \@ / \? escapes here: Compose Multiplatform can't resolve them. -->
 <resources>
     <string name="add_music">Add music</string>
+    <string name="auto_align_disparity_infinity">Set the infinity disparity</string>
+    <string name="auto_align_disparity_near">Set foreground on the window</string>
+    <string name="auto_align_disparity_section">Max eye disparity</string>
+    <string name="auto_align_disparity_unchanged">Do not change the disparity</string>
+    <string name="auto_align_infinity_custom">Custom value</string>
+    <string name="auto_align_infinity_large_screen">2.5%: large screens (cinema)</string>
+    <string name="auto_align_infinity_medium_screen">3.5%: medium screens (c. 1/30th rule)</string>
+    <string name="auto_align_infinity_small_screen">4.3%: small screens (computer)</string>
+    <string name="auto_align_window_custom">Custom window disparity (negative only)</string>
+    <string name="auto_align_window_floating">Automatic floating window (in front of the screen, avoids window violations)</string>
+    <string name="auto_align_window_on_screen">Window on the screen (0% disparity)</string>
+    <string name="auto_align_window_section">Stereoscopic window settings</string>
     <string name="automated_slideshow">Automated slideshow</string>
     <string name="cancel">Cancel</string>
     <string name="cannot_save_playlist">Cannot save playlist (no right to access files?)</string>
@@ -100,10 +112,7 @@
     <string name="half_width_documentation">Whether the 3D picture is a side-by-side full width or half width</string>
     <string name="half_width_documentation_video">Whether the 3D video is a side-by-side full width or half width</string>
     <string name="ishalfwidth">Half width</string>
-    <string name="menu_spm_window_infinity">Window: infinity at 1/30</string>
-    <string name="menu_spm_window_near">Window: nearest point at the window</string>
     <string name="menu_spm_window_title">Auto alignment options</string>
-    <string name="menu_spm_window_unchanged">Don't align horizontally</string>
     <string name="modify_scroll_speed_limit">Modify the image scroll speed limit</string>
     <string name="modify_slideshow_default_duration_between_images">Modify slideshow default duration between images</string>
     <string name="muted">Muted</string>

@@ -5,10 +5,10 @@ package fr.camera3d.camera.feature_edit.videoalign
 // Only the decoder, the encoder and the file handling are
 // platform-specific, behind VideoFrameReader / VideoFrameWriter (Android: MediaCodec + MediaMuxer).
 
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
 import fr.camera3d.camera.feature_edit.autoalign.DEFAULT_FOCAL_35MM
 import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
 import fr.camera3d.camera.feature_edit.autoalign.SpmLoopStop
-import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import fr.camera3d.camera.feature_edit.autoalign.computeValidCropRect
 import fr.camera3d.camera.feature_edit.autoalign.multiply3x3
 import fr.camera3d.camera.feature_edit.autoalign.prepareSpmPoints
@@ -63,7 +63,7 @@ class StereoVideoAligner(
     private val openWriter: (width: Int, height: Int) -> VideoFrameWriter,
     private val frameCount: Int,
     private val framesPerSecond: Double,
-    private val windowMode: SpmWindowMode,
+    private val autoAlignOptions: AutoAlignOptions,
     private val focal35mm: Float = DEFAULT_FOCAL_35MM,
     private val onProgress: (Float) -> Unit = {},
     private val isCancelled: () -> Boolean = { false },
@@ -239,7 +239,7 @@ class StereoVideoAligner(
 
     /** Horizontal shift of the right eye that places the stereo window, as for the photos. */
     private fun windowShift(alignment: FrameAlignment, width: Int): Double =
-        windowShiftFor(NearFarDisparity(alignment.near, alignment.far, 0), width, windowMode)
+        windowShiftFor(NearFarDisparity(alignment.near, alignment.far, 0), width.toDouble(), autoAlignOptions)
 
     /** @param matrix : to an image [oversampling] times larger than [area] */
     private fun warpInto(source: Mat, matrix: DoubleArray, sideBySide: Mat, area: Rect, oversampling: Size) {

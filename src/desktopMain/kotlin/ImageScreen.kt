@@ -1,3 +1,8 @@
+import androidx.compose.foundation.verticalScroll
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
+import fr.camera3d.camera.feature_edit.autoalign.EyeDisparityMode
+import fr.camera3d.camera.feature_edit.autoalign.InfinityDisparity
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -215,7 +220,7 @@ fun ImageScreen(
     onHalveLeftRightImagesChosen: (Boolean) -> Unit = {},
     onMode3DChosen: (Boolean) -> Unit = {},
     // The Settings popup's stereo-window tile (null = not offered, e.g. while a playlist plays).
-    alignWindow: AlignWindowMenu? = null,
+    autoAlignMenu: AutoAlignOptionsMenu? = null,
     onManualAlignStepPercentChosen: (Float) -> Unit = {},
     onExitFullscreen: () -> Unit = {},
     onNextImage: () -> Unit = {},
@@ -877,7 +882,7 @@ fun ImageScreen(
                         mode3D = mode3D,
                         manualAlignStepPercent = manualAlignStepPercent,
                         onManualAlignStepPercentChosen = onManualAlignStepPercentChosen,
-                        alignWindow = alignWindow,
+                        autoAlignMenu = autoAlignMenu,
                         onDismiss = { showSettingsDialog = false },
                     )
                 }
@@ -947,12 +952,15 @@ internal fun SettingsDialog(
     mode3D: Boolean,
     manualAlignStepPercent: Float,
     onManualAlignStepPercentChosen: (Float) -> Unit,
-    alignWindow: AlignWindowMenu? = null,
+    autoAlignMenu: AutoAlignOptionsMenu? = null,
     onDismiss: () -> Unit,
 ) {
     var fieldValue by remember { mutableStateOf(TextFieldValue("%.1f".format(manualAlignStepPercent))) }
     // Applied on OK like the step field, so Cancel really cancels.
-    var windowMode by remember { mutableStateOf(alignWindow?.mode) }
+    var autoAlignOptions by remember { mutableStateOf(autoAlignMenu?.options) }
+    var customInfinityText by remember { mutableStateOf(TextFieldValue(autoAlignMenu?.options?.customInfinityText.orEmpty())) }
+    // Which of the two fields has the keyboard in 3D, where a click doesn't give the focus.
+    var customInfinityFocused by remember { mutableStateOf(false) }
     // See StereoIssueCommentDialog's matching comment.
     var caretVisible by remember { mutableStateOf(true) }
     LaunchedEffect(mode3D) {
@@ -962,12 +970,14 @@ internal fun SettingsDialog(
             caretVisible = !caretVisible
         }
     }
-    val onConfirm = {
+    val canConfirm = autoAlignOptions?.accepts(customInfinityText.text) != false
+    val onConfirm = onConfirm@{
+        if (!canConfirm) return@onConfirm // the 3D cursor also clicks on a disabled button
         fieldValue.text.replace(',', '.').toFloatOrNull()?.let { trackMenuItem("manual_align_step_confirm"); onManualAlignStepPercentChosen(it) }
-        val chosenWindowMode = windowMode
-        if (alignWindow != null && chosenWindowMode != null && chosenWindowMode != alignWindow.mode) {
+        val chosenOptions = autoAlignOptions
+        if (autoAlignMenu != null && chosenOptions != null && chosenOptions != autoAlignMenu.options) {
             trackMenuItem("align_window_mode")
-            alignWindow.onChosen(chosenWindowMode)
+            autoAlignMenu.onChosen(chosenOptions)
         }
         onDismiss()
     }
@@ -976,20 +986,40 @@ internal fun SettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.image_settings_settings_label)) },
         text = {
-            Column {
-                ManualAlignStepSettingRow(fieldValue, mode3D, caretVisible, onValueChange = { fieldValue = it })
-                if (alignWindow != null) {
+            // Not in 3D: each half would scroll on its own, and the wheel doesn't reach it.
+            Column(if (mode3D) Modifier else Modifier.verticalScroll(rememberScrollState())) {
+                ManualAlignStepSettingRow(fieldValue, mode3D, caretVisible, focused = !customInfinityFocused, onValueChange = { fieldValue = it }, onClick = { customInfinityFocused = false })
+                autoAlignOptions?.let { options ->
                     Spacer(Modifier.height(16.dp))
                     // Same choices as the Welcome settings' tile.
                     SettingsDialogTile(stringResource(Res.string.menu_spm_window_title), mode3D) {
-                        AlignWindowChoices.forEach { (mode, label) ->
-                            SettingsRadioRow(stringResource(label), selected = windowMode == mode) { windowMode = mode }
-                        }
+                        AutoAlignOptionsPanel(
+                            options,
+                            onOptionsChange = {
+                                autoAlignOptions = it
+                                customInfinityFocused = mode3D && it.eyeDisparity == EyeDisparityMode.INFINITY && it.infinity == InfinityDisparity.CUSTOM
+                            },
+                            customText = customInfinityText,
+                            onCustomTextChange = { customInfinityText = it },
+                            customField = if (!mode3D) null else { onTextChange, onSelect ->
+                                val focusRequester = remember { FocusRequester() }
+                                LaunchedEffect(customInfinityFocused) { if (customInfinityFocused) focusRequester.requestFocus() }
+                                val isError = AutoAlignOptions.parseCustomInfinity(customInfinityText.text) == null
+                                StereoBlinkingCaretTextField(
+                                    value = customInfinityText,
+                                    onValueChange = onTextChange,
+                                    caretVisible = caretVisible && customInfinityFocused,
+                                    modifier = Modifier.width(76.dp).focusRequester(focusRequester),
+                                    textStyle = LocalTextStyle.current.copy(color = if (isError) Color.Red else Color.Black, fontSize = SettingsMenuShrunkFontSize),
+                                    onClick = onSelect,
+                                )
+                            },
+                        )
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.cursor3DClickTarget(onConfirm)) { Text(stringResource(Res.string.ok)) } },
+        confirmButton = { TextButton(onClick = onConfirm, enabled = canConfirm, modifier = Modifier.cursor3DClickTarget(onConfirm)) { Text(stringResource(Res.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel)) } },
     )
 }
@@ -1022,9 +1052,9 @@ private fun SettingsDialogTile(title: String, mode3D: Boolean, content: @Composa
  *  treatment (and same auto-focus-without-a-click rationale) as StereoIssueCommentDialog's text
  *  field. */
 @Composable
-private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, mode3D: Boolean, caretVisible: Boolean, onValueChange: (TextFieldValue) -> Unit) {
+private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, mode3D: Boolean, caretVisible: Boolean, focused: Boolean, onValueChange: (TextFieldValue) -> Unit, onClick: () -> Unit) {
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(focused) { if (focused) focusRequester.requestFocus() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.image_settings_manual_align_step_label))
         Spacer(Modifier.width(12.dp))
@@ -1032,9 +1062,10 @@ private fun ManualAlignStepSettingRow(fieldValue: TextFieldValue, mode3D: Boolea
             StereoBlinkingCaretTextField(
                 value = fieldValue,
                 onValueChange = onValueChange,
-                caretVisible = caretVisible,
+                caretVisible = caretVisible && focused,
                 modifier = Modifier.width(64.dp).focusRequester(focusRequester),
                 textStyle = LocalTextStyle.current.copy(color = Color.Black, fontSize = SettingsMenuShrunkFontSize),
+                onClick = onClick,
             )
         } else {
             CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(color = Color.Black)) {

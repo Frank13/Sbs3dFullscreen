@@ -65,6 +65,9 @@ $filesToSync = @(
     # the pure-Kotlin 3x3 / focal length helpers it uses.
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\SpmAlignCore.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\PhantogramV2Geometry.kt"; SourceSet = "commonMain" }
+    # Eye disparity and stereo window options of the auto alignments, and their panel.
+    @{ Path = "fr\camera3d\camera\feature_edit\autoalign\AutoAlignOptions.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\feature_edit\autoalign\PortableAutoAlignOptionsPanel.kt"; SourceSet = "commonMain" }
     # Rules and measure of the global disparity saved in the EXIF (Desc3d.globalDisparityPercent).
     @{ Path = "fr\camera3d\camera\feature_edit\autoalign\GlobalDisparity.kt"; SourceSet = "commonMain" }
     # Alignment of the left and right videos into a side-by-side one. The decoder and the encoder are behind

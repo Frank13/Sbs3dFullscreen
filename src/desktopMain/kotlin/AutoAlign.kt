@@ -1,6 +1,6 @@
 import androidx.compose.ui.graphics.ImageBitmap
 import fr.camera3d.camera.feature_edit.autoalign.DEFAULT_FOCAL_35MM
-import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
 import fr.camera3d.camera.feature_edit.autoalign.autoAlignSpmMats
 import fr.camera3d.camera.feature_edit.autoalign.computeValidCropRect
 import fr.camera3d.camera.feature_edit.autoalign.computeWindowCrop
@@ -222,14 +222,14 @@ object AutoAlign {
      * Features are always OpenCV 5's SIFT (CameraSync3D's useNewOpenCv5 = true; the old ORB path
      * is no longer offered). The affine fit (AutoAlignCore's estimateMatrix) stays RANSAC, since
      * estimateAffinePartial2D doesn't support USAC; the homography fit below uses USAC_MAGSAC.
-     * [windowMode] places the stereo window afterwards, for every [kind] - see [placeWindow].
+     * [options] places the stereo window afterwards, for every [kind] - see [placeWindow].
      */
     fun autoAlign(
         file: File,
         kind: AlignKind,
-        windowMode: SpmWindowMode = SpmWindowMode.INFINITY_AT_1_30,
+        options: AutoAlignOptions = AutoAlignOptions(),
     ): AutoAlignResult? {
-        val outcome = computeAligned(file, kind, windowMode) ?: return null
+        val outcome = computeAligned(file, kind, options) ?: return null
         val bitmap = matToImageBitmap(outcome.mat)
         outcome.mat.release()
         return AutoAlignResult(bitmap, outcome.zoomScale, outcome.rotationDegrees, outcome.nearFar, outcome.eyeWidth)
@@ -245,9 +245,9 @@ object AutoAlign {
     fun saveAligned(
         file: File,
         kind: AlignKind,
-        windowMode: SpmWindowMode = SpmWindowMode.INFINITY_AT_1_30,
+        options: AutoAlignOptions = AutoAlignOptions(),
     ): SavedFile? {
-        val outcome = computeAligned(file, kind, windowMode) ?: return null
+        val outcome = computeAligned(file, kind, options) ?: return null
         // Measured again here, so it replaces the original's value - with null (unknown) if it couldn't be.
         val saved = writeAlignedResult(file, outcome.mat) { globalDisparityPercent(outcome.nearFar, outcome.eyeWidth) }
         outcome.mat.release()
@@ -353,9 +353,9 @@ object AutoAlign {
 
     /**
      * Splits [file] into left/right Mats, aligns them per [kind], places the stereo window per
-     * [windowMode], and hconcats the result back together.
+     * [options], and hconcats the result back together.
      */
-    private fun computeAligned(file: File, kind: AlignKind, windowMode: SpmWindowMode): ComputedAlignment? {
+    private fun computeAligned(file: File, kind: AlignKind, options: AutoAlignOptions): ComputedAlignment? {
         val fullMat = fileToMat(file)
         val w = fullMat.width()
         val h = fullMat.height()
@@ -367,9 +367,9 @@ object AutoAlign {
         try {
             val alignedPair = when (kind) {
                 // The shared SPM solver places the window itself.
-                AlignKind.VERTICAL -> alignVertical(file, leftMat, rightMat, windowMode)
+                AlignKind.VERTICAL -> alignVertical(file, leftMat, rightMat, options)
                 AlignKind.AFFINE, AlignKind.HOMOGRAPHY ->
-                    alignByFeatures(leftMat, rightMat, kind)?.let { placeWindow(it, windowMode) }
+                    alignByFeatures(leftMat, rightMat, kind)?.let { placeWindow(it, options) }
             } ?: return null
 
             val eyeWidth = alignedPair.left.width()
@@ -409,15 +409,15 @@ object AutoAlign {
     /**
      * Stereo window placement for [AlignKind.AFFINE]/[AlignKind.HOMOGRAPHY], same as CameraSync3D's
      * Auto 1/Auto 2 (its autoalignWindow.kt): the shared windowShiftFor/computeWindowCrop
-     * (SpmAlignCore.kt) turn [pair]'s own near/infinity disparities and [windowMode] into a shift done by
+     * (SpmAlignCore.kt) turn [pair]'s own near/infinity disparities and [options] into a shift done by
      * cropping opposite sides of the two eyes (no black border). [alignVertical] doesn't need it: the
      * shared autoAlignSpmMats places its window itself. Left as is when nothing was measured.
      */
-    private fun placeWindow(pair: AlignedPair, windowMode: SpmWindowMode): AlignedPair {
+    private fun placeWindow(pair: AlignedPair, options: AutoAlignOptions): AlignedPair {
         val nearFar = pair.nearFar ?: return pair
         val w = minOf(pair.left.width(), pair.right.width())
         val h = minOf(pair.left.height(), pair.right.height())
-        val crop = computeWindowCrop(windowShiftFor(nearFar, w, windowMode), w) ?: return pair
+        val crop = computeWindowCrop(windowShiftFor(nearFar, w.toDouble(), options), w) ?: return pair
         val left = Mat(pair.left, Rect(crop.leftX, 0, crop.width, h)).clone()
         val right = Mat(pair.right, Rect(crop.rightX, 0, crop.width, h)).clone()
         pair.left.release()
@@ -427,12 +427,12 @@ object AutoAlign {
 
     /**
      * [AlignKind.VERTICAL]: the shared SPM-like solver (its own SIFT matching), with the stereo window placed
-     * per [windowMode] and [file]'s EXIF 35mm focal length for the perspective corrections, same as
+     * per [options] and [file]'s EXIF 35mm focal length for the perspective corrections, same as
      * CameraSync3D's alignSpmCurrentImage. The returned disparities are the output images' own
      * (after the window shift), in pixels of the aligned eye-half.
      */
-    private fun alignVertical(file: File, leftMat: Mat, rightMat: Mat, windowMode: SpmWindowMode): AlignedPair? {
-        val (mats, r) = autoAlignSpmMats(leftMat, rightMat, windowMode, focal35mmOf(file)) ?: return null
+    private fun alignVertical(file: File, leftMat: Mat, rightMat: Mat, options: AutoAlignOptions): AlignedPair? {
+        val (mats, r) = autoAlignSpmMats(leftMat, rightMat, options, focal35mmOf(file)) ?: return null
         return AlignedPair(mats.first, mats.second, nearFar = NearFarDisparity(r.near, r.infinity, r.inliers))
     }
 
