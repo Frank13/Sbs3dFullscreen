@@ -48,7 +48,7 @@ object CrashReporting {
     fun install() {
         // Loads now the classes the check uses (Kotlin stdlib's included), while the jars are
         // still intact: by the time it's needed, they may no longer be readable.
-        runCatching { isAppReplacedWhileRunning(ClassNotFoundException("warm-up", java.util.zip.ZipException("warm-up"))) }
+        val _ = runCatching { isAppReplacedWhileRunning(ClassNotFoundException("warm-up", java.util.zip.ZipException("warm-up"))) }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             report(throwable, source = "thread:${thread.name}")
@@ -71,7 +71,7 @@ object CrashReporting {
     /** Logs [throwable] locally and, with consent, sends it to Sentry. Never throws. */
     fun report(throwable: Throwable, source: String) {
         val appReplaced = runCatching { isAppReplacedWhileRunning(throwable) }.getOrDefault(false)
-        runCatching {
+        val _ = runCatching {
             // Appended (several crashes per run are possible now that most are survivable), but
             // restarted once it grows past this so a crash loop can't fill the disk.
             if (crashLogFile.length() > MaxCrashLogBytes) crashLogFile.delete()
@@ -84,14 +84,14 @@ object CrashReporting {
             return
         }
         if (!started || isKnownHarmlessJdkGlitch(throwable)) return
-        runCatching {
+        val _ = runCatching {
             Sentry.captureException(throwable) { scope -> scope.setTag("source", source.substringBefore(':')) }
         }
     }
 
     /** Blocks up to [timeoutMillis] so a report captured right before the process exits still goes out. */
     fun flush(timeoutMillis: Long = 2_000) {
-        if (started) runCatching { Sentry.flush(timeoutMillis) }
+        if (started) { val _ = runCatching { Sentry.flush(timeoutMillis) } }
     }
 
     // The jar this class was loaded from, and its size/date at startup (CrashReporting is
@@ -160,7 +160,7 @@ object CrashReporting {
                 "SBS 3D Viewer was updated or uninstalled while it was running and needs to close.\nPlease restart it."
             }
             javax.swing.SwingUtilities.invokeLater {
-                runCatching {
+                val _ = runCatching {
                     javax.swing.JOptionPane.showMessageDialog(
                         null, message, "SBS 3D Viewer", javax.swing.JOptionPane.INFORMATION_MESSAGE
                     )
@@ -170,13 +170,13 @@ object CrashReporting {
             }
         }
         if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
-            runCatching { Thread.sleep(Long.MAX_VALUE) }
+            val _ = runCatching { Thread.sleep(Long.MAX_VALUE) }
         }
     }
 
     private fun start() {
         if (started || dsn.isBlank()) return
-        runCatching {
+        val _ = runCatching {
             Sentry.init { options ->
                 options.dsn = dsn
                 options.release = "sbs3dViewer@${System.getProperty("app.version").orEmpty()}"
@@ -203,7 +203,7 @@ object CrashReporting {
     private fun stop() {
         if (!started) return
         started = false
-        runCatching { Sentry.close() }
+        val _ = runCatching { Sentry.close() }
     }
 
     private fun scrub(event: SentryEvent): SentryEvent {

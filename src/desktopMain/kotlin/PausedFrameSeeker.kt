@@ -81,7 +81,7 @@ internal class PausedFrameSeeker(private val file: File, private val onFrame: (B
         firstFrame.countDown()
         val done = worker.submit(::release)
         worker.shutdown()
-        if (wait) runCatching { done.get(CloseTimeoutMs, TimeUnit.MILLISECONDS) }
+        if (wait) { val _ = runCatching { done.get(CloseTimeoutMs, TimeUnit.MILLISECONDS) } }
     }
 
     private fun open() {

@@ -155,7 +155,7 @@ fun ComposableEditCreditsPlacement(placement: CreditsPlacement, enabled: Boolean
                 FilterChip(
                     selected = placement == p,
                     enabled = enabled,
-                    onClick = { if (placement != p) onModifyPlacement(p) },
+                    onClick = { if (placement != p) { val _ = onModifyPlacement(p) } },
                     label = {
                         Text(when (p) {
                             CreditsPlacement.END_SLIDE -> strings.creditsPlacementEndSlide
@@ -343,7 +343,7 @@ fun ComposablePlaylistMenu(
                 showDeleteConfirmDialog = false
                 val isDeleted = onDelete()
                 if (isDeleted) {
-                    onGoBack()
+                    val _ = onGoBack()
                 }
             },
         ) {

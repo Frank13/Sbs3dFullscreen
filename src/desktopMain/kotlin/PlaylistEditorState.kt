@@ -541,7 +541,7 @@ class PlaylistEditorState(
         val playlist = editing ?: return
         val filename = playlist.soundtrack.getOrNull(index) ?: return
         save(playlist.copy(soundtrack = playlist.soundtrack.filterIndexed { i, _ -> i != index })) {
-            discard(File(playlist.absolutePath, filename))
+            val _ = discard(File(playlist.absolutePath, filename))
         }
     }
 
@@ -739,7 +739,7 @@ class PlaylistEditorState(
         val newPhotos = playlist.photos.toMutableList().apply { removeAt(index) }.toList()
         // The file is only deleted once the index no longer lists it.
         save(playlist.copy(photos = newPhotos)) {
-            discard(playlistItemFile(photo.imageUriString))
+            val _ = discard(playlistItemFile(photo.imageUriString))
         }
         return true
     }

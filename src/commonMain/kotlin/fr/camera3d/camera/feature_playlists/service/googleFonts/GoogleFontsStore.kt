@@ -12,7 +12,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.net.URLEncoder
 
 /**
@@ -114,7 +114,7 @@ class GoogleFontsStore(private val fontsDir: File, private val previewsDir: File
     }
 
     private fun <T> open(url: String, read: (InputStream) -> T): T {
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val connection = URI(url).toURL().openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 10_000
             connection.readTimeout = 20_000

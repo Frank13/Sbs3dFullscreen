@@ -233,7 +233,7 @@ fun ComposableItemMenu(onDelete: () -> Boolean, onGoBack: () -> Boolean, strings
                 expanded = false
                 val isDeleted = onDelete()
                 if (isDeleted) {
-                    onGoBack()
+                    val _ = onGoBack()
                 }
             },
         )

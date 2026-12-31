@@ -298,7 +298,7 @@ fun PortablePlaylistScreen(
                                 // matches the 8dp top/bottom padding PortableParameterComposable applies to the
                                 // title/subtitle rows above, so the LazyColumn's spacedBy(8dp) gaps look equal.
                                 topPadding = 0.dp,
-                                onCheckedChange = { callbacks.onModifyIsAutomated(it) }
+                                onCheckedChange = { val _ = callbacks.onModifyIsAutomated(it) }
                             )
                             Box(Modifier.padding(start = 16.dp)) {
                                 ComposableEditDefaultDuration(
@@ -331,7 +331,7 @@ fun PortablePlaylistScreen(
                                 checked = playlist.isCommentTts,
                                 documentation = strings.commentTtsDocumentation,
                                 topPadding = 0.dp,
-                                onCheckedChange = { callbacks.onModifyIsCommentTts(it) }
+                                onCheckedChange = { val _ = callbacks.onModifyIsCommentTts(it) }
                             )
                             Box(Modifier.padding(start = 16.dp)) {
                                 ComposableEditTtsLanguage(playlist.ttsLanguage, enabled = playlist.isCommentTts, callbacks.onModifyTtsLanguage, strings)
@@ -419,7 +419,7 @@ fun ComposableEditTtsLanguage(ttsLanguage: String, enabled: Boolean, onModifyTts
                     text = { Text(ttsLanguageDisplayName(tag, strings.ttsLanguageDefault)) },
                     onClick = {
                         expanded = false
-                        if (tag != ttsLanguage) onModifyTtsLanguage(tag)
+                        if (tag != ttsLanguage) { val _ = onModifyTtsLanguage(tag) }
                     }
                 )
             }
@@ -436,7 +436,7 @@ private fun ComposableEmbedFontsCheckbox(embedFonts: Boolean, onModifyEmbedFonts
         Row(
             Modifier
                 .fillMaxWidth()
-                .toggleable(value = embedFonts, role = Role.Checkbox, onValueChange = { onModifyEmbedFonts(it) }),
+                .toggleable(value = embedFonts, role = Role.Checkbox, onValueChange = { val _ = onModifyEmbedFonts(it) }),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(checked = embedFonts, onCheckedChange = null, modifier = Modifier.padding(12.dp))

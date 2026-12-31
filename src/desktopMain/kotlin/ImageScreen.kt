@@ -60,7 +60,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -1892,7 +1892,7 @@ private fun CopyFromImageHalf(
                 // The tiles go through a layer of their own, so that DstIn also clears where there is none.
                 drawContext.canvas.saveLayer(bounds, Paint().apply { blendMode = BlendMode.DstIn })
                 area.mask.draw(
-                    drawContext.canvas.nativeCanvas,
+                    drawContext.canvas.skiaCanvas,
                     (dst.x - origin.x * sx).roundToInt().toFloat(), (dst.y - origin.y * sy).roundToInt().toFloat(),
                     eyeDstSize.width.toFloat(), eyeDstSize.height.toFloat(),
                 )

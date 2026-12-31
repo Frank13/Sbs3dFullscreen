@@ -147,7 +147,7 @@ private class IdleVideoPlayer(private val media: IdleMedia) {
             release()
         }
         // Waited for, so that quitting the app doesn't end the process while libVLC is still playing.
-        runCatching { done.get(VideoCloseTimeoutMs, TimeUnit.MILLISECONDS) }
+        val _ = runCatching { done.get(VideoCloseTimeoutMs, TimeUnit.MILLISECONDS) }
     }
 
     private fun applyPlaying() {

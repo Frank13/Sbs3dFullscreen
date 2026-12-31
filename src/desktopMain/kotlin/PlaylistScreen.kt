@@ -432,7 +432,7 @@ private fun IndexRecoveryBanner(recovery: PlaylistEditorState.IndexRecovery, onR
             if (recovery.keptAside) {
                 TextButton(onClick = {
                     Analytics.logEvent("menu_item_click", mapOf("item" to "open_playlist_folder"))
-                    runCatching { Desktop.getDesktop().open(recovery.file.parentFile) }
+                    val _ = runCatching { Desktop.getDesktop().open(recovery.file.parentFile) }
                 }) {
                     Text(stringResource(Res.string.playlist_index_open_folder))
                 }

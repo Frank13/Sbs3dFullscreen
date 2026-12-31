@@ -87,7 +87,7 @@ private fun reportStartupCrash(t: Throwable) {
     CrashReporting.report(t, source = "startup")
     CrashReporting.flush()
     if (runCatching { showStartupCrashReport(CrashReporting.scrub(trace)) }.getOrDefault(false)) return
-    runCatching {
+    val _ = runCatching {
         val text = javax.swing.JTextArea(trace, 25, 100).apply { isEditable = false }
         javax.swing.JOptionPane.showMessageDialog(
             null, javax.swing.JScrollPane(text), "SBS 3D Viewer - startup error", javax.swing.JOptionPane.ERROR_MESSAGE
@@ -422,7 +422,7 @@ private fun runApp(args: Array<String>) = application {
             when {
                 tools.manualAlignMode && event.key in manualAlignDirectionKeys -> {
                     when (event.type) {
-                        KeyEventType.KeyDown -> manualAlignKeyPressStart.getOrPut(event.key) { System.currentTimeMillis() }
+                        KeyEventType.KeyDown -> { val _ = manualAlignKeyPressStart.getOrPut(event.key) { System.currentTimeMillis() } }
                         KeyEventType.KeyUp -> manualAlignKeyPressStart.remove(event.key)
                         else -> {}
                     }
