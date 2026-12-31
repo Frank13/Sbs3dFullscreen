@@ -1,4 +1,5 @@
 import fr.camera3d.camera.feature_camera.video.VideoNaming
+import fr.camera3d.camera.shared.RawEditedLabel
 import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import fr.camera3d.camera.shared.nextAvailableSuffixedFilename
 import org.opencv.core.CvException
@@ -12,7 +13,7 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.CancellationException
 
 /** The extension of an aligned video, consistent with the photos' ".sbs.jpg". */
-const val SbsVideoExtension = ".sbs.mp4"
+const val SbsVideoExtension = RawEditedLabel.SBS_VIDEO_EXTENSION
 
 /**
  * Desktop side of the video alignment: makes "..._0012_editedN.sbs.mp4" from the left and right videos behind a

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
 import fr.camera3d.camera.shared.SideBySideLikeliness
+import fr.camera3d.camera.shared.RawEditedLabel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -1865,7 +1866,7 @@ private fun CopyBrushOutline(
 
 /**
  * "raw"/"edited"/"editedN"/"stereo issues spotting"/"L/R videos" badge derived from [file]'s name (see
- * GalleryScreen.kt's rawEditedDisplayLabel, which this reuses so the fullscreen view and the
+ * RawEditedLabel.displayLabel, which this reuses so the fullscreen view and the
  * gallery thumbnails agree), shown at the top end of each half so it reads in 3D like every other
  * overlay - duplicated per half and offset by [RawEditedLabelShiftPercent] (0%, i.e. no depth shift
  * here) of half the screen width, same technique as Exif3dInfoPanel. Renders nothing for
@@ -1873,7 +1874,7 @@ private fun CopyBrushOutline(
  */
 @Composable
 internal fun RawEditedLabelOverlay(file: File, mode3D: Boolean) {
-    val label = remember(file) { rawEditedDisplayLabel(file) }
+    val label = remember(file) { RawEditedLabel.displayLabel(file.name) }
     if (label.isEmpty()) return
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2

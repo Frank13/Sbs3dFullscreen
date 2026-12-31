@@ -50,6 +50,8 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\shared\SideBySideLikeliness.kt"; SourceSet = "commonMain" }
     # Which eyes can be kept and which files go when deleting a stereo video or a photo.
     @{ Path = "fr\camera3d\camera\shared\StereoDelete.kt"; SourceSet = "commonMain" }
+    # "raw"/"edited"/"L/R videos" label of the gallery and the fullscreen viewer, from the filename.
+    @{ Path = "fr\camera3d\camera\shared\RawEditedLabel.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\service\yamlImporter\YamlPlaylistFormat.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\Playlist.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\feature_playlists\domain\PlaylistItem.kt"; SourceSet = "commonMain" }

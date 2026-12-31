@@ -65,6 +65,7 @@ import fr.camera3d.camera.common.ui_components.MouseScrollbar
 import fr.camera3d.camera.common.ui_components.ScreenWith3dotMenuAndSnackbar
 import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.feature_playlists.domain.isVideoFilename
+import fr.camera3d.camera.shared.RawEditedLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -360,46 +361,11 @@ private data class ThumbnailInfo(
 /** CameraSync3D's stereo-issue badge orange (StereoIssueWarningIcon), same value as Exif3dInfoPanel's WarningColor. */
 private val WarningColor = Color(0xFFFF9800)
 
-// CameraSync3D's double-extension convention for SBS/JPS stereo photos, plus the "_raw"/"editedN"/
-// "stereo_issuesN" edit marker that sits right before it - kept in sync with AutoAlign.kt's
-// sbsDoubleExtensions/existingEditMarker (which write those names); here we only read them back for
-// the gallery label. "stereo_issuesN" is SpotStereoIssues.saveSpotIssues's own suffix (see its doc).
-private val sbsDoubleExtensions = listOf(".sbs.jpg", ".jps.jpg", SbsVideoExtension)
-// "video" marks the first frames of a stereo video (see VideoNaming), an unedited photo like "raw"; only
-// after CameraSync3D's "<frameId>__", so that it isn't taken for a marker in any other filename.
-private val editMarkerRegex = Regex("_(raw|edited\\d*|stereo_issues\\d*|(?<=\\d__)${VideoNaming.LABEL})$")
-
 /**
- * The "raw"/"edited"/"editedN"/"stereo_issuesN" label shown under a thumbnail, derived from the
- * filename the same way CameraSync3D's gallery derives Photo3d.commentOrRawEdited. Returns "" for
- * arbitrarily-named JPEGs Windows can open that don't carry the marker, so the info row simply
- * omits the label. Not file-private: also used by ImageScreen.kt for the same label shown over the
- * fullscreen photo. This is the raw marker text (grouping/ranking/isRawPhoto checks match against
- * it); use [rawEditedDisplayLabel] for what's actually shown to the user.
+ * The "raw"/"edited"/"editedN"/"stereo_issuesN"/"video" marker of [file]'s name, "" if none, see [RawEditedLabel] (synced
+ * from CameraSync3D). For grouping/ranking/isRawPhoto checks: what the user sees is [RawEditedLabel.displayLabel].
  */
-internal fun rawEditedLabel(file: File): String {
-    val name = file.name
-    val matchedExt = sbsDoubleExtensions.firstOrNull { name.endsWith(it, ignoreCase = true) }
-    val base = if (matchedExt != null) name.dropLast(matchedExt.length) else file.nameWithoutExtension
-    return editMarkerRegex.find(base)?.groupValues?.get(1).orEmpty()
-}
-
-/**
- * User-facing text for [rawEditedLabel]'s marker: "raw"/"edited"/"editedN" are shown verbatim,
- * while the "stereo_issues"/"stereo_issuesN" marker (not a word CameraSync3D users would recognize)
- * is shown as "stereo issues spotting" instead, and the "video" marker of a stereo video's first
- * frames as "L/R videos" (one video per eye). Of the videos, only the aligned ones
- * ([SbsVideoExtension]) have a label.
- */
-internal fun rawEditedDisplayLabel(file: File): String {
-    if (isVideoFilename(file.name) && !file.name.endsWith(SbsVideoExtension, ignoreCase = true)) return ""
-    val label = rawEditedLabel(file)
-    return when {
-        label.startsWith("stereo_issues") -> "stereo issues spotting"
-        label == VideoNaming.LABEL -> "L/R videos"
-        else -> label
-    }
-}
+internal fun rawEditedLabel(file: File): String = RawEditedLabel.marker(file.name)
 
 /**
  * The subset of [files] that are each the best raw/edited version within their group (same
@@ -441,10 +407,7 @@ private fun rawEditedGroupKey(file: File): String =
 
 /** Common to all the versions of a photo or stereo video, whatever their type. */
 private fun versionsKey(file: File): String {
-    val name = file.name
-    val matchedExt = sbsDoubleExtensions.firstOrNull { name.endsWith(it, ignoreCase = true) }
-    val base = if (matchedExt != null) name.dropLast(matchedExt.length) else file.nameWithoutExtension
-    val strippedBase = editMarkerRegex.replace(base, "")
+    val strippedBase = RawEditedLabel.withoutMarker(file.name)
     // Mirrors AutoAlign.nextAvailableFile's own baseName normalization: CameraSync3D's "_raw"
     // marker sits after a base that already ends in "_" (so stripping it leaves a trailing "_"),
     // while "_editedN" doesn't carry its own leading underscore beyond the one the marker itself
@@ -548,7 +511,7 @@ private object ThumbnailCache {
 @Composable
 private fun GalleryThumbnail(file: File, pickerMode: Boolean, selected: Boolean, onClick: () -> Unit) {
     val isVideo = remember(file) { isVideoFilename(file.name) }
-    val label = remember(file) { rawEditedDisplayLabel(file) }
+    val label = remember(file) { RawEditedLabel.displayLabel(file.name) }
     val info: ThumbnailInfo? = if (isVideo) {
         null
     } else {

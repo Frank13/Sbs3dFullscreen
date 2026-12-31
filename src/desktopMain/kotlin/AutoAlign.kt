@@ -1,5 +1,4 @@
 import androidx.compose.ui.graphics.ImageBitmap
-import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.feature_edit.autoalign.DEFAULT_FOCAL_35MM
 import fr.camera3d.camera.feature_edit.autoalign.SpmWindowMode
 import fr.camera3d.camera.feature_edit.autoalign.autoAlignSpmMats
@@ -16,6 +15,7 @@ import fr.camera3d.camera.feature_edit.autoalign.globalDisparityPercent
 import fr.camera3d.camera.feature_edit.autoalign.measureCropGlobalDisparity
 import fr.camera3d.camera.feature_edit.autoalign.nearFarAfterHomography
 import fr.camera3d.camera.feature_edit.autoalign.nearFarAfterTransforms
+import fr.camera3d.camera.shared.RawEditedLabel
 import fr.camera3d.camera.shared.nextAvailableSuffixedFilename
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.opencv.core.Core
@@ -290,19 +290,6 @@ object AutoAlign {
     private val sbsDoubleExtensions = listOf(".sbs.jpg", ".jps.jpg")
 
     /**
-     * Matches an existing edit marker right before the extension - CameraSync3D's own "_raw"/
-     * "editedN" (see ImageProcessing.kt's getEditedFilenameAndShift; this app uses the same
-     * "edited" suffix word, not one of its own) plus this app's own "_stereo_issuesN" (see
-     * [writeAlignedResult]'s suffix param) - so it can be replaced rather than stacked
-     * ("photo_edited.jpg" re-aligned becomes "photo_edited2.jpg", not "photo_edited_edited.jpg",
-     * and likewise re-editing a "photo_stereo_issues.jpg" with any tool replaces that marker too).
-     * Always requires a leading underscore, so an unrelated name that merely ends in those letters
-     * (e.g. "unedited.jpg") is left alone. The "__video" of a stereo video's first frames (see
-     * VideoNaming) is replaced like "__raw", only after a frame id.
-     */
-    private val existingEditMarker = Regex("_(raw|edited\\d*|stereo_issues\\d*|(?<=\\d__)${VideoNaming.LABEL})$")
-
-    /**
      * "name_<suffix>.ext", incrementing to "name_<suffix>2.ext", "name_<suffix>3.ext", ... until a
      * name that doesn't already exist on disk is found - [suffix] defaults to "edited"
      * (CameraSync3D's own suffix word, see ImageProcessing.kt's getEditedFilenameAndShift), not one
@@ -312,7 +299,7 @@ object AutoAlign {
      * getEditedFilenameAndShift also calls) - [source]'s extension is matched against
      * [sbsDoubleExtensions] first (so the suffix lands before ".sbs.jpg"/".jps.jpg" as a whole, not
      * before just ".jpg"), falling back to the plain single extension for arbitrarily-named JPEGs
-     * Windows can open. Any existing [existingEditMarker] is stripped from the base name first, so
+     * Windows can open. Any existing marker (see [RawEditedLabel]) is stripped from the base name first, so
      * re-editing an already-marked file replaces its marker instead of stacking one on top of
      * another; currentSuffixNumber is always 0 since [source] is always the original file on disk
      * (see [saveAligned]'s doc comment) with whatever marker it already carries removed, not a
@@ -330,8 +317,7 @@ object AutoAlign {
             Mpo.isMpoFile(source) -> ".sbs.jpg"
             else -> "." + source.extension.ifEmpty { "jpg" }
         }
-        val nameWithoutExt = if (matchedExt != null) name.dropLast(matchedExt.length) else source.nameWithoutExtension
-        val strippedBaseName = existingEditMarker.replace(nameWithoutExt, "")
+        val strippedBaseName = RawEditedLabel.withoutMarker(name)
         val baseName = if (strippedBaseName.endsWith("_")) strippedBaseName else "${strippedBaseName}_"
         val (filenameNew, _) = nextAvailableSuffixedFilename(
             existingFile = source,
