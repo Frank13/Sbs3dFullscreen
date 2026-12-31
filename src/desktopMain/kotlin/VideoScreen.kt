@@ -422,7 +422,15 @@ private fun VideoPlayerSurface(
     // RemoteControlWindow.kt), which lives outside this screen. Runs after
     // rememberVideoPlayerState's DisposableEffect has filled state.audioDevices.
     LaunchedEffect(state) { onAudioDevicesKnown(state.audioDevices) }
-    Stereo3DCursorHost(mode3D = mode3D) {
+    Stereo3DCursorHost(
+        mode3D = mode3D,
+        // The mouse wheel is an alias of the Next/Previous arrow keys, as in ImageScreen.
+        onScroll = { delta ->
+            if (!dialogShown) {
+                if (delta > 0) onNextImage?.invoke() else if (delta < 0) onPreviousImage?.invoke()
+            }
+        },
+    ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val halfWidthDp = maxWidth / 2
             // Kept from one video to the next, so that the controls don't move while the panel loads.
