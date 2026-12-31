@@ -470,7 +470,7 @@ fun ImageScreen(
     val clickAlignPicking = clickAlignMode && !(clickAlignPreviewActive && clickAlignPreview != null)
     val fileStereoWindowZPercent = rememberStereoWindowZPercent(file)
     val stereoWindowZPercent = (overrideStereoWindowZPercent?.toFloat()?.takeIf { overrideBitmap != null } ?: fileStereoWindowZPercent)
-        .takeUnless { cropMode || spotIssuesMode || copyMode || clickAlignPicking || fullscreenScrollPhoto != null } ?: 0f
+        .takeUnless { cropMode || spotIssuesMode || copyMode || clickAlignPicking } ?: 0f
     val zoomPerSubBox = ((clickAlignMode || copyPickingPoints) && mode3D) || copyPaintComparison
     // Turning 3D off/on while painting keeps the zoom, converted to the other layout (see CopyBrushPicker below).
     val zoomResetKey = zoomPerSubBox && !copyPainting
@@ -682,7 +682,7 @@ fun ImageScreen(
                         ClickAlignComparisonLayout(bitmap, imageScaleX, zoom, zoomPan)
                     } else if (fullscreenScrollPhoto != null && fullscreenScrollDurationMs != null && !manualAlignMode && !cropMode) {
                         FullscreenScrollStereoImage(bitmap, fullscreenScrollPhoto, fullscreenScrollDurationMs, if (mode3D) 0.5f else 1f,
-                            scrollSpeedLimitPercent, onFullscreenScrollDurationMs)
+                            scrollSpeedLimitPercent, onFullscreenScrollDurationMs, stereoWindowZPercent.toDouble())
                     } else {
                         StereoImage(bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect.takeIf { cropPreview }, zoom, zoomPan, stereoWindowZPercent)
                     }

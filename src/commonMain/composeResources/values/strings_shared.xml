@@ -9,6 +9,7 @@
      Never use @string/ references or \@ / \? escapes here: Compose Multiplatform can't resolve them. -->
 <resources>
     <string name="add_music">Add music</string>
+    <string name="auto_align_disparity_16_9">Compute the disparity for a 16:9 display</string>
     <string name="auto_align_disparity_infinity">Set the infinity disparity</string>
     <string name="auto_align_disparity_near">Set foreground on the window</string>
     <string name="auto_align_disparity_section">Max eye disparity</string>
@@ -177,6 +178,7 @@
     <string name="text_style_underline">Underline</string>
     <string name="title_z" formatted="false">Title depth shift in % of screen width: positive values push the title farther behind the screen, negative values bring it out toward the viewer. Typical value between -3% and 3%</string>
     <string name="toast_infinity_disparity">Infinity disparity: %1$s of width, nearest point: %2$s, global disparity: %3$s</string>
+    <string name="toast_infinity_disparity_16_9">Infinity disparity: %1$s of the 16:9 display width, nearest point: %2$s, global disparity: %3$s</string>
     <string name="tts_language">Voice language</string>
     <string name="tts_language_default">Default language</string>
     <string name="use_playlist_default_value">playlist default value</string>

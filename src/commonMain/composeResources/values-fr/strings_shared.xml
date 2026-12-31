@@ -9,6 +9,7 @@
      Never use @string/ references or \@ / \? escapes here: Compose Multiplatform can't resolve them. -->
 <resources>
     <string name="add_music">Ajouter de la musique</string>
+    <string name="auto_align_disparity_16_9">Calculer la disparité pour un écran 16:9</string>
     <string name="auto_align_disparity_infinity">Régler la disparité de l'infini</string>
     <string name="auto_align_disparity_near">Placer le premier plan sur la fenêtre</string>
     <string name="auto_align_disparity_section">Disparité max entre les yeux</string>
@@ -177,6 +178,7 @@
     <string name="text_style_underline">Souligné</string>
     <string name="title_z" formatted="false">Décalage de profondeur du titre en % de la largeur de l'écran : une valeur positive éloigne le titre derrière l'écran, une valeur négative le fait ressortir vers le spectateur. Valeur typique entre -3% et 3% (0% = dans le plan de l'écran)</string>
     <string name="toast_infinity_disparity">Disparité à l'infini : %1$s de la largeur, premier plan : %2$s, disparité globale : %3$s</string>
+    <string name="toast_infinity_disparity_16_9">Disparité à l'infini : %1$s de la largeur de l'écran 16:9, premier plan : %2$s, disparité globale : %3$s</string>
     <string name="tts_language">Langue de la voix</string>
     <string name="tts_language_default">Langue par défaut</string>
     <string name="use_playlist_default_value">valeur par défaut du diaporama</string>

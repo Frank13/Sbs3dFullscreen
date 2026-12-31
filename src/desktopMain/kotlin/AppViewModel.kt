@@ -46,8 +46,8 @@ internal val VideoExtensions = setOf("mp4", "mov", "mkv", "avi")
  * see AutoAlign.AutoAlignResult - so AlignResultToast can report what was actually detected.
  * [readFailed] marks a failure where the photo itself couldn't be read/decoded (see
  * AppViewModel.tryReadPhoto), so the toast doesn't misreport it as "not enough matching features".
- * [nearFar]/[eyeWidth]: both kinds' near/infinity disparities after alignment (pixels of an aligned
- * eye-half [eyeWidth] wide), shown as % of the width - see AutoAlign.AutoAlignResult.
+ * [nearFar]: both kinds' near/infinity disparities after alignment (pixels of an aligned eye-half), shown as % of
+ * [displayWidth], the width on a 16:9 display if [target16x9] - see AutoAlign.AutoAlignResult.
  */
 data class AlignToast(
     val success: Boolean,
@@ -56,7 +56,8 @@ data class AlignToast(
     val rotationDegrees: Float? = null,
     val readFailed: Boolean = false,
     val nearFar: NearFarDisparity? = null,
-    val eyeWidth: Int = 0,
+    val displayWidth: Double = 0.0,
+    val target16x9: Boolean = false,
     // From the "Match colors" tool rather than an alignment - see AppViewModel.performColorMatch.
     val colorMatch: Boolean = false,
 )
@@ -684,7 +685,8 @@ class AppViewModel(
             rotationDegrees = result?.rotationDegrees,
             readFailed = readFailed,
             nearFar = result?.nearFar,
-            eyeWidth = result?.eyeWidth ?: 0,
+            displayWidth = result?.displayWidth ?: 0.0,
+            target16x9 = result?.target16x9 ?: false,
         )
     }
 

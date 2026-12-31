@@ -105,6 +105,7 @@ import sbs3dViewer.resources.align_correct_zoom_button
 import sbs3dViewer.resources.align_finished_failed
 import sbs3dViewer.resources.ishalfwidth
 import sbs3dViewer.resources.toast_infinity_disparity
+import sbs3dViewer.resources.toast_infinity_disparity_16_9
 import sbs3dViewer.resources.align_finished_success
 import sbs3dViewer.resources.align_manual_align_button
 import sbs3dViewer.resources.align_manual_align_click_option
@@ -1880,18 +1881,18 @@ fun AlignResultToast(toast: AlignToast?, shiftPercent: Float = InfoPanelShiftPer
             stringResource(Res.string.align_finished_success)
         }
         val nearFar = toast?.nearFar
-        val eyeWidth = toast?.eyeWidth ?: 0
+        val displayWidth = toast?.displayWidth ?: 0.0
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(message, color = if (toast?.success == true) Color.White else WarningColor, fontSize = 18.sp)
             // Same message (shared string + formatter) as CameraSync3D's auto-align toast.
-            if (toast?.success == true && nearFar != null && eyeWidth > 0) {
+            if (toast?.success == true && nearFar != null && displayWidth > 0) {
                 Text(
                     stringResource(
-                        Res.string.toast_infinity_disparity,
-                        disparityPercentText(nearFar.far, eyeWidth),
-                        disparityPercentText(nearFar.near, eyeWidth),
+                        if (toast.target16x9) Res.string.toast_infinity_disparity_16_9 else Res.string.toast_infinity_disparity,
+                        disparityPercentText(nearFar.far, displayWidth),
+                        disparityPercentText(nearFar.near, displayWidth),
                         // global disparity = depth range from the nearest point to infinity
-                        disparityPercentText(nearFar.far - nearFar.near, eyeWidth),
+                        disparityPercentText(nearFar.far - nearFar.near, displayWidth),
                     ),
                     color = Color.White,
                     fontSize = 18.sp,

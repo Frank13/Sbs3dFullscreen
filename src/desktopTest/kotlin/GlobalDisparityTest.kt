@@ -180,12 +180,19 @@ class GlobalDisparityTest {
             customInfinityPercent = 3.0, window = StereoWindowMode.CUSTOM, customWindowPercent = -2.0)
 
         for (kind in AlignKind.entries) {
-            val result = assertNotNull(AutoAlign.autoAlign(source, kind, options), "$kind")
+            // 900 x 800 is narrower than 16:9: the percentages are then the ones of the image with its black stripes
+            val on16x9 = assertNotNull(AutoAlign.autoAlign(source, kind, options), "$kind")
+            assertTrue(on16x9.target16x9 && on16x9.displayWidth > on16x9.eyeWidth * 1.4, "$kind")
+            assertEquals(5.0, assertNotNull(on16x9.nearFar).far * 100 / on16x9.displayWidth, absoluteTolerance = 0.4, "$kind")
+        }
+        val onImageWidth = options.copy(target16x9 = false)
+        for (kind in AlignKind.entries) {
+            val result = assertNotNull(AutoAlign.autoAlign(source, kind, onImageWidth), "$kind")
             assertEquals(-2.0, result.stereoWindowPercent, "$kind")
             // 5% in the images - 2% for the window = the 3% asked for
             assertEquals(5.0, assertNotNull(result.nearFar).far * 100 / result.eyeWidth, absoluteTolerance = 0.4, "$kind")
 
-            val saved = assertNotNull(AutoAlign.saveAligned(source, kind, options), "$kind")
+            val saved = assertNotNull(AutoAlign.saveAligned(source, kind, onImageWidth), "$kind")
             assertEquals(-2.0, Exif3d.get3dCameraCharacteristics(saved.file)?.stereoWindowZPercent, "$kind")
         }
     }

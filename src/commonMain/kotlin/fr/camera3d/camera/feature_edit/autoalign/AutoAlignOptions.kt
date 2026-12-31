@@ -5,6 +5,7 @@ package fr.camera3d.camera.feature_edit.autoalign
 
 import fr.camera3d.camera.shared.Desc3d
 import java.text.DecimalFormatSymbols
+import kotlin.math.max
 
 /** What the horizontal placement of the two images aims at, after an alignment. */
 enum class EyeDisparityMode {
@@ -16,7 +17,7 @@ enum class EyeDisparityMode {
     INFINITY,
 }
 
-/** Disparity of the infinity points, in % of the image width: the larger the screen, the smaller it must be. */
+/** Disparity of the infinity points, in % of [AutoAlignOptions.displayWidth]: the larger the screen, the smaller it must be. */
 enum class InfinityDisparity(val percent: Double?) {
     SMALL_SCREEN(4.3),
     /** the usual "1/30" rule, taken as 3.5 % */
@@ -43,8 +44,16 @@ data class AutoAlignOptions(
     val customInfinityPercent: Double = 3.5,
     val window: StereoWindowMode = StereoWindowMode.ON_SCREEN,
     val customWindowPercent: Double = -1.0,
+    /** The percentages are for a 16:9 display, on which a narrower image is shown between black stripes: see [displayWidth]. */
+    val target16x9: Boolean = true,
 ) {
-    /** Disparity of the infinity points for [EyeDisparityMode.INFINITY], in % of the image width. */
+    /**
+     * Width the percentages refer to, for the image of one eye of this size: with [target16x9], the one it has once black
+     * stripes are added to reach 16:9. On the sides only: above and below a wider image, they don't change its width.
+     */
+    fun displayWidth(width: Double, height: Double): Double = if (target16x9) max(width, height * 16 / 9) else width
+
+    /** Disparity of the infinity points for [EyeDisparityMode.INFINITY], in % of [displayWidth]. */
     val infinityPercent: Double get() = infinity.percent ?: customInfinityPercent
 
     /** Position of the stereo window, to be saved in Desc3d.stereoWindowZPercent: the viewers show the whole picture there. */
@@ -68,7 +77,7 @@ data class AutoAlignOptions(
             (window != StereoWindowMode.CUSTOM || parseCustomWindow(windowText) != null)
 
     /** To save the options in the settings, read back by [parse]. */
-    fun toText(): String = listOf(eyeDisparity.name, infinity.name, customInfinityPercent, window.name, customWindowPercent).joinToString(SEPARATOR)
+    fun toText(): String = listOf(eyeDisparity.name, infinity.name, customInfinityPercent, window.name, customWindowPercent, target16x9).joinToString(SEPARATOR)
 
     companion object {
         val CUSTOM_INFINITY_RANGE = 0.0..10.0
@@ -101,6 +110,7 @@ data class AutoAlignOptions(
                 customInfinityPercent = fields.getOrNull(2)?.toDoubleOrNull()?.takeIf { it in CUSTOM_INFINITY_RANGE } ?: default.customInfinityPercent,
                 window = StereoWindowMode.entries.firstOrNull { it.available && it.name == fields.getOrNull(3) } ?: default.window,
                 customWindowPercent = fields.getOrNull(4)?.let { parseCustomWindow(it) } ?: default.customWindowPercent,
+                target16x9 = fields.getOrNull(5)?.toBooleanStrictOrNull() ?: default.target16x9,
             )
         }
     }

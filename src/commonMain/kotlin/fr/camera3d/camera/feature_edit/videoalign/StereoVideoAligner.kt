@@ -76,7 +76,7 @@ class StereoVideoAligner(
             VideoAlignMode.FIRST_FRAME -> measureFirstFrame()
             VideoAlignMode.EACH_FRAME -> measureEachFrame(measureShare)
         } ?: return false
-        val warps = alignments.map { Warp(it.left, multiply3x3(translation(-windowShift(it, width), 0.0), it.right)) }
+        val warps = alignments.map { Warp(it.left, multiply3x3(translation(-windowShift(it, width, height), 0.0), it.right)) }
         val crop = commonCrop(warps, width, height) ?: return false
 
         val layout = VideoEyeLayout.of(crop.width, crop.height, options)
@@ -238,8 +238,8 @@ class StereoVideoAligner(
     }
 
     /** Horizontal shift of the right eye that places the stereo window, as for the photos. */
-    private fun windowShift(alignment: FrameAlignment, width: Int): Double =
-        windowShiftFor(NearFarDisparity(alignment.near, alignment.far, 0), width.toDouble(), autoAlignOptions)
+    private fun windowShift(alignment: FrameAlignment, width: Int, height: Int): Double =
+        windowShiftFor(NearFarDisparity(alignment.near, alignment.far, 0), width.toDouble(), height.toDouble(), autoAlignOptions)
 
     /** @param matrix : to an image [oversampling] times larger than [area] */
     private fun warpInto(source: Mat, matrix: DoubleArray, sideBySide: Mat, area: Rect, oversampling: Size) {

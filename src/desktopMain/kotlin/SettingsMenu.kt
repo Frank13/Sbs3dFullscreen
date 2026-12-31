@@ -53,6 +53,7 @@ import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptionsStrings
 import fr.camera3d.camera.feature_edit.autoalign.PortableAutoAlignOptionsPanel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import sbs3dViewer.resources.auto_align_disparity_16_9
 import sbs3dViewer.resources.auto_align_disparity_infinity
 import sbs3dViewer.resources.auto_align_disparity_near
 import sbs3dViewer.resources.auto_align_disparity_section
@@ -347,6 +348,7 @@ fun AutoAlignOptionsPanel(
             infinityMediumScreen = stringResource(Res.string.auto_align_infinity_medium_screen),
             infinityLargeScreen = stringResource(Res.string.auto_align_infinity_large_screen),
             infinityCustom = stringResource(Res.string.auto_align_infinity_custom),
+            target16x9 = stringResource(Res.string.auto_align_disparity_16_9),
             windowSection = stringResource(Res.string.auto_align_window_section),
             windowOnScreen = stringResource(Res.string.auto_align_window_on_screen),
             windowFloating = stringResource(Res.string.auto_align_window_floating),

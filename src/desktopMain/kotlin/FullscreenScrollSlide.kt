@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
  * [scaleX] is the display's horizontal squeeze only (0.5 in 3D mode, else 1): the playlist item's own
  * isHalfWidth flag already covers a half-width source (sourceStretchX in the shared composable), so
  * the global "full-width content" setting must not be applied on top of it.
+ * [stereoWindowZPercent] (Desc3d.stereoWindowZPercent, -10..0): depth of the frame in which the photo scrolls.
  */
 @Composable
 fun FullscreenScrollStereoImage(
@@ -32,6 +33,7 @@ fun FullscreenScrollStereoImage(
     scaleX: Float,
     speedLimitPercent: Float,
     onDurationMs: (Long) -> Unit,
+    stereoWindowZPercent: Double,
 ) {
     var halves by remember(bitmap) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
     LaunchedEffect(bitmap) {
@@ -46,6 +48,7 @@ fun FullscreenScrollStereoImage(
         displaySqueezeX = scaleX,
         speedLimitPercent = speedLimitPercent,
         onDurationMs = onDurationMs,
+        stereoWindowZPercent = stereoWindowZPercent,
     )
 }
 

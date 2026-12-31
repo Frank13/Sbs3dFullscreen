@@ -208,6 +208,7 @@ object AutoAlign {
      * [nearFar]: both kinds' near/infinity horizontal disparities after alignment, in pixels of an
      * aligned eye-half [eyeWidth] pixels wide (null if no inlier match was available) - for the
      * "infinity disparity" toast, same as CameraSync3D's.
+     * [displayWidth]: width the percentages of that toast refer to, for a 16:9 display if [target16x9] - see AutoAlignOptions.displayWidth.
      * [stereoWindowPercent]: see [AlignedPair].
      */
     data class AutoAlignResult(
@@ -217,6 +218,8 @@ object AutoAlign {
         val nearFar: NearFarDisparity? = null,
         val eyeWidth: Int = 0,
         val stereoWindowPercent: Double? = null,
+        val displayWidth: Double = 0.0,
+        val target16x9: Boolean = false,
     )
 
     /**
@@ -235,7 +238,11 @@ object AutoAlign {
         val outcome = computeAligned(file, kind, options) ?: return null
         val bitmap = matToImageBitmap(outcome.mat)
         outcome.mat.release()
-        return AutoAlignResult(bitmap, outcome.zoomScale, outcome.rotationDegrees, outcome.nearFar, outcome.eyeWidth, outcome.stereoWindowPercent)
+        return AutoAlignResult(
+            bitmap, outcome.zoomScale, outcome.rotationDegrees, outcome.nearFar, outcome.eyeWidth, outcome.stereoWindowPercent,
+            displayWidth = options.displayWidth(outcome.eyeWidth.toDouble(), bitmap.height.toDouble()),
+            target16x9 = options.target16x9,
+        )
     }
 
     /**
@@ -427,7 +434,7 @@ object AutoAlign {
         val nearFar = pair.nearFar ?: return pair
         val w = minOf(pair.left.width(), pair.right.width())
         val h = minOf(pair.left.height(), pair.right.height())
-        val shift = windowShiftFor(nearFar, w.toDouble(), options, sourceWindow)
+        val shift = windowShiftFor(nearFar, w.toDouble(), h.toDouble(), options, sourceWindow)
         val crop = computeWindowCrop(shift, w)
             ?: return pair.copy(stereoWindowPercent = options.windowPercent.takeIf { shift.roundToLong() == 0L })
         val left = Mat(pair.left, Rect(crop.leftX, 0, crop.width, h)).clone()

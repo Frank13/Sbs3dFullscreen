@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +33,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +55,7 @@ data class AutoAlignOptionsStrings(
     val infinityMediumScreen: String,
     val infinityLargeScreen: String,
     val infinityCustom: String,
+    val target16x9: String,
     val windowSection: String,
     val windowOnScreen: String,
     val windowFloating: String,
@@ -118,6 +124,8 @@ fun PortableAutoAlignOptionsPanel(
                 }
             }
         }
+
+        CheckOption(strings.target16x9, options.target16x9, rowPadding, clickTarget) { onOptionsChange(options.copy(target16x9 = !options.target16x9)) }
 
         SectionTitle(strings.windowSection, Modifier.padding(top = 12.dp))
         for (window in StereoWindowMode.entries) {
@@ -214,6 +222,37 @@ private fun PercentField(
             ) { innerTextField() }
         },
     )
+}
+
+@Composable
+private fun CheckOption(
+    label: String,
+    checked: Boolean,
+    rowPadding: Dp,
+    clickTarget: @Composable Modifier.(onClick: () -> Unit) -> Modifier,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+            .clickTarget(onClick)
+            .padding(vertical = rowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Same colors as the radio buttons, with a check mark that shows on them.
+        val color = LocalContentColor.current
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors = CheckboxDefaults.colors(
+                checkedColor = color,
+                uncheckedColor = color,
+                checkmarkColor = if (color.luminance() > 0.5f) Color.Black else Color.White,
+            ),
+        )
+        Text(label, modifier = Modifier.padding(start = 8.dp))
+    }
 }
 
 @Composable

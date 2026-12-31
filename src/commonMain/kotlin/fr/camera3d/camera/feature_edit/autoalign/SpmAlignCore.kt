@@ -422,7 +422,7 @@ fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, options: AutoAlignOptions, foc
     val workW = w * k
 
     // Stereo window: shifting the right image by -shift makes disparity `shift` the zero parallax plane
-    val shift = windowShiftFor(solution.nearFar, workW, options, sourceWindowPercent)
+    val shift = windowShiftFor(solution.nearFar, workW, h * k, options, sourceWindowPercent)
     val hRight = multiply3x3(translation3x3(-shift, 0.0), solution.hRight)
 
     // centered working coordinates <-> full image pixels
@@ -485,9 +485,9 @@ fun nearFarAfterTransforms(hLeft: DoubleArray, hRight: DoubleArray,
     })
 
 /**
- * Horizontal shift (pixels) that places the stereo window of an aligned pair [width] pixels wide with
+ * Horizontal shift (pixels) that places the stereo window of an aligned pair of [width] x [height] pixels with
  * near / infinity disparities [nearFar], per [AutoAlignOptions.eyeDisparity]: infinity at the chosen
- * percentage of the width, the nearest point at zero disparity, or no shift. Every disparity dx becomes
+ * percentage of [AutoAlignOptions.displayWidth], the nearest point at zero disparity, or no shift. Every disparity dx becomes
  * dx - shift, once [computeWindowCrop] is applied for the zoom + rotation and homography alignments,
  * or by [autoAlignSpmMats] which translates the right image.
  *
@@ -496,12 +496,15 @@ fun nearFarAfterTransforms(hLeft: DoubleArray, hRight: DoubleArray,
  * images. The nearest point is on the window wherever it is: zero disparity in the images.
  * @param sourceWindowPercent Desc3d.stereoWindowZPercent of the photo before the alignment: "no shift" keeps the depth it was seen at
  */
-fun windowShiftFor(nearFar: NearFarDisparity, width: Double, options: AutoAlignOptions, sourceWindowPercent: Double = 0.0): Double =
-    when (options.eyeDisparity) {
-        EyeDisparityMode.INFINITY -> nearFar.far - width * (options.infinityPercent - options.windowPercent) / 100
+fun windowShiftFor(nearFar: NearFarDisparity, width: Double, height: Double, options: AutoAlignOptions, sourceWindowPercent: Double = 0.0): Double {
+    // The viewers place the window in % of the screen width: same reference as the infinity.
+    val displayWidth = options.displayWidth(width, height)
+    return when (options.eyeDisparity) {
+        EyeDisparityMode.INFINITY -> nearFar.far - displayWidth * (options.infinityPercent - options.windowPercent) / 100
         EyeDisparityMode.NEAR_AT_WINDOW -> nearFar.near
-        EyeDisparityMode.UNCHANGED -> width * (options.windowPercent - sourceWindowPercent) / 100
+        EyeDisparityMode.UNCHANGED -> displayWidth * (options.windowPercent - sourceWindowPercent) / 100
     }
+}
 
 /**
  * Columns kept in each eye to apply a window shift: [leftX] / [rightX] = first column kept in the
@@ -526,8 +529,8 @@ fun computeWindowCrop(shiftPixels: Double, width: Int): WindowCrop? {
     return WindowCrop(leftX = if (s < 0) -s else 0, rightX = if (s > 0) s else 0, width = width - abs(s), shift = s)
 }
 
-/** A disparity of [pixels] in an image [width] pixels wide, as a "1.2%" text (current locale), for the infinity disparity toast. */
-fun disparityPercentText(pixels: Double, width: Int): String =
+/** A disparity of [pixels] in % of [width] (see [AutoAlignOptions.displayWidth]), as a "1.2%" text (current locale), for the infinity disparity toast. */
+fun disparityPercentText(pixels: Double, width: Double): String =
     String.format(java.util.Locale.getDefault(), "%.1f%%", pixels * 100.0 / width)
 
 /** SIFT matches (ratio test, one match per right keypoint) between the images, in working pixels (x [scale]). */

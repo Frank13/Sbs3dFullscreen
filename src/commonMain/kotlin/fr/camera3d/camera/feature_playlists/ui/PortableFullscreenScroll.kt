@@ -21,10 +21,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import fr.camera3d.camera.common.ui_components.stereoWindow
 import fr.camera3d.camera.feature_playlists.domain.FullscreenScroll
 import fr.camera3d.camera.feature_playlists.domain.Playlist
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
@@ -65,26 +70,32 @@ fun fullscreenScrollMinDurationMs(imageWidth: Float, imageHeight: Float, boxWidt
  * @param displaySqueezeX : 0.5f for a half-width SBS display (beamer/3D TV stretching each half 2x), 1f otherwise
  * @param onDurationMs : called with the actual scrolling duration once the images are loaded,
  * so that the slideshow can extend the slide duration accordingly
+ * @param stereoWindowZPercent : depth of the frame in which the image scrolls, see Desc3d.stereoWindowZPercent
  */
 @Composable
 fun ComposableFullscreenScrollStereoImages(left: ImageBitmap?, right: ImageBitmap?, photo: PlaylistItem, durationMs: Long,
                                            isPaused: Boolean, displaySqueezeX: Float = 1f, leftRightInverted: Boolean = false,
-                                           speedLimitPercent: Float = 0f, onDurationMs: (Long) -> Unit = {}) {
+                                           speedLimitPercent: Float = 0f, onDurationMs: (Long) -> Unit = {},
+                                           stereoWindowZPercent: Double = 0.0) {
     // a half-width SBS photo has squeezed halves: stretch them back to their real aspect ratio
     val sourceStretchX = if (photo.isHalfWidth) 2f else 1f
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // each eye's box is half of this one
+        // each eye's box is half of this one, less the margin of the stereo window
         val minDurationMs = if (left == null) 0L else fullscreenScrollMinDurationMs(left.width * sourceStretchX, left.height.toFloat(),
-            constraints.maxWidth / 2f / displaySqueezeX, constraints.maxHeight.toFloat(), speedLimitPercent)
+            constraints.maxWidth / 2f / displaySqueezeX * (1 + stereoWindowZPercent / 100).toFloat(), constraints.maxHeight.toFloat(), speedLimitPercent)
         val progress = rememberFullscreenScrollProgress(left, isLoaded = left != null && right != null, isPaused,
             max(durationMs, minDurationMs), onDurationMs)
         if (left == null || right == null) return@BoxWithConstraints
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                ComposableFullscreenScrollImage(if (leftRightInverted) right else left, photo.fullscreenScroll, progress.value, sourceStretchX, displaySqueezeX)
+                Box(Modifier.stereoWindow(stereoWindowZPercent, isLeftEye = !leftRightInverted)) {
+                    ComposableFullscreenScrollImage(if (leftRightInverted) right else left, photo.fullscreenScroll, progress.value, sourceStretchX, displaySqueezeX)
+                }
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                ComposableFullscreenScrollImage(if (leftRightInverted) left else right, photo.fullscreenScroll, progress.value, sourceStretchX, displaySqueezeX)
+                Box(Modifier.stereoWindow(stereoWindowZPercent, isLeftEye = leftRightInverted)) {
+                    ComposableFullscreenScrollImage(if (leftRightInverted) left else right, photo.fullscreenScroll, progress.value, sourceStretchX, displaySqueezeX)
+                }
             }
         }
     }
@@ -98,10 +109,12 @@ fun ComposableFullscreenScrollStereoImages(left: ImageBitmap?, right: ImageBitma
  * restarts for a new image, and freezes while [isPaused].
  * @param image : one eye's size image, i.e. built from a single half of the SBS photo
  * @param onDurationMs : see ComposableFullscreenScrollStereoImages
+ * @param stereoWindowZPercent : stereo window of [image], a red/cyan anaglyph made with the margins of stereoWindowMargin()
  */
 @Composable
 fun ComposableFullscreenScrollMonoImage(image: ImageBitmap?, photo: PlaylistItem, durationMs: Long, isPaused: Boolean,
-                                        speedLimitPercent: Float = 0f, onDurationMs: (Long) -> Unit = {}) {
+                                        speedLimitPercent: Float = 0f, onDurationMs: (Long) -> Unit = {},
+                                        stereoWindowZPercent: Double = 0.0) {
     // a half-width SBS photo has squeezed halves: stretch them back to their real aspect ratio
     val sourceStretchX = if (photo.isHalfWidth) 2f else 1f
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -110,6 +123,16 @@ fun ComposableFullscreenScrollMonoImage(image: ImageBitmap?, photo: PlaylistItem
         val progress = rememberFullscreenScrollProgress(image, isLoaded = image != null, isPaused, max(durationMs, minDurationMs), onDurationMs)
         if (image == null) return@BoxWithConstraints
         ComposableFullscreenScrollImage(image, photo.fullscreenScroll, progress.value, sourceStretchX, displaySqueezeX = 1f)
+        if (stereoWindowZPercent < 0.0) {
+            // The frame must float with the image: while it scrolls sideways, the left eye (red) must see nothing of the
+            // left edge of the screen, nor the right eye (cyan) of its right edge
+            Canvas(Modifier.fillMaxSize()) {
+                val edge = Size(size.width * (-stereoWindowZPercent / 100).toFloat(), size.height)
+                // Modulate: Multiply does not exist before Android 10
+                drawRect(Color.Cyan, size = edge, blendMode = BlendMode.Modulate)
+                drawRect(Color.Red, topLeft = Offset(size.width - edge.width, 0f), size = edge, blendMode = BlendMode.Modulate)
+            }
+        }
     }
 }
 
