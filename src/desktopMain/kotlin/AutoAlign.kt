@@ -28,6 +28,7 @@ import org.opencv.imgcodecs.Imgcodecs
 import org.opencv.imgproc.Imgproc
 import java.io.File
 import java.io.IOException
+import kotlin.math.roundToLong
 
 /** A feature match (left point, right point) in pixels, as the shared autoalign core passes them around. */
 private typealias MatchPair = Pair<Pair<Double, Double>, Pair<Double, Double>>
@@ -207,6 +208,7 @@ object AutoAlign {
      * [nearFar]: both kinds' near/infinity horizontal disparities after alignment, in pixels of an
      * aligned eye-half [eyeWidth] pixels wide (null if no inlier match was available) - for the
      * "infinity disparity" toast, same as CameraSync3D's.
+     * [stereoWindowPercent]: see [AlignedPair].
      */
     data class AutoAlignResult(
         val bitmap: ImageBitmap,
@@ -214,6 +216,7 @@ object AutoAlign {
         val rotationDegrees: Float?,
         val nearFar: NearFarDisparity? = null,
         val eyeWidth: Int = 0,
+        val stereoWindowPercent: Double? = null,
     )
 
     /**
@@ -232,7 +235,7 @@ object AutoAlign {
         val outcome = computeAligned(file, kind, options) ?: return null
         val bitmap = matToImageBitmap(outcome.mat)
         outcome.mat.release()
-        return AutoAlignResult(bitmap, outcome.zoomScale, outcome.rotationDegrees, outcome.nearFar, outcome.eyeWidth)
+        return AutoAlignResult(bitmap, outcome.zoomScale, outcome.rotationDegrees, outcome.nearFar, outcome.eyeWidth, outcome.stereoWindowPercent)
     }
 
     /**
@@ -249,7 +252,7 @@ object AutoAlign {
     ): SavedFile? {
         val outcome = computeAligned(file, kind, options) ?: return null
         // Measured again here, so it replaces the original's value - with null (unknown) if it couldn't be.
-        val saved = writeAlignedResult(file, outcome.mat) { globalDisparityPercent(outcome.nearFar, outcome.eyeWidth) }
+        val saved = writeAlignedResult(file, outcome.mat, stereoWindowPercent = outcome.stereoWindowPercent) { globalDisparityPercent(outcome.nearFar, outcome.eyeWidth) }
         outcome.mat.release()
         return saved
     }
@@ -267,11 +270,13 @@ object AutoAlign {
      * to write anywhere under a non-ASCII folder/file name.
      * [updateGlobalDisparity] gets the global disparity (%) saved in [file]'s Exif3d data and returns
      * the one to save with the result (null = unknown); by default it's copied as is.
+     * [stereoWindowPercent]: Desc3d.stereoWindowZPercent to save, null to copy [file]'s.
      */
     internal fun writeAlignedResult(
         file: File,
         combinedBgra: Mat,
         suffix: String = "edited",
+        stereoWindowPercent: Double? = null,
         updateGlobalDisparity: (Double?) -> Double? = { it },
     ): SavedFile {
         val bgr = Mat()
@@ -282,7 +287,7 @@ object AutoAlign {
         destFile.writeBytes(buf.toArray())
         buf.release()
         bgr.release()
-        val exifError = Exif.copyExif(file, destFile, Exif3d.descriptionWithGlobalDisparity(file, updateGlobalDisparity))
+        val exifError = Exif.copyExif(file, destFile, Exif3d.descriptionWithGlobalDisparity(file, stereoWindowPercent, updateGlobalDisparity))
         return SavedFile(destFile, exifError)
     }
 
@@ -339,15 +344,18 @@ object AutoAlign {
         val rotationDegrees: Float?,
         val nearFar: NearFarDisparity?,
         val eyeWidth: Int,
+        val stereoWindowPercent: Double?,
     )
 
-    /** One [when] branch's aligned left/right pair, plus [AlignKind.AFFINE]'s zoom/rotation (null for HOMOGRAPHY) and its near/infinity disparities. */
+    /** One [when] branch's aligned left/right pair, plus [AlignKind.AFFINE]'s zoom/rotation (null for HOMOGRAPHY) and its near/infinity disparities.
+     *  [stereoWindowPercent]: Desc3d.stereoWindowZPercent the pair is to be shown at, null to keep the one of the source photo. */
     private data class AlignedPair(
         val left: Mat,
         val right: Mat,
         val zoomScale: Float? = null,
         val rotationDegrees: Float? = null,
         val nearFar: NearFarDisparity? = null,
+        val stereoWindowPercent: Double? = null,
     )
 
 
@@ -365,11 +373,12 @@ object AutoAlign {
         fullMat.release()
 
         try {
+            val sourceWindow = Exif3d.get3dCameraCharacteristics(file)?.stereoWindowZPercent ?: 0.0
             val alignedPair = when (kind) {
                 // The shared SPM solver places the window itself.
-                AlignKind.VERTICAL -> alignVertical(file, leftMat, rightMat, options)
+                AlignKind.VERTICAL -> alignVertical(file, leftMat, rightMat, options, sourceWindow)
                 AlignKind.AFFINE, AlignKind.HOMOGRAPHY ->
-                    alignByFeatures(leftMat, rightMat, kind)?.let { placeWindow(it, options) }
+                    alignByFeatures(leftMat, rightMat, kind)?.let { placeWindow(it, options, sourceWindow) }
             } ?: return null
 
             val eyeWidth = alignedPair.left.width()
@@ -377,7 +386,7 @@ object AutoAlign {
             Core.hconcat(listOf(alignedPair.left, alignedPair.right), combined)
             alignedPair.left.release()
             alignedPair.right.release()
-            return ComputedAlignment(combined, alignedPair.zoomScale, alignedPair.rotationDegrees, alignedPair.nearFar, eyeWidth)
+            return ComputedAlignment(combined, alignedPair.zoomScale, alignedPair.rotationDegrees, alignedPair.nearFar, eyeWidth, alignedPair.stereoWindowPercent)
         } finally {
             leftMat.release()
             rightMat.release()
@@ -411,18 +420,21 @@ object AutoAlign {
      * Auto 1/Auto 2 (its autoalignWindow.kt): the shared windowShiftFor/computeWindowCrop
      * (SpmAlignCore.kt) turn [pair]'s own near/infinity disparities and [options] into a shift done by
      * cropping opposite sides of the two eyes (no black border). [alignVertical] doesn't need it: the
-     * shared autoAlignSpmMats places its window itself. Left as is when nothing was measured.
+     * shared autoAlignSpmMats places its window itself. Left as is, with the window where it was ([sourceWindow]), when nothing was
+     * measured or for an absurd shift.
      */
-    private fun placeWindow(pair: AlignedPair, options: AutoAlignOptions): AlignedPair {
+    private fun placeWindow(pair: AlignedPair, options: AutoAlignOptions, sourceWindow: Double): AlignedPair {
         val nearFar = pair.nearFar ?: return pair
         val w = minOf(pair.left.width(), pair.right.width())
         val h = minOf(pair.left.height(), pair.right.height())
-        val crop = computeWindowCrop(windowShiftFor(nearFar, w.toDouble(), options), w) ?: return pair
+        val shift = windowShiftFor(nearFar, w.toDouble(), options, sourceWindow)
+        val crop = computeWindowCrop(shift, w)
+            ?: return pair.copy(stereoWindowPercent = options.windowPercent.takeIf { shift.roundToLong() == 0L })
         val left = Mat(pair.left, Rect(crop.leftX, 0, crop.width, h)).clone()
         val right = Mat(pair.right, Rect(crop.rightX, 0, crop.width, h)).clone()
         pair.left.release()
         pair.right.release()
-        return pair.copy(left = left, right = right, nearFar = crop.shifted(nearFar))
+        return pair.copy(left = left, right = right, nearFar = crop.shifted(nearFar), stereoWindowPercent = options.windowPercent)
     }
 
     /**
@@ -431,9 +443,9 @@ object AutoAlign {
      * CameraSync3D's alignSpmCurrentImage. The returned disparities are the output images' own
      * (after the window shift), in pixels of the aligned eye-half.
      */
-    private fun alignVertical(file: File, leftMat: Mat, rightMat: Mat, options: AutoAlignOptions): AlignedPair? {
-        val (mats, r) = autoAlignSpmMats(leftMat, rightMat, options, focal35mmOf(file)) ?: return null
-        return AlignedPair(mats.first, mats.second, nearFar = NearFarDisparity(r.near, r.infinity, r.inliers))
+    private fun alignVertical(file: File, leftMat: Mat, rightMat: Mat, options: AutoAlignOptions, sourceWindow: Double): AlignedPair? {
+        val (mats, r) = autoAlignSpmMats(leftMat, rightMat, options, focal35mmOf(file), sourceWindow) ?: return null
+        return AlignedPair(mats.first, mats.second, nearFar = NearFarDisparity(r.near, r.infinity, r.inliers), stereoWindowPercent = options.windowPercent)
     }
 
     /**

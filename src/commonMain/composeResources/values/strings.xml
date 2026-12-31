@@ -77,6 +77,11 @@
     <string name="crop_ratio_label">Aspect ratio</string>
     <string name="crop_ratio_free_option">Free</string>
     <string name="spot_stereo_issues_button">Spot stereo issues</string>
+    <string name="stereo_window_button">Set the stereoscopic window</string>
+    <string name="stereo_window_dialog_title">Stereoscopic window</string>
+    <string name="stereo_window_dialog_message">Depth of the whole photo, from -10 to 0%. A negative value makes it float in front of the screen; 0 leaves it on the screen.</string>
+    <string name="stereo_window_invalid_value">Enter a number from -10 to 0, with at most 2 decimals.</string>
+    <string name="panel_stereo_window">Stereoscopic window= %1$s%</string>
     <string name="delete_button">Delete</string>
     <string name="delete_confirm_dialog_title">Delete photo?</string>
     <string name="delete_confirm_dialog_message">This will move this photo to the Recycle Bin.</string>

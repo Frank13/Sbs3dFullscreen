@@ -2,6 +2,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -140,7 +141,7 @@ fun AdaptiveAlertDialog(
  * "3D mode": duplicated per half (like every other overlay - see CLAUDE.md's "Stereo (SBS)
  * display and depth-shift overlays" note) and squeezed horizontally by 2 via [shrinkHorizontally],
  * same treatment as the rest of the shrunk controls. Centered rather than pinned to a corner, so
- * unlike those it doesn't need a depth shift or a non-center [TransformOrigin].
+ * unlike those it doesn't need a depth of its own (only the photo's, [LocalStereoWindowShift]) or a non-center [TransformOrigin].
  *
  * Its buttons must go through [Modifier.cursor3DClickTarget] (like every other clickable overlay
  * control in this app) rather than a plain native onClick - Stereo3DCursorHost consumes every
@@ -159,9 +160,12 @@ fun Stereo3DAlertDialog(
     dismissButton: @Composable (() -> Unit)? = null,
     dismissOnBackspace: Boolean = false,
 ) {
-    Row(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().weight(1f)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton, dismissOnBackspace) }
-        Box(Modifier.fillMaxSize().weight(1f)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton, dismissOnBackspace) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val shift = maxWidth / 2 * LocalStereoWindowShift.current
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().weight(1f).offset(x = -shift / 2)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton, dismissOnBackspace) }
+            Box(Modifier.fillMaxSize().weight(1f).offset(x = shift / 2)) { Stereo3DAlertDialogHalf(onDismissRequest, title, text, confirmButton, dismissButton, dismissOnBackspace) }
+        }
     }
 }
 

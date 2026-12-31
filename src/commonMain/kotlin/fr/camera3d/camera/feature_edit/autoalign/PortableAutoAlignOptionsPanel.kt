@@ -60,11 +60,13 @@ data class AutoAlignOptionsStrings(
  * Options of the auto alignments, without scroll nor buttons: they belong to each app, like the title. Stateless: [options]
  * is to be kept, and remembered, by the caller. The colors and the font size are the ones of the surrounding content.
  *
- * @param customText : content of the input box of the custom value, starting with [AutoAlignOptions.customInfinityText]. Kept
+ * @param customText : content of the input box of the custom infinity, starting with [AutoAlignOptions.customInfinityText]. Kept
  * by the caller, which should refuse to apply the options while [AutoAlignOptions.accepts] is false
+ * @param customWindowText : same for the custom window, starting with [AutoAlignOptions.customWindowText]
  * @param rowPadding : above and below each choice
  * @param customField : replaces the input box, with what to call when its text changes and when it is clicked. For the 3D
  * interface of the desktop app, whose two halves must show the same text and caret
+ * @param customWindowField : same for the input box of the custom window
  * @param clickTarget : added to all that can be clicked. For the desktop app, whose 3D interface handles the clicks itself
  */
 @Composable
@@ -73,10 +75,13 @@ fun PortableAutoAlignOptionsPanel(
     onOptionsChange: (AutoAlignOptions) -> Unit,
     customText: TextFieldValue,
     onCustomTextChange: (TextFieldValue) -> Unit,
+    customWindowText: TextFieldValue,
+    onCustomWindowTextChange: (TextFieldValue) -> Unit,
     strings: AutoAlignOptionsStrings,
     modifier: Modifier = Modifier,
     rowPadding: Dp = 10.dp,
     customField: (@Composable (onTextChange: (TextFieldValue) -> Unit, onSelect: () -> Unit) -> Unit)? = null,
+    customWindowField: (@Composable (onTextChange: (TextFieldValue) -> Unit, onSelect: () -> Unit) -> Unit)? = null,
     clickTarget: @Composable Modifier.(onClick: () -> Unit) -> Modifier = { this },
 ) {
     Column(modifier) {
@@ -101,18 +106,14 @@ fun PortableAutoAlignOptionsPanel(
                     val onSelect = { onOptionsChange(options.copy(infinity = infinity)) }
                     if (infinity != InfinityDisparity.CUSTOM) {
                         RadioOption(label, options.infinity == infinity, true, rowPadding, clickTarget, onClick = onSelect)
-                    } else Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioOption(label, options.infinity == infinity, true, rowPadding, clickTarget, Modifier, onSelect)
-                        val onTextChange = { value: TextFieldValue ->
-                            // Not for a move of the caret, which also happens when the box loses the focus to another choice.
-                            if (value.text != customText.text) onOptionsChange(options.withCustomInfinityText(value.text))
-                            onCustomTextChange(value)
-                        }
-                        Row(Modifier.padding(start = 12.dp, end = 4.dp)) {
-                            if (customField != null) customField(onTextChange, onSelect)
-                            else PercentField(customText, onTextChange, onSelect, label, isError = AutoAlignOptions.parseCustomInfinity(customText.text) == null)
-                        }
-                        Text("%")
+                    } else {
+                        CustomPercentOption(
+                            label, options.infinity == infinity, rowPadding, clickTarget, onSelect, customText, onCustomTextChange,
+                            onNewText = { onOptionsChange(options.withCustomInfinityText(it)) },
+                            isError = AutoAlignOptions.parseCustomInfinity(customText.text) == null,
+                            keyboardType = KeyboardType.Decimal,
+                            field = customField,
+                        )
                     }
                 }
             }
@@ -125,7 +126,18 @@ fun PortableAutoAlignOptionsPanel(
                 StereoWindowMode.FLOATING -> strings.windowFloating
                 StereoWindowMode.CUSTOM -> strings.windowCustom
             }
-            RadioOption(label, options.window == window, window.available, rowPadding, clickTarget) { onOptionsChange(options.copy(window = window)) }
+            val onSelect = { onOptionsChange(options.copy(window = window)) }
+            if (window != StereoWindowMode.CUSTOM) {
+                RadioOption(label, options.window == window, window.available, rowPadding, clickTarget, onClick = onSelect)
+            } else {
+                CustomPercentOption(
+                    label, options.window == window, rowPadding, clickTarget, onSelect, customWindowText, onCustomWindowTextChange,
+                    onNewText = { onOptionsChange(options.withCustomWindowText(it)) },
+                    isError = AutoAlignOptions.parseCustomWindow(customWindowText.text) == null,
+                    keyboardType = KeyboardType.Text, // the numeric keyboards of some phones have no minus sign
+                    field = customWindowField,
+                )
+            }
         }
     }
 }
@@ -137,6 +149,41 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, fontWeight = FontWeight.Bold, modifier = modifier.padding(bottom = 4.dp))
 }
 
+/**
+ * Choice followed by the input box of its value.
+ * @param onNewText : when the text changes, which also selects this choice
+ * @param field : replaces the input box, see customField of [PortableAutoAlignOptionsPanel]
+ */
+@Composable
+private fun CustomPercentOption(
+    label: String,
+    selected: Boolean,
+    rowPadding: Dp,
+    clickTarget: @Composable Modifier.(onClick: () -> Unit) -> Modifier,
+    onSelect: () -> Unit,
+    text: TextFieldValue,
+    onTextChange: (TextFieldValue) -> Unit,
+    onNewText: (String) -> Unit,
+    isError: Boolean,
+    keyboardType: KeyboardType,
+    field: (@Composable (onTextChange: (TextFieldValue) -> Unit, onSelect: () -> Unit) -> Unit)?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // the weight leaves room for the input box after a long label
+        RadioOption(label, selected, true, rowPadding, clickTarget, Modifier.weight(1f, fill = false), onSelect)
+        val onFieldChange = { value: TextFieldValue ->
+            // Not for a move of the caret, which also happens when the box loses the focus to another choice.
+            if (value.text != text.text) onNewText(value.text)
+            onTextChange(value)
+        }
+        Row(Modifier.padding(start = 12.dp, end = 4.dp)) {
+            if (field != null) field(onFieldChange, onSelect)
+            else PercentField(text, onFieldChange, onSelect, label, isError, keyboardType)
+        }
+        Text("%")
+    }
+}
+
 @Composable
 private fun PercentField(
     value: TextFieldValue,
@@ -144,6 +191,7 @@ private fun PercentField(
     onSelect: () -> Unit,
     label: String,
     isError: Boolean,
+    keyboardType: KeyboardType,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val currentOnSelect by rememberUpdatedState(onSelect)
@@ -154,7 +202,7 @@ private fun PercentField(
         onValueChange = onValueChange,
         modifier = Modifier.width(64.dp).semantics { contentDescription = label },
         textStyle = LocalTextStyle.current.copy(color = color),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         singleLine = true,
         interactionSource = interactions,
         cursorBrush = SolidColor(color),

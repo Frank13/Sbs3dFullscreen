@@ -412,15 +412,17 @@ fun measureNearFarMats(leftMat: Mat, rightMat: Mat, focal35mm: Float = DEFAULT_F
  * @param focal35mm 35mm-equivalent focal length of the photo (EXIF), for the perspective corrections
  * @return Pair(Pair(alignedLeft, alignedRight), result) or null if not enough matches were found.
  * The returned Mats are new: the caller releases them.
+ * @param sourceWindowPercent see [windowShiftFor]
  */
-fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, options: AutoAlignOptions, focal35mm: Float = DEFAULT_FOCAL_35MM): Pair<Pair<Mat, Mat>, SpmAlignResult>? {
+fun autoAlignSpmMats(leftMat: Mat, rightMat: Mat, options: AutoAlignOptions, focal35mm: Float = DEFAULT_FOCAL_35MM,
+                     sourceWindowPercent: Double = 0.0): Pair<Pair<Mat, Mat>, SpmAlignResult>? {
     val w = leftMat.cols()
     val h = leftMat.rows()
     val (solution, k) = solveSpmMats(leftMat, rightMat, focal35mm) ?: return null
     val workW = w * k
 
     // Stereo window: shifting the right image by -shift makes disparity `shift` the zero parallax plane
-    val shift = windowShiftFor(solution.nearFar, workW, options)
+    val shift = windowShiftFor(solution.nearFar, workW, options, sourceWindowPercent)
     val hRight = multiply3x3(translation3x3(-shift, 0.0), solution.hRight)
 
     // centered working coordinates <-> full image pixels
@@ -488,12 +490,17 @@ fun nearFarAfterTransforms(hLeft: DoubleArray, hRight: DoubleArray,
  * percentage of the width, the nearest point at zero disparity, or no shift. Every disparity dx becomes
  * dx - shift, once [computeWindowCrop] is applied for the zoom + rotation and homography alignments,
  * or by [autoAlignSpmMats] which translates the right image.
+ *
+ * The viewers add [AutoAlignOptions.windowPercent] (saved in Desc3d.stereoWindowZPercent) to every disparity. It is
+ * subtracted here, so that the chosen disparity is the one seen: infinity at 3.5 % with a window at -1 % is at 4.5 % in the
+ * images. The nearest point is on the window wherever it is: zero disparity in the images.
+ * @param sourceWindowPercent Desc3d.stereoWindowZPercent of the photo before the alignment: "no shift" keeps the depth it was seen at
  */
-fun windowShiftFor(nearFar: NearFarDisparity, width: Double, options: AutoAlignOptions): Double =
+fun windowShiftFor(nearFar: NearFarDisparity, width: Double, options: AutoAlignOptions, sourceWindowPercent: Double = 0.0): Double =
     when (options.eyeDisparity) {
-        EyeDisparityMode.INFINITY -> nearFar.far - width * options.infinityPercent / 100
+        EyeDisparityMode.INFINITY -> nearFar.far - width * (options.infinityPercent - options.windowPercent) / 100
         EyeDisparityMode.NEAR_AT_WINDOW -> nearFar.near
-        EyeDisparityMode.UNCHANGED -> 0.0
+        EyeDisparityMode.UNCHANGED -> width * (options.windowPercent - sourceWindowPercent) / 100
     }
 
 /**

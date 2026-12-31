@@ -218,6 +218,13 @@ class CursorDepthRegistry {
     fun hitTest(position: Offset): Float? = targets.lastOrNull { it.rect.contains(position) }?.shiftPercent
 }
 
+/**
+ * Depth of the photo behind the overlays, as a fraction of half the screen width, 0 or negative (its stereoscopic window, see
+ * Desc3d.stereoWindowZPercent; 0 with 3D mode off). Every overlay of the 3D interface adds it to its own depth, to stay in
+ * front of the photo. Provided by [Stereo3DCursorHost].
+ */
+val LocalStereoWindowShift = compositionLocalOf { 0f }
+
 val LocalCursorDepthRegistry = compositionLocalOf<CursorDepthRegistry?> { null }
 
 /**
@@ -428,10 +435,13 @@ fun Modifier.cursor3DTextClickTarget(onClick: (Offset) -> Unit): Modifier {
  * control it's rendered against. Like [Modifier.cursor3DClickTarget], only the LEFT half's copy of a
  * duplicated panel needs this - applying it to both halves' copies anyway is harmless, see that
  * function's doc for why.
+ *
+ * [LocalStereoWindowShift] is added here: pass the panel's own depth only.
  */
 @Composable
 fun Modifier.cursor3DDepthTarget(shiftPercent: Float): Modifier {
     val registry = LocalCursorDepthRegistry.current ?: return this
+    @Suppress("NAME_SHADOWING") val shiftPercent = shiftPercent + LocalStereoWindowShift.current
     var id by remember { mutableStateOf(-1L) }
     DisposableEffect(Unit) {
         onDispose { if (id != -1L) registry.unregister(id) }
@@ -543,6 +553,8 @@ fun Stereo3DCursorHost(
     // image" tool on a 2D screen): the cursor is then a single dot that roams over the whole window, and
     // every "left-half-local" position above is the real, unclamped window position instead.
     flat: Boolean = false,
+    // See LocalStereoWindowShift, which it provides to [content]; the cursor adds it to its own depth too.
+    stereoWindowShift: Float = 0f,
     content: @Composable () -> Unit,
 ) {
     val registry = remember { CursorHitRegistry() }
@@ -567,6 +579,8 @@ fun Stereo3DCursorHost(
     SideEffect { latestOnRawClick.value = onRawClick }
     val latestFlat = remember { mutableStateOf(flat) }
     SideEffect { latestFlat.value = flat }
+    val latestStereoWindowShift = remember { mutableStateOf(stereoWindowShift) }
+    SideEffect { latestStereoWindowShift.value = stereoWindowShift }
     val latestOnScroll = remember { mutableStateOf(onScroll) }
     SideEffect { latestOnScroll.value = onScroll }
     val latestOnCtrlScroll = remember { mutableStateOf(onCtrlScroll) }
@@ -579,6 +593,7 @@ fun Stereo3DCursorHost(
             registry.hitTest(pos) != null || scrubRegistry.hitTest(pos) != null || textClickRegistry.hitTest(pos) != null
     fun isOverPanel(pos: Offset) = activeDrag != null || dragRegistry.hitTest(pos) != null
     CompositionLocalProvider(
+        LocalStereoWindowShift provides stereoWindowShift,
         LocalCursorHitRegistry provides registry,
         LocalCursorScrubRegistry provides scrubRegistry,
         LocalCursorTextClickRegistry provides textClickRegistry,
@@ -591,6 +606,9 @@ fun Stereo3DCursorHost(
             val halfWidthDp = maxWidth / 2
             var halfWidthPx by remember { mutableStateOf(0f) }
             SideEffect { halfWidthPx = with(density) { halfWidthDp.toPx() } }
+            // Where a cursor position is among the registered controls: these are the left half's copies, moved by the
+            // stereoscopic window like the left dot is.
+            fun onControls(pos: Offset) = Offset(pos.x - halfWidthPx * latestStereoWindowShift.value / 2, pos.y)
 
             // Left-half-local logical position (already clamped, see the doc above), or null
             // while the pointer hasn't been seen yet / has left the window.
@@ -602,7 +620,7 @@ fun Stereo3DCursorHost(
                 if (cursorPos == null) return@LaunchedEffect
                 cursorVisible = true
                 // Checked again and again: the mouse can leave the window, or the control move away, without any Move.
-                do delay(CURSOR_IDLE_HIDE_MS) while (cursorPos?.let(keepVisibleRegistry::contains) == true)
+                do delay(CURSOR_IDLE_HIDE_MS) while (cursorPos?.let { keepVisibleRegistry.contains(onControls(it)) } == true)
                 cursorVisible = false
             }
 
@@ -638,6 +656,7 @@ fun Stereo3DCursorHost(
                                 if (change != null) {
                                     val logical = if (latestFlat.value) change.position
                                         else Offset(change.position.x.coerceIn(0f, halfWidthPx), change.position.y)
+                                    val controlPos = onControls(logical)
                                     when (event.type) {
                                         PointerEventType.Move -> {
                                             // The release went elsewhere, e.g. to a 2D dialog opened during the drag.
@@ -649,28 +668,28 @@ fun Stereo3DCursorHost(
                                             cursorPos = logical
                                             if (change.position != lastRawPos) lastMoveTick++
                                             lastRawPos = change.position
-                                            latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
+                                            latestOnCursorMove.value(logical, isOverTarget(controlPos), isOverPanel(controlPos))
                                             val scrub = activeScrub
                                             val drag = activeDrag
                                             if (drag != null) {
-                                                val total = logical - dragPressPos
+                                                val total = controlPos - dragPressPos
                                                 if (!dragMoved && total.getDistance() > clickSlopPx) {
                                                     dragMoved = true
                                                     drag.onDragStart(dragPressPos)
                                                 }
                                                 if (dragMoved) drag.onDrag(total)
                                             } else if (scrub != null) {
-                                                scrub.onScrub(scrubFraction(scrub, logical))
+                                                scrub.onScrub(scrubFraction(scrub, controlPos))
                                             } else if (rectDragStart != null) {
                                                 latestOnRectDragChange.value(rectDragStart, logical)
                                             }
                                         }
                                         PointerEventType.Press -> {
-                                            panelsToClose = outsideClickRegistry.targetsToClose(logical)
+                                            panelsToClose = outsideClickRegistry.targetsToClose(controlPos)
                                             cursorPos = logical
                                             lastRawPos = change.position
                                             lastMoveTick++
-                                            latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
+                                            latestOnCursorMove.value(logical, isOverTarget(controlPos), isOverPanel(controlPos))
                                             // A press on a movable panel wins over whatever it
                                             // covers (see CursorDragRegistry). Otherwise:
                                             // A press that lands on a registered scrub target (the
@@ -685,19 +704,19 @@ fun Stereo3DCursorHost(
                                             // would be swallowed into starting a rectangle drag
                                             // instead. Only a press that misses every registered
                                             // target starts a rectangle drag.
-                                            val scrubHit = scrubRegistry.hitTest(logical)
-                                            val textClickHit = textClickRegistry.hitTest(logical)
-                                            val dragHit = dragRegistry.hitTest(logical)
+                                            val scrubHit = scrubRegistry.hitTest(controlPos)
+                                            val textClickHit = textClickRegistry.hitTest(controlPos)
+                                            val dragHit = dragRegistry.hitTest(controlPos)
                                             if (dragHit != null) {
                                                 activeDrag = dragHit
-                                                dragPressPos = logical
+                                                dragPressPos = controlPos
                                                 dragMoved = false
                                             } else if (scrubHit != null) {
                                                 activeScrub = scrubHit
-                                                scrubHit.onScrub(scrubFraction(scrubHit, logical))
+                                                scrubHit.onScrub(scrubFraction(scrubHit, controlPos))
                                             } else if (textClickHit != null) {
-                                                textClickHit.onClick(logical - textClickHit.rect.topLeft)
-                                            } else if (latestRectDragActive.value && registry.hitTest(logical) == null) {
+                                                textClickHit.onClick(controlPos - textClickHit.rect.topLeft)
+                                            } else if (latestRectDragActive.value && registry.hitTest(controlPos) == null) {
                                                 rectDragStart = logical
                                                 latestOnRectDragChange.value(logical, logical)
                                                 // Both active at once (ImageScreen's click-align tool
@@ -727,10 +746,10 @@ fun Stereo3DCursorHost(
                                                 activeDrag = null
                                                 if (!dragMoved) drag.onTap(dragPressPos)
                                                 // A drag released off the panel: no longer over it.
-                                                latestOnCursorMove.value(logical, isOverTarget(logical), isOverPanel(logical))
+                                                latestOnCursorMove.value(logical, isOverTarget(controlPos), isOverPanel(controlPos))
                                             } else if (scrub != null) {
                                                 activeScrub = null
-                                                scrub.onScrubEnd(scrubFraction(scrub, logical))
+                                                scrub.onScrubEnd(scrubFraction(scrub, controlPos))
                                             } else if (rectDragStart != null) {
                                                 val start = rectDragStart
                                                 val rawHalfLocal = pressRawHalfLocal
@@ -750,7 +769,7 @@ fun Stereo3DCursorHost(
                                                 pressStart = null
                                                 pressRawHalfLocal = null
                                                 if (start != null && hypot((logical.x - start.x).toDouble(), (logical.y - start.y).toDouble()) <= clickSlopPx) {
-                                                    val hit = registry.hitTest(logical)
+                                                    val hit = registry.hitTest(controlPos)
                                                     if (hit != null) {
                                                         hit.invoke()
                                                     } else if (latestRawClickActive.value && rawHalfLocal != null) {
@@ -802,11 +821,11 @@ fun Stereo3DCursorHost(
                     content()
                 }
                 val pos = cursorPos
-                if (cursorVisible && pos != null && (!hideDotOffTargets || isOverTarget(pos))) {
+                if (cursorVisible && pos != null && (!hideDotOffTargets || isOverTarget(onControls(pos)))) {
                     // Only consulted under "3D mode" - cursor3DDepthTarget call sites
                     // register unconditionally (harmless either way, same rationale as
                     // cursor3DClickTarget's callers), so gating happens here instead.
-                    val hoverShiftPercent = (if (useDepthRegistry) depthRegistry.hitTest(pos) else null) ?: CursorShiftPercent
+                    val hoverShiftPercent = (if (useDepthRegistry) depthRegistry.hitTest(onControls(pos)) else null) ?: (CursorShiftPercent + stereoWindowShift)
                     if (flat) {
                         CursorDot(with(density) { pos.x.toDp() }, with(density) { pos.y.toDp() }, mode3D, outlineOnly)
                     } else {

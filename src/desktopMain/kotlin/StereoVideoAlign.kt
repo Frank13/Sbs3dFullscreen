@@ -1,6 +1,7 @@
 import fr.camera3d.camera.feature_camera.video.VideoNaming
 import fr.camera3d.camera.shared.RawEditedLabel
 import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
+import fr.camera3d.camera.feature_edit.autoalign.StereoWindowMode
 import fr.camera3d.camera.shared.nextAvailableSuffixedFilename
 import org.opencv.core.CvException
 import fr.camera3d.camera.feature_edit.videoalign.Mp4
@@ -48,7 +49,8 @@ object StereoVideoAlign {
                 openWriter = { width, height -> MediaFoundationWriter(encoded, width, height, leftInfo.fps) },
                 frameCount = minOf(leftInfo.frameCount, rightInfo.frameCount),
                 framesPerSecond = leftInfo.fps,
-                autoAlignOptions = autoAlignOptions,
+                // The viewer doesn't apply the stereoscopic window to the videos: the chosen disparity must be the one of the images.
+                autoAlignOptions = autoAlignOptions.copy(window = StereoWindowMode.ON_SCREEN),
                 focal35mm = AutoAlign.focal35mmOf(photo),
                 onProgress = onProgress,
                 isCancelled = isCancelled,

@@ -1207,6 +1207,7 @@ private fun runApp(args: Array<String>) = application {
                                                 ImageScreen(
                                                     file,
                                                     overrideBitmap = viewModel.photoTools.alignedPreview,
+                                                    overrideStereoWindowZPercent = viewModel.photoTools.alignedStereoWindowPercent,
                                                     // In remote-control mode the info panel lives in the 2D remote window instead.
                                                     showInfoPanel = showImageInfoPanel && remoteControlBounds == null,
                                                     showInfoPanelItem = remoteControlBounds == null,

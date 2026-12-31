@@ -381,15 +381,19 @@ private fun WelcomeSettingsDialog(
                     // same choices as the viewer's settings menu (see ViewerMenuRows).
                     SettingsSection(icon = Icons.Filled.Tune, title = stringResource(Res.string.menu_spm_window_title)) {
                         var customText by remember { mutableStateOf(TextFieldValue(autoAlignOptions.customInfinityText)) }
+                        var customWindowText by remember { mutableStateOf(TextFieldValue(autoAlignOptions.customWindowText)) }
                         AutoAlignOptionsPanel(
                             autoAlignOptions,
                             onOptionsChange = {
-                                // not for each character typed in the custom value
-                                if (it.copy(customInfinityPercent = autoAlignOptions.customInfinityPercent) != autoAlignOptions) trackMenuItem("welcome_align_window_mode")
+                                // not for each character typed in the custom values
+                                val sameValues = it.copy(customInfinityPercent = autoAlignOptions.customInfinityPercent, customWindowPercent = autoAlignOptions.customWindowPercent)
+                                if (sameValues != autoAlignOptions) trackMenuItem("welcome_align_window_mode")
                                 onAutoAlignOptionsChosen(it)
                             },
                             customText = customText,
                             onCustomTextChange = { customText = it },
+                            customWindowText = customWindowText,
+                            onCustomWindowTextChange = { customWindowText = it },
                         )
                     }
                     Spacer(Modifier.height(16.dp))

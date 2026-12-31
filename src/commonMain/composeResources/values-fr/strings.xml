@@ -77,6 +77,11 @@
     <string name="crop_ratio_label">Proportions</string>
     <string name="crop_ratio_free_option">Libre</string>
     <string name="spot_stereo_issues_button">Repérer les problèmes stéréo</string>
+    <string name="stereo_window_button">Régler la fenêtre stéréoscopique</string>
+    <string name="stereo_window_dialog_title">Fenêtre stéréoscopique</string>
+    <string name="stereo_window_dialog_message">Profondeur de toute la photo, de -10 à 0 %. Une valeur négative la fait flotter devant l'écran ; 0 la laisse sur l'écran.</string>
+    <string name="stereo_window_invalid_value">Saisissez un nombre de -10 à 0, avec 2 décimales au maximum.</string>
+    <string name="panel_stereo_window">Fenêtre stéréoscopique= %1$s%</string>
     <string name="delete_button">Supprimer</string>
     <string name="delete_confirm_dialog_title">Supprimer la photo ?</string>
     <string name="delete_confirm_dialog_message">Cette photo sera déplacée dans la corbeille.</string>

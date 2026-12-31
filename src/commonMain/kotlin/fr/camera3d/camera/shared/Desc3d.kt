@@ -21,7 +21,10 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                   // depth range from the nearest point to infinity measured by the auto-align, in % of one eye's width, null when unknown
                   val globalDisparityPercent: Double? = null,
                   // whether each eye of a side-by-side photo or video is squeezed to half its width, null when unknown
-                  val halfWidth: Boolean? = null){
+                  val halfWidth: Boolean? = null,
+                  // stereoscopic window: depth at which the whole picture is shown, in % of the width of one eye's screen, from
+                  // MIN_STEREO_WINDOW_Z_PERCENT (floating in front of the screen) to 0 (on the screen), with 2 decimals
+                  val stereoWindowZPercent: Double = 0.0){
 
     override fun toString(): String {
         val favStr = if (favorite) """, "favorite": true""" else ""
@@ -37,10 +40,12 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
         // NaN / Infinity are not valid JSON
         val disparityStr = if (globalDisparityPercent?.isFinite() == true) """, "globalDisparityPercent": $globalDisparityPercent""" else ""
         val halfWidthStr = if (halfWidth != null) """, "halfWidth": $halfWidth""" else ""
+        val stereoWindowZ = validStereoWindowZPercent(stereoWindowZPercent)
+        val stereoWindowZStr = if (stereoWindowZ != 0.0) """, "stereoWindowZPercent": $stereoWindowZ""" else ""
         // triggerMode alone cannot signal "no 3D data": deviceCount==1 photos never have a
         // triggerMode (see below) yet still carry real baseMm/extMode/deviceCount.
         val has3dData = baseMm != -1 || triggerMode != "" || extMode != "" || deviceCount != 2
-        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty() && hardwareClockGapUs == null && disparityStr.isEmpty() && halfWidth == null) return ""
+        if (!has3dData && !favorite && !warning && warningComment.isEmpty() && !hasLegend && !isPhantogram && phantogramTiltDeg == -1 && captureTiming.isEmpty() && hardwareClockGapUs == null && disparityStr.isEmpty() && halfWidth == null && stereoWindowZStr.isEmpty()) return ""
         if (!has3dData) {
             val parts = mutableListOf<String>()
             if (favorite) parts.add(""""favorite": true""")
@@ -53,13 +58,23 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
             if (gapStr.isNotEmpty()) parts.add(gapStr.removePrefix(", "))
             if (disparityStr.isNotEmpty()) parts.add(disparityStr.removePrefix(", "))
             if (halfWidthStr.isNotEmpty()) parts.add(halfWidthStr.removePrefix(", "))
+            if (stereoWindowZStr.isNotEmpty()) parts.add(stereoWindowZStr.removePrefix(", "))
             return """{${parts.joinToString(", ")}}"""
         }
-        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr}"""
-        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr}"""
-        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr}"""
+        if (deviceCount==1) return """{"extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr$stereoWindowZStr}"""
+        else if (baseMm == -1) return """{"triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr$stereoWindowZStr}"""
+        return """{"baseMm":$baseMm, "triggerMode":"$triggerMode", "extMode":"$extMode", "deviceCount": "$deviceCount"$favStr$warnStr$warnCommentStr$legendStr$phantogramStr$tiltStr$timingStr$gapStr$disparityStr$halfWidthStr$stereoWindowZStr}"""
     }
     companion object {
+        const val MIN_STEREO_WINDOW_Z_PERCENT = -10.0
+
+        /** [percent] with 2 decimals, within the limits of [stereoWindowZPercent]. 0 if it is not a number */
+        fun validStereoWindowZPercent(percent: Double): Double {
+            if (!percent.isFinite()) return 0.0
+            val rounded = (percent.coerceIn(MIN_STEREO_WINDOW_Z_PERCENT, 0.0) * 100).roundToLong() / 100.0
+            return if (rounded == 0.0) 0.0 else rounded // never -0.0
+        }
+
         fun parse(json : String): Desc3d {
             if (json=="") return Desc3d()
             // else parse the json string
@@ -84,6 +99,7 @@ data class Desc3d(val baseMm : Int=-1, val triggerMode: String="", val extMode :
                     hardwareClockGapUs = node.longOrNull("hardwareClockGapUs") ?: legacyGapUs(captureTiming),
                     globalDisparityPercent = node.doubleOrNull("globalDisparityPercent"),
                     halfWidth = node.scalar("halfWidth")?.let { node.booleanOr("halfWidth", false) },
+                    stereoWindowZPercent = validStereoWindowZPercent(node.doubleOrNull("stereoWindowZPercent") ?: d.stereoWindowZPercent),
                 )
             }
             catch (e: Exception) {

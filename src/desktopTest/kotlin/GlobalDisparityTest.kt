@@ -1,7 +1,12 @@
+import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
+import fr.camera3d.camera.feature_edit.autoalign.EyeDisparityMode
+import fr.camera3d.camera.feature_edit.autoalign.InfinityDisparity
 import fr.camera3d.camera.feature_edit.autoalign.NearFarDisparity
+import fr.camera3d.camera.feature_edit.autoalign.StereoWindowMode
 import fr.camera3d.camera.feature_edit.autoalign.globalDisparityAfterCrop
 import fr.camera3d.camera.feature_edit.autoalign.globalDisparityAfterCut
 import fr.camera3d.camera.feature_edit.autoalign.globalDisparityPercent
+import fr.camera3d.camera.shared.Desc3d
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -166,5 +171,31 @@ class GlobalDisparityTest {
         // 40 - 10 = 30 px of about 900
         assertEquals(3.33, assertNotNull(disparityOf(saved.file)), absoluteTolerance = 0.35)
         assertNull(disparityOf(source))
+    }
+
+    @Test
+    fun `auto align saves the custom window and shifts the images accordingly`() {
+        val source = stereoPair("pair.jpg", eyeWidth = 900, height = 800)
+        val options = AutoAlignOptions(eyeDisparity = EyeDisparityMode.INFINITY, infinity = InfinityDisparity.CUSTOM,
+            customInfinityPercent = 3.0, window = StereoWindowMode.CUSTOM, customWindowPercent = -2.0)
+
+        for (kind in AlignKind.entries) {
+            val result = assertNotNull(AutoAlign.autoAlign(source, kind, options), "$kind")
+            assertEquals(-2.0, result.stereoWindowPercent, "$kind")
+            // 5% in the images - 2% for the window = the 3% asked for
+            assertEquals(5.0, assertNotNull(result.nearFar).far * 100 / result.eyeWidth, absoluteTolerance = 0.4, "$kind")
+
+            val saved = assertNotNull(AutoAlign.saveAligned(source, kind, options), "$kind")
+            assertEquals(-2.0, Exif3d.get3dCameraCharacteristics(saved.file)?.stereoWindowZPercent, "$kind")
+        }
+    }
+
+    @Test
+    fun `a chosen window replaces a plain text description, no window doesn't`() {
+        val source = realJpeg("source.jpg")
+        assertTrue(Exif.modifyExif(source, "ImageDescription", "My holidays"))
+
+        assertNull(Exif3d.descriptionWithGlobalDisparity(source, 0.0) { 4.5 })
+        assertEquals(-1.5, Desc3d.parse(assertNotNull(Exif3d.descriptionWithGlobalDisparity(source, -1.5) { 4.5 })).stereoWindowZPercent)
     }
 }

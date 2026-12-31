@@ -17,7 +17,9 @@ data class PhotoToolActions(
     val onMatchColors: (ColorMatchReference) -> Unit = {},
     /** The "Merge and align videos" button, for the first frames photo of a stereo video: set by InfoPanel itself, to open the options panel. */
     val onAlignVideo: () -> Unit = {},
-    /** Start button of this panel: aligns with the last chosen options. onEnd is called once the alignment is over, whatever its outcome. */
+    /** The "Set the stereoscopic window" button: set by InfoPanel itself, to open the dialog. */
+    val onSetStereoWindow: () -> Unit = {},
+    /** Start button of the "Merge and align videos" panel: aligns with the last chosen options. onEnd is called once the alignment is over, whatever its outcome. */
     val onStartVideoAlign: (onEnd: () -> Unit) -> Unit = {},
     val onVideoAlignOptionsChosen: (VideoAlignOptions) -> Unit = {},
     val onCancelVideoAlign: () -> Unit = {},

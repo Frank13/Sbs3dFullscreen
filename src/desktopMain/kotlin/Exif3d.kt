@@ -1,3 +1,6 @@
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import fr.camera3d.camera.shared.Desc3d
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -5,7 +8,8 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Per-file cache of whether the file is half-width (see [rememberRecordedHalfWidth]) and of the two EXIF3D flags AppViewModel's photo filters (favoritesOnly/
+ * Per-file cache of whether the file is half-width (see [rememberRecordedHalfWidth]), of its depth (see
+ * [rememberStereoWindowZPercent]) and of the two EXIF3D flags AppViewModel's photo filters (favoritesOnly/
  * excludeStereoIssues) test on every Next/Previous - without it, each key press re-parsed the EXIF
  * of every file in the selection on the UI thread (twice with both filters on). Keyed on the
  * file's lastModified as well as its path, so an EXIF write (InfoPanel's favorite/warning toggles,
@@ -18,11 +22,24 @@ object Exif3dFlagsCache {
         val warning: Boolean,
         /** Whether each eye is squeezed to half its width, null if nothing in the file tells it. */
         val halfWidth: Boolean? = null,
+        /** Desc3d.stereoWindowZPercent: -10..0, 0 if nothing in the file tells it. */
+        val stereoWindowZPercent: Double = 0.0,
     )
 
     private data class Entry(val lastModified: Long, val flags: Flags)
 
     private val cache = ConcurrentHashMap<String, Entry>()
+
+    /**
+     * Changes each time a value drawn by the viewer was written, for it to read the file again: the info panel may be in
+     * another window (see RemoteControlWindow.kt).
+     */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun notifyWritten() {
+        revision++
+    }
 
     /** What [get] would answer if it needs no reading, else null. */
     fun peek(file: File): Flags? = cache[file.path]?.takeIf { it.lastModified == file.lastModified() }?.flags
@@ -34,7 +51,12 @@ object Exif3dFlagsCache {
         cache[file.path]?.takeIf { it.lastModified == lastModified }?.let { return it.flags }
         // One parse for all the flags; an unreadable file reads as neither (see Exif3d's error handling).
         val desc = Exif3d.get3dCameraCharacteristics(file)
-        val flags = Flags(favorite = desc?.favorite == true, warning = desc?.warning == true, halfWidth = desc?.halfWidth)
+        val flags = Flags(
+            favorite = desc?.favorite == true,
+            warning = desc?.warning == true,
+            halfWidth = desc?.halfWidth,
+            stereoWindowZPercent = desc?.stereoWindowZPercent ?: 0.0,
+        )
         cache[file.path] = Entry(lastModified, flags)
         return flags
     }
@@ -74,6 +96,11 @@ object Exif3d {
 
     fun getWarningCommentFromExif(file: File): String = get3dCameraCharacteristics(file)?.warningComment ?: ""
 
+    /** @param percent -10..0, see Desc3d.stereoWindowZPercent */
+    fun setStereoWindowZPercentInExif(file: File, percent: Double): Boolean =
+        updateDesc(file) { it.copy(stereoWindowZPercent = Desc3d.validStereoWindowZPercent(percent)) }
+            .also { written -> if (written) Exif3dFlagsCache.notifyWritten() }
+
     fun getLegendFromExif(file: File): Boolean = get3dCameraCharacteristics(file)?.hasLegend == true
 
     fun setLegendInExif(file: File, hasLegend: Boolean): Boolean {
@@ -95,11 +122,19 @@ object Exif3d {
      * The ImageDescription to save with an edited copy of [file] once its global disparity went through
      * [update]. Null if the original tag must be kept: nothing changes, it's a plain text written by
      * another app (a caption is worth more than the disparity), or [file]'s EXIF can't be read.
+     * @param stereoWindowPercent Desc3d.stereoWindowZPercent of the copy, null to keep the one of [file]. If it isn't 0, it even
+     * replaces a plain text of another app: without it, the copy would be shown at another depth than the chosen one
      */
-    fun descriptionWithGlobalDisparity(file: File, update: (Double?) -> Double?): String? {
-        if (hasForeignDescription(file)) return null
+    fun descriptionWithGlobalDisparity(file: File, stereoWindowPercent: Double? = null, update: (Double?) -> Double?): String? {
+        if (hasForeignDescription(file)) {
+            if (stereoWindowPercent == null || stereoWindowPercent == 0.0) return null
+            return Desc3d(globalDisparityPercent = update(null), stereoWindowZPercent = stereoWindowPercent).toString()
+        }
         val current = readDescForUpdate(file) ?: return null
-        val updated = current.copy(globalDisparityPercent = update(current.globalDisparityPercent))
+        val updated = current.copy(
+            globalDisparityPercent = update(current.globalDisparityPercent),
+            stereoWindowZPercent = stereoWindowPercent ?: current.stereoWindowZPercent,
+        )
         return if (updated == current) null else updated.toString()
     }
 

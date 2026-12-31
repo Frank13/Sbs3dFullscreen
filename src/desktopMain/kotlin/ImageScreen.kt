@@ -2,6 +2,7 @@ import androidx.compose.foundation.verticalScroll
 import fr.camera3d.camera.feature_edit.autoalign.AutoAlignOptions
 import fr.camera3d.camera.feature_edit.autoalign.EyeDisparityMode
 import fr.camera3d.camera.feature_edit.autoalign.InfinityDisparity
+import fr.camera3d.camera.feature_edit.autoalign.StereoWindowMode
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
@@ -147,6 +149,8 @@ private val JpegExtensions = setOf("jpg", "jpeg")
 fun ImageScreen(
     file: File,
     overrideBitmap: ImageBitmap? = null,
+    // Depth [overrideBitmap] is to be shown at (see Desc3d.stereoWindowZPercent), null for the one of [file].
+    overrideStereoWindowZPercent: Double? = null,
     showInfoPanel: Boolean = false,
     hasAlignedPreview: Boolean = false,
     isAligning: Boolean = false,
@@ -461,6 +465,12 @@ fun ImageScreen(
     // What the photo says of itself wins over the global setting, which stays the one shown in the menu.
     val contentFullWidth = rememberRecordedHalfWidth(file)?.not() ?: halveLeftRightImages
     val imageScaleX = imageScaleX(mode3D, contentFullWidth)
+    // Stereoscopic window chosen for this photo. Not while drawing or picking points on it: these tools map the mouse to an
+    // unshifted photo. Nor in the views which don't apply it, where the overlays must not move either.
+    val clickAlignPicking = clickAlignMode && !(clickAlignPreviewActive && clickAlignPreview != null)
+    val fileStereoWindowZPercent = rememberStereoWindowZPercent(file)
+    val stereoWindowZPercent = (overrideStereoWindowZPercent?.toFloat()?.takeIf { overrideBitmap != null } ?: fileStereoWindowZPercent)
+        .takeUnless { cropMode || spotIssuesMode || copyMode || clickAlignPicking || fullscreenScrollPhoto != null } ?: 0f
     val zoomPerSubBox = ((clickAlignMode || copyPickingPoints) && mode3D) || copyPaintComparison
     // Turning 3D off/on while painting keeps the zoom, converted to the other layout (see CopyBrushPicker below).
     val zoomResetKey = zoomPerSubBox && !copyPainting
@@ -551,6 +561,8 @@ fun ImageScreen(
             // The brush outline (see CopyBrushOutline) stands in for the cursor over the photo.
             hideDotOffTargets = copyPainting && !anyDialogShown,
             flat = copyFlat,
+            // With 3D mode off, the panels are single copies, without any depth.
+            stereoWindowShift = if (mode3D) stereoWindowZPercent / 100 else 0f,
             // Aliases the mouse wheel to the Next/Previous arrow keys (see Main.kt's
             // onPreviewKeyEvent), same "backward" = forward-in-time convention as scrolling down a
             // list: scrolling backward/down (positive delta) advances to the next image, scrolling
@@ -663,7 +675,7 @@ fun ImageScreen(
                         }
                     } else if (clickAlignMode && clickAlignPreviewActive && preview != null) {
                         when (preview) {
-                            is ClickAlign.Preview.Split -> ClickAlignSplitPreview(preview.left, preview.right, imageScaleX)
+                            is ClickAlign.Preview.Split -> ClickAlignSplitPreview(preview.left, preview.right, imageScaleX, stereoWindowZPercent)
                             is ClickAlign.Preview.Anaglyph -> ClickAlignAnaglyphPreview(preview.bitmap)
                         }
                     } else if (clickAlignMode && mode3D) {
@@ -672,7 +684,7 @@ fun ImageScreen(
                         FullscreenScrollStereoImage(bitmap, fullscreenScrollPhoto, fullscreenScrollDurationMs, if (mode3D) 0.5f else 1f,
                             scrollSpeedLimitPercent, onFullscreenScrollDurationMs)
                     } else {
-                        StereoImage(bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect.takeIf { cropPreview }, zoom, zoomPan)
+                        StereoImage(bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect.takeIf { cropPreview }, zoom, zoomPan, stereoWindowZPercent)
                     }
                     if (clickAlignMode && !(clickAlignPreviewActive && preview != null)) {
                         ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, clickAlignLeftPoint, clickAlignRightPoint, zoom, zoomPan)
@@ -939,6 +951,9 @@ internal fun ShareTypeDialog(
     )
 }
 
+/** The text fields of [SettingsDialog]. */
+private enum class SettingsField { MANUAL_ALIGN_STEP, CUSTOM_INFINITY, CUSTOM_WINDOW }
+
 /**
  * Opened from the settings menu's "Settings" row (see SettingsMenuHalf) - holds every app-wide
  * setting that isn't a plain on/off toggle simple enough for its own menu row (today just
@@ -959,8 +974,9 @@ internal fun SettingsDialog(
     // Applied on OK like the step field, so Cancel really cancels.
     var autoAlignOptions by remember { mutableStateOf(autoAlignMenu?.options) }
     var customInfinityText by remember { mutableStateOf(TextFieldValue(autoAlignMenu?.options?.customInfinityText.orEmpty())) }
-    // Which of the two fields has the keyboard in 3D, where a click doesn't give the focus.
-    var customInfinityFocused by remember { mutableStateOf(false) }
+    var customWindowText by remember { mutableStateOf(TextFieldValue(autoAlignMenu?.options?.customWindowText.orEmpty())) }
+    // Which field has the keyboard in 3D, where a click doesn't give the focus.
+    var focusedField by remember { mutableStateOf(SettingsField.MANUAL_ALIGN_STEP) }
     // See StereoIssueCommentDialog's matching comment.
     var caretVisible by remember { mutableStateOf(true) }
     LaunchedEffect(mode3D) {
@@ -970,7 +986,7 @@ internal fun SettingsDialog(
             caretVisible = !caretVisible
         }
     }
-    val canConfirm = autoAlignOptions?.accepts(customInfinityText.text) != false
+    val canConfirm = autoAlignOptions?.accepts(customInfinityText.text, customWindowText.text) != false
     val onConfirm = onConfirm@{
         if (!canConfirm) return@onConfirm // the 3D cursor also clicks on a disabled button
         fieldValue.text.replace(',', '.').toFloatOrNull()?.let { trackMenuItem("manual_align_step_confirm"); onManualAlignStepPercentChosen(it) }
@@ -988,7 +1004,7 @@ internal fun SettingsDialog(
         text = {
             // Not in 3D: each half would scroll on its own, and the wheel doesn't reach it.
             Column(if (mode3D) Modifier else Modifier.verticalScroll(rememberScrollState())) {
-                ManualAlignStepSettingRow(fieldValue, mode3D, caretVisible, focused = !customInfinityFocused, onValueChange = { fieldValue = it }, onClick = { customInfinityFocused = false })
+                ManualAlignStepSettingRow(fieldValue, mode3D, caretVisible, focused = focusedField == SettingsField.MANUAL_ALIGN_STEP, onValueChange = { fieldValue = it }, onClick = { focusedField = SettingsField.MANUAL_ALIGN_STEP })
                 autoAlignOptions?.let { options ->
                     Spacer(Modifier.height(16.dp))
                     // Same choices as the Welcome settings' tile.
@@ -997,21 +1013,26 @@ internal fun SettingsDialog(
                             options,
                             onOptionsChange = {
                                 autoAlignOptions = it
-                                customInfinityFocused = mode3D && it.eyeDisparity == EyeDisparityMode.INFINITY && it.infinity == InfinityDisparity.CUSTOM
+                                if (mode3D) focusedField = fieldToFocus(options, it, focusedField)
                             },
                             customText = customInfinityText,
                             onCustomTextChange = { customInfinityText = it },
+                            customWindowText = customWindowText,
+                            onCustomWindowTextChange = { customWindowText = it },
                             customField = if (!mode3D) null else { onTextChange, onSelect ->
-                                val focusRequester = remember { FocusRequester() }
-                                LaunchedEffect(customInfinityFocused) { if (customInfinityFocused) focusRequester.requestFocus() }
-                                val isError = AutoAlignOptions.parseCustomInfinity(customInfinityText.text) == null
-                                StereoBlinkingCaretTextField(
-                                    value = customInfinityText,
-                                    onValueChange = onTextChange,
-                                    caretVisible = caretVisible && customInfinityFocused,
-                                    modifier = Modifier.width(76.dp).focusRequester(focusRequester),
-                                    textStyle = LocalTextStyle.current.copy(color = if (isError) Color.Red else Color.Black, fontSize = SettingsMenuShrunkFontSize),
-                                    onClick = onSelect,
+                                StereoPercentField(
+                                    customInfinityText, onTextChange, caretVisible,
+                                    focused = focusedField == SettingsField.CUSTOM_INFINITY,
+                                    isError = AutoAlignOptions.parseCustomInfinity(customInfinityText.text) == null,
+                                    onClick = { onSelect(); focusedField = SettingsField.CUSTOM_INFINITY },
+                                )
+                            },
+                            customWindowField = if (!mode3D) null else { onTextChange, onSelect ->
+                                StereoPercentField(
+                                    customWindowText, onTextChange, caretVisible,
+                                    focused = focusedField == SettingsField.CUSTOM_WINDOW,
+                                    isError = AutoAlignOptions.parseCustomWindow(customWindowText.text) == null,
+                                    onClick = { onSelect(); focusedField = SettingsField.CUSTOM_WINDOW },
                                 )
                             },
                         )
@@ -1021,6 +1042,42 @@ internal fun SettingsDialog(
         },
         confirmButton = { TextButton(onClick = onConfirm, enabled = canConfirm, modifier = Modifier.cursor3DClickTarget(onConfirm)) { Text(stringResource(Res.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel)) } },
+    )
+}
+
+/** The field of [SettingsDialog] to focus once the options went from [old] to [new]: the one of the custom value just chosen or typed. */
+private fun fieldToFocus(old: AutoAlignOptions, new: AutoAlignOptions, focused: SettingsField): SettingsField {
+    // e.g. while the typed text isn't a valid number
+    if (new == old && focused != SettingsField.MANUAL_ALIGN_STEP) return focused
+    val usesInfinity = new.eyeDisparity == EyeDisparityMode.INFINITY && new.infinity == InfinityDisparity.CUSTOM
+    val usesWindow = new.window == StereoWindowMode.CUSTOM
+    val windowChanged = new.window != old.window || new.customWindowPercent != old.customWindowPercent
+    return when {
+        usesWindow && (windowChanged || !usesInfinity) -> SettingsField.CUSTOM_WINDOW
+        usesInfinity -> SettingsField.CUSTOM_INFINITY
+        else -> SettingsField.MANUAL_ALIGN_STEP
+    }
+}
+
+/** Input box of a custom percentage of the auto-align options in the 3D [SettingsDialog]. */
+@Composable
+private fun StereoPercentField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    caretVisible: Boolean,
+    focused: Boolean,
+    isError: Boolean,
+    onClick: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focused) { if (focused) focusRequester.requestFocus() }
+    StereoBlinkingCaretTextField(
+        value = value,
+        onValueChange = onValueChange,
+        caretVisible = caretVisible && focused,
+        modifier = Modifier.width(76.dp).focusRequester(focusRequester),
+        textStyle = LocalTextStyle.current.copy(color = if (isError) Color.Red else Color.Black, fontSize = SettingsMenuShrunkFontSize),
+        onClick = onClick,
     )
 }
 
@@ -1382,6 +1439,10 @@ private fun SpotIssueRectsOverlayHalf(rectsPx: List<Rect>, offsetX: Dp) {
  * [zoom]/[zoomPan] (Ctrl+wheel, see ImageScreen) scale and translate each half's box by the very
  * same amount (top-left origin, half-local px), clipped to that half, so both eyes zoom together.
  * Applied on top of the manual-align crop above, so manual align can be judged zoomed in.
+ *
+ * [stereoWindowZPercent] (Desc3d.stereoWindowZPercent, -10..0) moves the two halves in opposite directions, same convention as the
+ * overlays: negative makes the whole photo float in front of the screen. See [StereoHalfImage]'s shiftX.
+ * Not multiplied by [zoom]: the overlays, which follow this depth, would end up behind the photo.
  */
 @Composable
 private fun StereoImage(
@@ -1392,7 +1453,9 @@ private fun StereoImage(
     cropRect: CropRectFraction? = null,
     zoom: Float = 1f,
     zoomPan: Offset = Offset.Zero,
+    stereoWindowZPercent: Float = 0f,
 ) {
+    val shift = stereoWindowZPercent / 100
     val zoomModifier = Modifier.zoomed(zoom, zoomPan)
     val halfWidth = bitmap.width / 2
     val heightPx = bitmap.height
@@ -1416,10 +1479,10 @@ private fun StereoImage(
     }
     Row(modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f).then(zoomModifier), contentAlignment = Alignment.Center) {
-            StereoHalfImage(bitmap, leftOffset, cropSize, scaleX)
+            StereoHalfImage(bitmap, leftOffset, cropSize, scaleX, shiftX = -shift / 2 / zoom, marginX = abs(shift) / 2)
         }
         Box(Modifier.fillMaxSize().weight(1f).then(zoomModifier), contentAlignment = Alignment.Center) {
-            StereoHalfImage(bitmap, rightOffset, cropSize, scaleX)
+            StereoHalfImage(bitmap, rightOffset, cropSize, scaleX, shiftX = shift / 2 / zoom, marginX = abs(shift) / 2)
         }
     }
 }
@@ -1465,22 +1528,28 @@ private fun clampedPan(pan: Offset, zoom: Float, boxWidth: Float, boxHeight: Flo
  * own box (its width multiplied by [scaleX] first, see [imageScaleX]). Plain [Image] can't
  * crop a sub-region of a bitmap (its `contentScale` always maps the whole source), so this draws
  * directly via [Canvas]'s source-rect [drawImage].
+ *
+ * [shiftX] moves it horizontally, as a fraction of the box's width. The region is then fitted in a box narrower by as much
+ * ([marginX]) on both sides, so that nothing is cut: a photo with enough black on its sides keeps its size.
  */
 @Composable
-private fun StereoHalfImage(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: IntSize, scaleX: Float) {
+private fun StereoHalfImage(bitmap: ImageBitmap, srcOffset: IntOffset, srcSize: IntSize, scaleX: Float, shiftX: Float = 0f, marginX: Float = abs(shiftX)) {
     Canvas(modifier = Modifier.fillMaxSize()) {
         val effectiveWidthPx = srcSize.width * scaleX
-        val scale = minOf(size.width / effectiveWidthPx, size.height / srcSize.height)
+        val scale = minOf(size.width * (1 - 2 * marginX) / effectiveWidthPx, size.height / srcSize.height)
         val dstWidth = effectiveWidthPx * scale
         val dstHeight = srcSize.height * scale
-        drawImage(
-            image = bitmap,
-            srcOffset = srcOffset,
-            srcSize = srcSize,
-            dstOffset = IntOffset(((size.width - dstWidth) / 2).toInt(), ((size.height - dstHeight) / 2).toInt()),
-            dstSize = IntSize(dstWidth.toInt(), dstHeight.toInt()),
-            filterQuality = FilterQuality.High,
-        )
+        // Not rounded to a pixel: the zoom would multiply the error.
+        translate(left = size.width * shiftX) {
+            drawImage(
+                image = bitmap,
+                srcOffset = srcOffset,
+                srcSize = srcSize,
+                dstOffset = IntOffset(((size.width - dstWidth) / 2).toInt(), ((size.height - dstHeight) / 2).toInt()),
+                dstSize = IntSize(dstWidth.toInt(), dstHeight.toInt()),
+                filterQuality = FilterQuality.High,
+            )
+        }
     }
 }
 
@@ -1527,16 +1596,17 @@ private fun ClickAlignComparisonHalf(bitmap: ImageBitmap, scaleX: Float, zoom: F
  * Shift-held preview in 3D mode (see ClickAlign.Preview.Split's doc): the real
  * per-eye split the saved result would actually look like, in place of [ClickAlignComparisonLayout]'s
  * flat comparison view - same layout shape as [StereoImage] but from two already-cropped/aligned
- * bitmaps instead of one combined source with an offset.
+ * bitmaps instead of one combined source with an offset. [stereoWindowZPercent]: see [StereoImage].
  */
 @Composable
-private fun ClickAlignSplitPreview(left: ImageBitmap, right: ImageBitmap, scaleX: Float) {
+private fun ClickAlignSplitPreview(left: ImageBitmap, right: ImageBitmap, scaleX: Float, stereoWindowZPercent: Float) {
+    val shift = stereoWindowZPercent / 100
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-            StereoHalfImage(left, IntOffset(0, 0), IntSize(left.width, left.height), scaleX)
+            StereoHalfImage(left, IntOffset(0, 0), IntSize(left.width, left.height), scaleX, shiftX = -shift / 2)
         }
         Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-            StereoHalfImage(right, IntOffset(0, 0), IntSize(right.width, right.height), scaleX)
+            StereoHalfImage(right, IntOffset(0, 0), IntSize(right.width, right.height), scaleX, shiftX = shift / 2)
         }
     }
 }
@@ -1672,10 +1742,17 @@ private fun copyEyeCrop(bitmap: ImageBitmap, aligned: Boolean, left: PointFracti
  * it doesn't tell, or as long as it isn't read: Main.kt reads the browsed files beforehand.
  */
 @Composable
-fun rememberRecordedHalfWidth(file: File): Boolean? {
-    var halfWidth by remember(file) { mutableStateOf(Exif3dFlagsCache.peek(file)?.halfWidth) }
-    LaunchedEffect(file) { halfWidth = withContext(Dispatchers.IO) { Exif3dFlagsCache.get(file).halfWidth } }
-    return halfWidth
+fun rememberRecordedHalfWidth(file: File): Boolean? = rememberExif3dFlags(file)?.halfWidth
+
+/** The depth [file] is to be shown at (see Desc3d.stereoWindowZPercent), -10..0; 0 if it doesn't tell, or as long as it isn't read. */
+@Composable
+private fun rememberStereoWindowZPercent(file: File): Float = rememberExif3dFlags(file)?.stereoWindowZPercent?.toFloat() ?: 0f
+
+@Composable
+private fun rememberExif3dFlags(file: File): Exif3dFlagsCache.Flags? {
+    var flags by remember(file) { mutableStateOf(Exif3dFlagsCache.peek(file)) }
+    LaunchedEffect(file, Exif3dFlagsCache.revision) { flags = withContext(Dispatchers.IO) { Exif3dFlagsCache.get(file) } }
+    return flags
 }
 
 /**
@@ -1909,10 +1986,12 @@ internal fun RawEditedLabelOverlay(file: File, mode3D: Boolean) {
     if (label.isEmpty()) return
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
-        val shift = halfWidth * RawEditedLabelShiftPercent
+        val windowShift = LocalStereoWindowShift.current
+        val shift = halfWidth * (RawEditedLabelShiftPercent + windowShift)
+        val inset = -halfWidth * windowShift / 2 // from the right edge, see InfoPanel's
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = -shift / 2, mode3D) }
-            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = shift / 2, mode3D) }
+            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = -inset - shift / 2, mode3D) }
+            Box(Modifier.fillMaxSize().weight(1f)) { RawEditedLabelHalf(label, offsetX = -inset + shift / 2, mode3D) }
         }
     }
 }
@@ -1974,13 +2053,15 @@ private fun SettingsMenuOverlay(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val halfWidth = maxWidth / 2
         // With 3D mode off (mode3D false), only the left half gets a copy, unshifted.
-        val shift = if (mode3D) halfWidth * SettingsMenuShiftPercent else 0.dp
+        val windowShift = LocalStereoWindowShift.current
+        val shift = if (mode3D) halfWidth * (SettingsMenuShiftPercent + windowShift) else 0.dp
+        val inset = if (mode3D) -halfWidth * windowShift / 2 else 0.dp // see InfoPanel's
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                SettingsMenuHalf(offsetX = -shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                SettingsMenuHalf(offsetX = inset - shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (mode3D) SettingsMenuHalf(offsetX = shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                if (mode3D) SettingsMenuHalf(offsetX = inset + shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
             }
         }
     }

@@ -315,7 +315,8 @@ class PhotoFilterMenu(
 /**
  * The shared options panel of the auto-align tools (same as CameraSync3D's dialog), used by both the Welcome
  * settings and the viewer's Settings popup (ImageScreen.kt's SettingsDialog). Rows are compact: the 3D popup can't scroll.
- * [customText] / [onCustomTextChange] / [customField]: input box of the custom value, see PortableAutoAlignOptionsPanel.
+ * [customText] / [onCustomTextChange] / [customField]: input box of the custom infinity, and the same for the custom window,
+ * see PortableAutoAlignOptionsPanel.
  */
 @Composable
 fun AutoAlignOptionsPanel(
@@ -323,14 +324,20 @@ fun AutoAlignOptionsPanel(
     onOptionsChange: (AutoAlignOptions) -> Unit,
     customText: TextFieldValue,
     onCustomTextChange: (TextFieldValue) -> Unit,
+    customWindowText: TextFieldValue,
+    onCustomWindowTextChange: (TextFieldValue) -> Unit,
     customField: (@Composable (onTextChange: (TextFieldValue) -> Unit, onSelect: () -> Unit) -> Unit)? = null,
+    customWindowField: (@Composable (onTextChange: (TextFieldValue) -> Unit, onSelect: () -> Unit) -> Unit)? = null,
 ) {
     PortableAutoAlignOptionsPanel(
         options = options,
         onOptionsChange = onOptionsChange,
         customText = customText,
         onCustomTextChange = onCustomTextChange,
+        customWindowText = customWindowText,
+        onCustomWindowTextChange = onCustomWindowTextChange,
         customField = customField,
+        customWindowField = customWindowField,
         strings = AutoAlignOptionsStrings(
             eyeDisparitySection = stringResource(Res.string.auto_align_disparity_section),
             disparityUnchanged = stringResource(Res.string.auto_align_disparity_unchanged),

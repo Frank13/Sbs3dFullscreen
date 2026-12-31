@@ -19,6 +19,10 @@ class PhotoToolsState {
     var alignedPreview by mutableStateOf<ImageBitmap?>(null)
         private set
 
+    // Depth alignedPreview is to be shown at, null for the one of the photo. Only meaningful along with it.
+    var alignedStereoWindowPercent by mutableStateOf<Double?>(null)
+        private set
+
     // Which algorithm produced alignedPreview - needed so Save knows what to redo against the
     // original file (see AppViewModel.performSaveAligned).
     var pendingAlignKind by mutableStateOf<AlignKind?>(null)
@@ -214,6 +218,7 @@ class PhotoToolsState {
     /** Applies a finished auto-align/correct-zoom attempt's result - see AppViewModel.performAutoAlign. */
     fun applyAlignedPreview(result: AutoAlign.AutoAlignResult?, kind: AlignKind?) {
         alignedPreview = result?.bitmap
+        alignedStereoWindowPercent = result?.stereoWindowPercent
         pendingAlignKind = if (result != null) kind else null
         pendingColorMatch = null
     }
@@ -221,6 +226,7 @@ class PhotoToolsState {
     /** Applies a finished "Match colors" attempt's result - see AppViewModel.performColorMatch. */
     fun applyColorMatchPreview(bitmap: ImageBitmap?, reference: ColorMatchReference) {
         alignedPreview = bitmap
+        alignedStereoWindowPercent = null
         pendingAlignKind = null
         pendingColorMatch = if (bitmap != null) reference else null
     }

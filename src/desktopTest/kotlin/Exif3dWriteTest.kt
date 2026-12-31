@@ -41,6 +41,27 @@ class Exif3dWriteTest {
     }
 
     @Test
+    fun `stereoscopic window is saved, seen by the cache, and removed at 0`() {
+        val file = realJpeg("window.jpg")
+        assertEquals(0.0, Exif3dFlagsCache.get(file).stereoWindowZPercent)
+        val revision = Exif3dFlagsCache.revision
+
+        assertTrue(Exif3d.setStereoWindowZPercentInExif(file, -2.35))
+        assertEquals(-2.35, Exif3dFlagsCache.get(file).stereoWindowZPercent)
+        assertTrue(Exif3dFlagsCache.revision != revision, "the viewer must be told to read the file again")
+
+        assertTrue(Exif3d.setStereoWindowZPercentInExif(file, 0.0))
+        assertEquals(0.0, Exif3d.get3dCameraCharacteristics(file)?.stereoWindowZPercent ?: 0.0)
+    }
+
+    @Test
+    fun `typed stereoscopic window must be from -10 to 0 with at most 2 decimals`() {
+        for ((text, percent) in listOf("-2.35" to -2.35, " -2,5 % " to -2.5, "-10" to -10.0, "0" to 0.0, "-0,00" to 0.0, "-.5" to -0.5))
+            assertEquals(percent, parseStereoWindowZPercent(text), text)
+        for (text in listOf("", "-", ".", "2", "-10.01", "-2.345", "-1e0", "-2d", "abc")) assertEquals(null, parseStereoWindowZPercent(text), text)
+    }
+
+    @Test
     fun `a failed write leaves the original file untouched`() {
         val notAJpeg = File(dir, "broken.jpg").apply { writeText("not a jpeg") }
 

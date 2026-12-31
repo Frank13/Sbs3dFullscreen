@@ -94,6 +94,11 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import sbs3dViewer.resources.Res
 import sbs3dViewer.resources.align_auto_align_button
+import sbs3dViewer.resources.panel_stereo_window
+import sbs3dViewer.resources.stereo_window_button
+import sbs3dViewer.resources.stereo_window_dialog_message
+import sbs3dViewer.resources.stereo_window_dialog_title
+import sbs3dViewer.resources.stereo_window_invalid_value
 import sbs3dViewer.resources.align_auto_align_homography_option
 import sbs3dViewer.resources.align_auto_align_vertical_option
 import sbs3dViewer.resources.align_correct_zoom_button
@@ -190,6 +195,12 @@ import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 
 // Same sign convention as Playlist's titleZPercent/subtitleZPercent (negative = toward the
 // viewer): -1% makes the panel read as floating just in front of the screen rather than behind it.
@@ -323,6 +334,14 @@ fun InfoPanel(
             Exif3d.setTextLegendInExif(file, text)
         }
     }
+    val onSetStereoWindowZPercent: (Double) -> Unit = onSetStereoWindowZPercent@{ percent ->
+        val current = summary ?: return@onSetStereoWindowZPercent
+        if (percent == current.desc.stereoWindowZPercent) return@onSetStereoWindowZPercent
+        Analytics.logEvent("stereo_window_set", mapOf("percent" to percent))
+        writeExif(current, current.copy(desc = current.desc.copy(stereoWindowZPercent = percent))) {
+            Exif3d.setStereoWindowZPercentInExif(file, percent)
+        }
+    }
 
     // Mirrors Android's StereoIssueWarningToggleHandler: turning the warning on always asks for a
     // comment first, turning it off asks for confirmation only if a comment would be lost.
@@ -341,6 +360,7 @@ fun InfoPanel(
     // the legend button only ports the "type the legend text directly" path (EnterLegendScreen).
     var showLegendDialog by remember(file) { mutableStateOf(false) }
     var showVideoAlignDialog by remember(file) { mutableStateOf(false) }
+    var showStereoWindowDialog by remember(file) { mutableStateOf(false) }
 
     // Which of AlignButtonsRow's dropdown buttons ("Auto Align": vertical vs. homography, "Manual
     // Align": keyboard nudge vs. click matching points, "Copy from image": its two directions) is
@@ -358,6 +378,7 @@ fun InfoPanel(
         onMatchColors = { openSubmenu = null; actions.onMatchColors(it) },
         // The button only opens the options panel, which then starts the alignment.
         onAlignVideo = { showVideoAlignDialog = true },
+        onSetStereoWindow = { showStereoWindowDialog = true },
     )
     // Read off the UI thread like the EXIF above.
     var hasEyeVideos by remember(file) { mutableStateOf(VideoNaming.isFirstFrame(file.name)) } // so that the other buttons don't flash
@@ -369,7 +390,7 @@ fun InfoPanel(
     // app-wide shortcuts while any of the dialogs below is open (see ImageScreen's
     // onDialogShownChanged doc) - under "3D mode" they render in-scene rather than as a
     // separate native window, so those keys would otherwise never reach the dialog itself.
-    val anyDialogOpen = showWarningCommentDialog || showWarningEraseDialog || showLegendDialog || showVideoAlignDialog
+    val anyDialogOpen = showWarningCommentDialog || showWarningEraseDialog || showLegendDialog || showVideoAlignDialog || showStereoWindowDialog
     LaunchedEffect(anyDialogOpen) { onDialogOpenChanged(anyDialogOpen) }
     // Toggling the info panel closed (Shift/Ctrl) while a dialog is open removes InfoPanel from
     // composition without ever seeing anyDialogOpen go back to false - reset explicitly so
@@ -387,14 +408,17 @@ fun InfoPanel(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val halfWidth = maxWidth / 2
             // With 3D mode off (mode3D false), only the left half gets a copy, unshifted.
-            val shift = if (mode3D) halfWidth * InfoPanelShiftPercent else 0.dp
+            val windowShift = LocalStereoWindowShift.current
+            val shift = if (mode3D) halfWidth * (InfoPanelShiftPercent + windowShift) else 0.dp
+            // Keeps the right half's copy, moved to the left, from crossing the midline.
+            val inset = if (mode3D) -halfWidth * windowShift / 2 else 0.dp
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().weight(1f)) {
-                    InfoPanelHalf(file, summary, offsetX = -shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
+                    InfoPanelHalf(file, summary, offsetX = inset - shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
                 }
                 Box(Modifier.fillMaxSize().weight(1f)) {
                     if (mode3D) {
-                        InfoPanelHalf(file, summary, offsetX = shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
+                        InfoPanelHalf(file, summary, offsetX = inset + shift / 2, mode3D, onToggleFavorite, onWarningToggleRequest, { showLegendDialog = true }, tools, submenus, halfActions, actions.onDeleteRequest, showEditTools, bottomPadding, onWidthChanged)
                     }
                 }
             }
@@ -440,6 +464,17 @@ fun InfoPanel(
             onConfirm = { text ->
                 showLegendDialog = false
                 onSetLegend(text)
+            },
+        )
+    }
+    if (showStereoWindowDialog) {
+        StereoWindowDialog(
+            mode3D = mode3D,
+            initialPercent = summary?.desc?.stereoWindowZPercent ?: 0.0,
+            onDismiss = { showStereoWindowDialog = false },
+            onConfirm = { percent ->
+                showStereoWindowDialog = false
+                onSetStereoWindowZPercent(percent)
             },
         )
     }
@@ -652,6 +687,85 @@ private fun StereoIssueCommentDialog(mode3D: Boolean, initialComment: String, on
         dismissButton = {
             val buttonFontSize = if (mode3D) ShrunkControlsFontSize else TextUnit.Unspecified
             TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel), fontSize = buttonFontSize) }
+        },
+    )
+}
+
+private val StereoWindowZPercentRegex = Regex("-?\\d{0,2}([.,]\\d{0,2})?")
+
+/** The Desc3d.stereoWindowZPercent typed by the user, with a point or a comma; null if it isn't a number from -10 to 0 with at most 2 decimals. */
+internal fun parseStereoWindowZPercent(text: String): Double? {
+    val number = text.trim().removeSuffix("%").trim()
+    if (!StereoWindowZPercentRegex.matches(number)) return null
+    val percent = number.replace(',', '.').toDoubleOrNull() ?: return null
+    return if (percent in Desc3d.MIN_STEREO_WINDOW_Z_PERCENT..0.0) Desc3d.validStereoWindowZPercent(percent) else null
+}
+
+/** What the "Set the stereoscopic window" button opens: asks for the depth of the whole photo (see Desc3d.stereoWindowZPercent). */
+@Composable
+private fun StereoWindowDialog(mode3D: Boolean, initialPercent: Double, onDismiss: () -> Unit, onConfirm: (Double) -> Unit) {
+    // Selected, so that typing replaces it.
+    var fieldValue by remember {
+        val text = "%.2f".format(initialPercent)
+        mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
+    }
+    val percent = parseStereoWindowZPercent(fieldValue.text)
+    val confirm = { if (percent != null) onConfirm(percent) }
+    // Shared by both stereo halves, see StereoIssueCommentDialog.
+    var caretVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(mode3D) {
+        if (!mode3D) return@LaunchedEffect
+        while (true) {
+            delay(500)
+            caretVisible = !caretVisible
+        }
+    }
+    AdaptiveAlertDialog(
+        mode3D = mode3D,
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.stereo_window_dialog_title)) },
+        text = {
+            val focusRequester = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+            val fieldModifier = Modifier.fillMaxWidth().focusRequester(focusRequester).onPreviewKeyEvent {
+                val isEnter = it.key == Key.Enter || it.key == Key.NumPadEnter
+                if (isEnter && it.type == KeyEventType.KeyDown) confirm()
+                isEnter
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(Res.string.stereo_window_dialog_message))
+                if (mode3D) {
+                    StereoBlinkingCaretTextField(
+                        value = fieldValue,
+                        onValueChange = { fieldValue = it },
+                        caretVisible = caretVisible,
+                        modifier = fieldModifier,
+                        textStyle = LocalTextStyle.current.copy(color = Color.Black, fontSize = ShrunkControlsFontSize),
+                    )
+                } else {
+                    TextField(
+                        value = fieldValue,
+                        onValueChange = { fieldValue = it },
+                        suffix = { Text("%") },
+                        singleLine = true,
+                        isError = percent == null,
+                        modifier = fieldModifier,
+                    )
+                }
+                if (percent == null) Text(stringResource(Res.string.stereo_window_invalid_value), color = WarningColor)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = confirm,
+                enabled = percent != null,
+                // The default one is dark, for a light background.
+                colors = if (mode3D) ButtonDefaults.textButtonColors(disabledContentColor = Color.White.copy(alpha = 0.5f)) else ButtonDefaults.textButtonColors(),
+                modifier = Modifier.cursor3DClickTarget(confirm),
+            ) { Text(stringResource(Res.string.ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.cursor3DClickTarget(onDismiss)) { Text(stringResource(Res.string.cancel)) }
         },
     )
 }
@@ -1150,6 +1264,15 @@ private fun AlignButtonsRow(
             ) {
                 Text(stringResource(Res.string.spot_stereo_issues_button), fontSize = buttonFontSize)
             }
+            Button(
+                onClick = onSetStereoWindow,
+                enabled = !isAligning,
+                colors = panelButtonColors,
+                modifier = Modifier.focusProperties { canFocus = false }
+                    .cursor3DClickTarget { if (!isAligning) onSetStereoWindow() },
+            ) {
+                Text(stringResource(Res.string.stereo_window_button), fontSize = buttonFontSize)
+            }
         }
         // Cancel/Save pair for "Spot stereo issues" - Save is only enabled once at least one
         // rectangle has been drawn (see PhotoToolsState.spotIssueRects), same "nothing to commit yet"
@@ -1421,7 +1544,8 @@ private fun InfoPanelContent(
         }
         // Only said when true: full width is the usual case, and other files don't say.
         val isHalfWidth = desc.halfWidth == true
-        if (has3dData || isHalfWidth) {
+        val hasStereoWindowZ = desc.stereoWindowZPercent != 0.0
+        if (has3dData || isHalfWidth || hasStereoWindowZ) {
             val threeDIconSize = 22.dp
             val lines = listOfNotNull(
                 desc.baseMm.takeIf { it != -1 }?.let { stringResource(Res.string.panel_base_measurement, "%.1f".format(it / 10f)) },
@@ -1432,6 +1556,7 @@ private fun InfoPanelContent(
                 desc.globalDisparityPercent?.let { stringResource(Res.string.panel_global_disparity, "%.1f".format(it)) },
                 summary.focalLengthIn35mmFilm?.let { stringResource(Res.string.panel_focal_length, it) },
                 if (isHalfWidth) stringResource(Res.string.ishalfwidth) else null,
+                if (hasStereoWindowZ) stringResource(Res.string.panel_stereo_window, "%.2f".format(desc.stereoWindowZPercent)) else null,
             )
             InfoCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1574,10 +1699,13 @@ private fun StereoToastBox(visible: Boolean, shiftPercent: Float, content: @Comp
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val halfWidth = maxWidth / 2
-            val shift = halfWidth * shiftPercent
+            val windowShift = LocalStereoWindowShift.current
+            val shift = halfWidth * (shiftPercent + windowShift)
+            // A long message must not cross the midline once moved.
+            val halfModifier = Modifier.padding(horizontal = -halfWidth * windowShift / 2)
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().weight(1f)) { StereoToastHalf(offsetX = -shift / 2, content) }
-                Box(Modifier.fillMaxSize().weight(1f)) { StereoToastHalf(offsetX = shift / 2, content) }
+                Box(Modifier.fillMaxSize().weight(1f).then(halfModifier)) { StereoToastHalf(offsetX = -shift / 2, content) }
+                Box(Modifier.fillMaxSize().weight(1f).then(halfModifier)) { StereoToastHalf(offsetX = shift / 2, content) }
             }
         }
     }
