@@ -313,6 +313,7 @@ private fun RemoteMenuPanel(
             onMode3DChosen = null,
             onOpenSettings = if (isPhotoSlide) ({ showSettingsDialog = true }) else null,
             onOpenShare = if (isPhotoSlide) ({ showShareDialog = true }) else null,
+            showDisparityShortcut = isPhotoSlide && viewModel.playingPlaylist == null,
             audioOutput = if (isVideo) AudioOutputMenu(
                 videoAudioDevices, viewModel.audioOutputDeviceId, audioOutputExpanded,
                 { audioOutputExpanded = !audioOutputExpanded }, viewModel::onAudioOutputDeviceChosen,

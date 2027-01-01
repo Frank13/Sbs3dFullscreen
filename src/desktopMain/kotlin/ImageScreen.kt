@@ -488,6 +488,26 @@ fun ImageScreen(
         }
     }
 
+    // Alt+click: disparity of the point under the cursor (see PointDisparity). Only on the plain photo, and not during a
+    // task, which may be using OpenCV.
+    val disparityAllowed = showEditTools && fullscreenScrollPhoto == null && !manualAlignMode && !cropMode && !spotIssuesMode &&
+        !clickAlignMode && !copyMode && !anyDialogShown && !isAligning
+    // An array, so that clicking the same point again is a new request.
+    var disparityRequest by remember(file, imageBitmap, disparityAllowed) { mutableStateOf<Array<PointFraction>?>(null) }
+    var disparityResult by remember(file, imageBitmap, disparityAllowed) { mutableStateOf<DisparityResult?>(null) }
+    LaunchedEffect(disparityRequest) {
+        val point = disparityRequest?.first() ?: return@LaunchedEffect
+        val bitmap = imageBitmap ?: return@LaunchedEffect
+        val result = withContext(Dispatchers.Default) {
+            runCatching { PointDisparity.measure(bitmap, point, halfWidth = !contentFullWidth, stereoWindowZPercent.toDouble()) }
+                .getOrElse { DisparityResult.NotFound() }
+        }
+        Analytics.logEvent("measure_disparity", mapOf("found" to (result is DisparityResult.Found)))
+        disparityResult = result
+        delay(DisparityToastDuration)
+        disparityResult = null
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val halfWidthPx = with(density) { (maxWidth / 2).toPx() }
@@ -497,6 +517,9 @@ fun ImageScreen(
         // x of the left edge of the eye photo [pos] is over: a whole half when copyFlat, a sub-box in the
         // comparison layout, and always 0 for a fused 3D photo.
         fun eyeBoxX(pos: Offset) = if ((copyFlat || zoomPerSubBox) && pos.x >= zoomBoxWidthPx) zoomBoxWidthPx else 0f
+
+        fun eyePhotoLayout(bitmap: ImageBitmap) =
+            EyePhotoLayout(halfWidthPx, boxHeightPx, bitmap.width / 2, bitmap.height, imageScaleX, stereoWindowZPercent / 100, zoom, zoomPan)
 
         // Where one eye's whole photo is drawn while cropping (never zoomed then), in left-half-local px.
         fun cropPhotoBounds(bitmap: ImageBitmap): Rect {
@@ -550,6 +573,9 @@ fun ImageScreen(
                         onPointSet(!isRightHalf, point)
                     }
                 }
+            },
+            onAltClick = if (!disparityAllowed) null else { leftDot ->
+                imageBitmap?.let { eyePhotoLayout(it).toFraction(leftDot, rightEye = false) }?.let { disparityRequest = arrayOf(it) }
             },
             mode3D = mode3D,
             // Normally the cursor's depth registry is only consulted under "3D mode" (see
@@ -691,6 +717,13 @@ fun ImageScreen(
                     }
                     if (copyPickingPoints) {
                         ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, copyAlignLeftPoint, copyAlignRightPoint, zoom, zoomPan)
+                    }
+                    (disparityResult as? DisparityResult.Found)?.let { found ->
+                        val layout = eyePhotoLayout(bitmap)
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { PinkCrosshair(layout.toPixel(found.left, rightEye = false), mode3D) }
+                            Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) { PinkCrosshair(layout.toPixel(found.right, rightEye = true), mode3D) }
+                        }
                     }
                     playlistComment?.let { PlaylistCommentOverlay(it) }
                 }
@@ -835,6 +868,7 @@ fun ImageScreen(
                 ShareResultToast(shareToast)
                 VideoAlignResultToast(videoAlignToast)
                 NotLikely3DToast(notLikely3DToken)
+                DisparityToast(disparityResult)
                 ClickAlignPreviewHintToast(visible = clickAlignMode && clickAlignPreviewActive && clickAlignPreview == null)
                 CopyFromImageGuideToast(
                     when {
@@ -1704,20 +1738,27 @@ private fun ClickAlignCrosshairInBox(
         val halfWidthSrc = bitmap.width / 2
         // Only the position follows the zoom - the crosshair itself keeps its fixed size.
         val pos = boxToZoom(imageFractionToPixel(point, boxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, scaleX), zoom, zoomPan)
-        val xDp = with(density) { pos.x.toDp() }
-        val yDp = with(density) { pos.y.toDp() }
-        Box(
-            Modifier
-                .offset(x = xDp - ClickAlignCrosshairArm, y = yDp - ClickAlignCrosshairArm)
-                .size(ClickAlignCrosshairArm * 2)
-                .shrinkHorizontally(mode3D, TransformOrigin.Center),
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val armPx = size.width / 2f
-                val strokePx = ClickAlignCrosshairStroke.toPx()
-                drawLine(ClickAlignPinkColor, Offset(0f, armPx), Offset(size.width, armPx), strokeWidth = strokePx)
-                drawLine(ClickAlignPinkColor, Offset(armPx, 0f), Offset(armPx, size.height), strokeWidth = strokePx)
-            }
+        PinkCrosshair(pos, mode3D)
+    }
+}
+
+/** Centered on [pos], in px of the parent box. */
+@Composable
+private fun PinkCrosshair(pos: Offset, mode3D: Boolean) {
+    val density = LocalDensity.current
+    val xDp = with(density) { pos.x.toDp() }
+    val yDp = with(density) { pos.y.toDp() }
+    Box(
+        Modifier
+            .offset(x = xDp - ClickAlignCrosshairArm, y = yDp - ClickAlignCrosshairArm)
+            .size(ClickAlignCrosshairArm * 2)
+            .shrinkHorizontally(mode3D, TransformOrigin.Center),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val armPx = size.width / 2f
+            val strokePx = ClickAlignCrosshairStroke.toPx()
+            drawLine(ClickAlignPinkColor, Offset(0f, armPx), Offset(size.width, armPx), strokeWidth = strokePx)
+            drawLine(ClickAlignPinkColor, Offset(armPx, 0f), Offset(armPx, size.height), strokeWidth = strokePx)
         }
     }
 }
@@ -2118,6 +2159,7 @@ private fun SettingsMenuHalf(
                         onNextImage = onNextImage,
                         onPreviousImage = onPreviousImage,
                         onToggleInfoPanel = onToggleInfoPanel.takeIf { showInfoPanelItem },
+                        showDisparityShortcut = showPhotoFilters, // not while a playlist plays either
                         onOpenShare = onOpenShare,
                         onExitFullscreen = onExitFullscreen,
                     )

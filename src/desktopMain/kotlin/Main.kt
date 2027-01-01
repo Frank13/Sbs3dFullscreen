@@ -490,7 +490,10 @@ private fun runApp(args: Array<String>) = application {
                 if (!ctrlUsedForZoom[0]) showImageInfoPanel = !showImageInfoPanel
                 ctrlUsedForZoom[0] = false
             }
-            if (!inViewer || event.type != KeyEventType.KeyDown) {
+            if (viewModel.screen == Screen.ImageView && (event.key == Key.AltLeft || event.key == Key.AltRight)) {
+                // Alt+click measures the disparity: keep Windows from opening the window's system menu on release.
+                true
+            } else if (!inViewer || event.type != KeyEventType.KeyDown) {
                 false
             } else when (event.key) {
                 Key.Escape -> {

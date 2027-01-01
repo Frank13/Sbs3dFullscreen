@@ -78,6 +78,7 @@ import sbs3dViewer.resources.image_settings_info_panel_label
 import sbs3dViewer.resources.image_settings_keep_best_of_each_toggle_label
 import sbs3dViewer.resources.image_settings_next_label
 import sbs3dViewer.resources.image_settings_previous_label
+import sbs3dViewer.resources.image_settings_disparity_shortcut_label
 import sbs3dViewer.resources.image_settings_settings_label
 import sbs3dViewer.resources.image_settings_share_label
 import sbs3dViewer.resources.image_settings_3D_mode_toggle_label
@@ -392,6 +393,7 @@ fun ViewerMenuRows(
     onOpenShare: (() -> Unit)? = null,
     audioOutput: AudioOutputMenu? = null,
     onExitFullscreen: (() -> Unit)? = null,
+    showDisparityShortcut: Boolean = false,
     videoAnalytics: Boolean = false,
 ) {
     val prefix = if (videoAnalytics) "video_" else ""
@@ -439,7 +441,7 @@ fun ViewerMenuRows(
         }
         // Grouped in a "Useful shortcuts" tile: actions that also have a keyboard shortcut. Audio
         // output (a setting, not a shortcut) stays above it.
-        if (onNextImage != null || onPreviousImage != null || onToggleInfoPanel != null || onExitFullscreen != null) {
+        if (onNextImage != null || onPreviousImage != null || onToggleInfoPanel != null || onExitFullscreen != null || showDisparityShortcut) {
             SettingsMenuTile(stringResource(Res.string.image_settings_useful_shortcuts_title), mode3D, Modifier.padding(top = 8.dp)) {
                 onNextImage?.let { cb ->
                     SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), mode3D) { trackMenuItem("${prefix}next"); cb() }
@@ -449,6 +451,14 @@ fun ViewerMenuRows(
                 }
                 onToggleInfoPanel?.let { cb ->
                     SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), mode3D) { trackMenuItem("info_panel"); cb() }
+                }
+                // Only a reminder: it needs a point of the photo, so there is nothing to click here.
+                if (showDisparityShortcut) {
+                    Text(
+                        stringResource(Res.string.image_settings_disparity_shortcut_label),
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        style = TextStyle(color = Color.White, fontSize = if (mode3D) SettingsMenuShrunkFontSize else 14.sp),
+                    )
                 }
                 onExitFullscreen?.let { cb ->
                     SettingsMenuItemRow(stringResource(Res.string.image_settings_exit_fullscreen_label), mode3D) { trackMenuItem("${prefix}exit_fullscreen"); cb() }

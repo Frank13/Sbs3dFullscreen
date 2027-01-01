@@ -162,6 +162,9 @@ import sbs3dViewer.resources.ic_add_comment
 import sbs3dViewer.resources.ic_image_comment
 import sbs3dViewer.resources.ic_text_comment
 import sbs3dViewer.resources.image_likely_not_3d_toast
+import sbs3dViewer.resources.disparity_toast
+import sbs3dViewer.resources.disparity_toast_16_9
+import sbs3dViewer.resources.disparity_not_found_toast
 import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.outline_3d_24
 import sbs3dViewer.resources.panel_base_measurement
@@ -213,6 +216,8 @@ private val ToastDuration = 3000.milliseconds
 // Longer than ToastDuration: the "Copy from image" guide toasts are full instructions to read, not
 // a one-word confirmation.
 private val GuideToastDuration = 6000.milliseconds
+/** Also how long the measured point stays marked, see ImageScreen. */
+internal val DisparityToastDuration = 5000.milliseconds
 private val WarningColor = Color(0xFFFF9800)
 private val OutlinedColor = Color(0xFF9E9E9E)
 private val IconTextSpacing = 6.dp
@@ -1985,6 +1990,33 @@ fun ShareResultToast(toast: ShareToast?, shiftPercent: Float = InfoPanelShiftPer
 fun NotLikely3DToast(trigger: Int, shiftPercent: Float = InfoPanelShiftPercent) {
     StereoToast(trigger = trigger.takeIf { it != 0 }, shiftPercent = shiftPercent) {
         Text(stringResource(Res.string.image_likely_not_3d_toast), color = WarningColor, fontSize = 18.sp)
+    }
+}
+
+/** Disparity measured by an Alt+click on the photo (see [PointDisparity]), shown as long as [result] isn't null. */
+@Composable
+fun DisparityToast(result: DisparityResult?, shiftPercent: Float = InfoPanelShiftPercent) {
+    // Still drawn while the toast fades out.
+    val lastShown = remember { mutableStateOf<DisparityResult?>(null) }
+    if (result != null) lastShown.value = result
+    StereoToastBox(visible = result != null, shiftPercent) {
+        when (val shown = result ?: lastShown.value) {
+            is DisparityResult.Found -> {
+                // + 0.0: no "-0.0"
+                fun text(percent: Double) = "%.1f".format(Math.round(percent * 10) / 10.0 + 0.0)
+                val percent = text(shown.percent)
+                val percent16x9 = text(shown.percent16x9)
+                Text(
+                    if (percent == percent16x9) stringResource(Res.string.disparity_toast, percent)
+                    else stringResource(Res.string.disparity_toast_16_9, percent, percent16x9),
+                    color = Color.White,
+                    fontSize = Stereo3DMinFontSize,
+                )
+            }
+            is DisparityResult.NotFound ->
+                Text(stringResource(Res.string.disparity_not_found_toast), color = WarningColor, fontSize = Stereo3DMinFontSize, textAlign = TextAlign.Center)
+            null -> {}
+        }
     }
 }
 

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -518,6 +519,9 @@ fun Stereo3DCursorHost(
     // slop fires onRawClick instead of onRectDragEnd (zoomed click align: drag pans, click places).
     rawClickActive: Boolean = false,
     onRawClick: (halfLocal: Offset, isRightHalf: Boolean) -> Unit = { _, _ -> },
+    // When non-null, a click with Alt held (not AltGr, which is Ctrl+Alt) that misses every control goes here, with the
+    // half-local position of the left half's cursor dot, as drawn. It wins over both tools above.
+    onAltClick: ((leftDot: Offset) -> Unit)? = null,
     // Fired with the raw vertical scroll delta of a mouse wheel event (positive = wheel scrolled
     // down/backward, negative = up/forward, same sign PointerInputChange.scrollDelta.y reports) -
     // see ImageScreen's use to alias the wheel to the Next/Previous arrow keys. Consumed the same
@@ -577,6 +581,8 @@ fun Stereo3DCursorHost(
     SideEffect { latestRawClickActive.value = rawClickActive }
     val latestOnRawClick = remember { mutableStateOf(onRawClick) }
     SideEffect { latestOnRawClick.value = onRawClick }
+    val latestOnAltClick = remember { mutableStateOf(onAltClick) }
+    SideEffect { latestOnAltClick.value = onAltClick }
     val latestFlat = remember { mutableStateOf(flat) }
     SideEffect { latestFlat.value = flat }
     val latestStereoWindowShift = remember { mutableStateOf(stereoWindowShift) }
@@ -635,6 +641,7 @@ fun Stereo3DCursorHost(
                         // shown along with it, e.g. the video controls) would bring it right back.
                         var lastRawPos: Offset? = null
                         var pressStart: Offset? = null
+                        var altPressStart: Offset? = null
                         // Unlike pressStart (mirrored/clamped into [0, halfWidthPx] - see logical
                         // below), this is the actual position within whichever physical half was
                         // pressed, unclamped - onRawClick needs real positional fidelity in the
@@ -716,6 +723,10 @@ fun Stereo3DCursorHost(
                                                 scrubHit.onScrub(scrubFraction(scrubHit, controlPos))
                                             } else if (textClickHit != null) {
                                                 textClickHit.onClick(controlPos - textClickHit.rect.topLeft)
+                                            } else if (latestOnAltClick.value != null && event.keyboardModifiers.isAltPressed &&
+                                                !event.keyboardModifiers.isCtrlPressed && registry.hitTest(controlPos) == null
+                                            ) {
+                                                altPressStart = logical
                                             } else if (latestRectDragActive.value && registry.hitTest(controlPos) == null) {
                                                 rectDragStart = logical
                                                 latestOnRectDragChange.value(logical, logical)
@@ -742,7 +753,14 @@ fun Stereo3DCursorHost(
                                         PointerEventType.Release -> {
                                             val scrub = activeScrub
                                             val drag = activeDrag
-                                            if (drag != null) {
+                                            val altStart = altPressStart
+                                            altPressStart = null
+                                            if (altStart != null) {
+                                                if ((logical - altStart).getDistance() <= clickSlopPx) {
+                                                    val dotShift = halfWidthPx * (CursorShiftPercent + latestStereoWindowShift.value) / 2
+                                                    latestOnAltClick.value?.invoke(Offset(altStart.x - dotShift, altStart.y))
+                                                }
+                                            } else if (drag != null) {
                                                 activeDrag = null
                                                 if (!dragMoved) drag.onTap(dragPressPos)
                                                 // A drag released off the panel: no longer over it.
@@ -796,6 +814,7 @@ fun Stereo3DCursorHost(
                                             panelsToClose = emptyList()
                                             latestOnCursorMove.value(null, false, false)
                                             pressStart = null
+                                            altPressStart = null
                                             pressRawHalfLocal = null
                                             activeScrub = null
                                             if (rectDragStart != null) {
