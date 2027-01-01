@@ -48,6 +48,10 @@ $filesToSync = @(
     @{ Path = "fr\camera3d\camera\shared\ExifFormatting.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\shared\FilenameIncrement.kt"; SourceSet = "commonMain" }
     @{ Path = "fr\camera3d\camera\shared\SideBySideLikeliness.kt"; SourceSet = "commonMain" }
+    # Second test of the photos SideBySideLikeliness suspects (and the point matching it uses, also used by the
+    # desktop-only PointDisparity.kt / DepthMap.kt).
+    @{ Path = "fr\camera3d\camera\shared\SideBySideCheck.kt"; SourceSet = "commonMain" }
+    @{ Path = "fr\camera3d\camera\shared\HomologousPoints.kt"; SourceSet = "commonMain" }
     # Which eyes can be kept and which files go when deleting a stereo video or a photo.
     @{ Path = "fr\camera3d\camera\shared\StereoDelete.kt"; SourceSet = "commonMain" }
     # "raw"/"edited"/"L/R videos" label of the gallery and the fullscreen viewer, from the filename.

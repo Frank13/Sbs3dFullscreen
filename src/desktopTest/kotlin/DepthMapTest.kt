@@ -1,3 +1,4 @@
+import fr.camera3d.camera.shared.HomologousPoints
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -180,7 +181,7 @@ class DepthMapTest {
         FloatArray(1000 * 700) { i -> areas.lastOrNull { it.first.contains(i % 1000, i / 1000) }?.second ?: Float.NaN }, 1000, 700,
     )
 
-    private fun edges(map: DepthMap.Disparities) = DepthMap.edgeDisparities(map, map(), PointDisparity.VerticalShift(0.0, 0.0, 0.0))
+    private fun edges(map: DepthMap.Disparities) = DepthMap.edgeDisparities(map, map(), HomologousPoints.VerticalShift(0.0, 0.0, 0.0))
 
     @Test
     fun `thin lines don't make the minimum of an edge`() {

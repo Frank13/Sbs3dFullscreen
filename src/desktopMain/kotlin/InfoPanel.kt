@@ -1986,7 +1986,7 @@ fun ShareResultToast(toast: ShareToast?, shiftPercent: Float = InfoPanelShiftPer
 }
 
 /**
- * Brief warning flashed once per file when [SideBySideCheck] (see ImageScreen.kt's
+ * Brief warning flashed once per file when SideBySideCheck (synced from Android, see ImageScreen.kt's
  * notLikely3DToken) judges a freshly-loaded JPEG unlikely to be
  * a side-by-side stereo photo. [trigger] is a token rather than a Boolean so navigating back to a
  * previously-flagged photo re-flashes the toast (see StereoToast's doc on trigger identity).

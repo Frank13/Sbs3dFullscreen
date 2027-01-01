@@ -1,7 +1,8 @@
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
-import fr.camera3d.camera.shared.SideBySideLikeliness
+package fr.camera3d.camera.shared
+
+// SHARED FILE: kept identical between CameraSync3D (Android) and sbs3Dfullscreen (Desktop).
+// Must stay free of android.* / desktop-only imports. Sync via tools/sync-from-android.ps1.
+
 import org.opencv.core.Mat
 import org.opencv.core.Size
 import kotlin.math.roundToInt
@@ -30,23 +31,29 @@ object SideBySideCheck {
     /** Points that are absent from the other half, or at a wrong place there: with fewer, nothing can be said (e.g. a dark photo). */
     private const val MinContrary = 20
 
-    /** True only if both tests say so. Takes a few tenths of a second when the first one does. */
-    fun isSurelyNotSideBySide(photo: ImageBitmap): Boolean = looksContinuous(photo) && halvesDiffer(photo)
-
-    /** No visible limit between the two halves. */
-    internal fun looksContinuous(photo: ImageBitmap): Boolean {
-        if (photo.width < 2) return false
-        // Only these two columns: a copy of the whole photo would take tens of MB.
-        val left = photo.width / 2 - 1
-        val pixels = photo.toPixelMap(startX = left, startY = 0, width = 2, height = photo.height)
-        return !SideBySideLikeliness.isLikelySideBySide(photo.width, photo.height) { x, y -> pixels[x - left, y].toArgb() }
+    /**
+     * True only if both tests say so. Not for the UI thread: it takes a few tenths of a second when the first one does.
+     * @param loadOpenCv called before the second test, the only one that needs it
+     */
+    fun isSurelyNotSideBySide(photo: SbsPixels, loadOpenCv: () -> Unit): Boolean {
+        if (!looksContinuous(photo)) return false
+        loadOpenCv()
+        return halvesDiffer(photo)
     }
 
-    /** The two halves don't show the same scene. False when in doubt. */
-    internal fun halvesDiffer(photo: ImageBitmap): Boolean {
+    /** No visible limit between the two halves. */
+    fun looksContinuous(photo: SbsPixels): Boolean {
+        if (photo.width < 2 || photo.height < 1) return false
+        // Only these two columns: a copy of the whole photo would take tens of MB.
+        val left = photo.width / 2 - 1
+        val pixels = photo.read(left, 0, 2, photo.height)
+        return !SideBySideLikeliness.isLikelySideBySide(photo.width, photo.height) { x, y -> pixels[y * 2 + x - left] }
+    }
+
+    /** The two halves don't show the same scene. False when in doubt. OpenCV must be loaded. */
+    fun halvesDiffer(photo: SbsPixels): Boolean {
         val eyeWidth = photo.width / 2
         if (eyeWidth < MinSize || photo.height < MinSize) return false
-        AutoAlign.ensureOpenCvLoaded()
         val scale = minOf(1.0, MaxSize.toDouble() / eyeWidth, MaxSize.toDouble() / photo.height)
         val size = Size(
             (eyeWidth * scale).roundToInt().coerceAtLeast(1).toDouble(),
@@ -56,10 +63,9 @@ object SideBySideCheck {
         if (minOf(size.width, size.height) < MinSize) return false
         val mats = mutableListOf<Mat>()
         try {
-            val left = DepthMap.scaledGray(photo, rightEye = false, size).also { mats += it }
-            val right = DepthMap.scaledGray(photo, rightEye = true, size).also { mats += it }
-            // Template matching and not SIFT, which aborts the process if an auto alignment is using it at the same time.
-            val matches = PointDisparity.gridMatches(left, right, MaxVerticalShift, maxOf(1.0, size.height * VerticalTolerance))
+            val left = photo.scaledGray(rightEye = false, size).also { mats += it }
+            val right = photo.scaledGray(rightEye = true, size).also { mats += it }
+            val matches = HomologousPoints.gridMatches(left, right, MaxVerticalShift, maxOf(1.0, size.height * VerticalTolerance))
             val agreeing = matches.agreeing.size
             if (agreeing >= MinAgreeing && agreeing >= matches.found.size * MinAgreeingShare) return false
             return matches.absentCount + matches.found.size - agreeing >= MinContrary

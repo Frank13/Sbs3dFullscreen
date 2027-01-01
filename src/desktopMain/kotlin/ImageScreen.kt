@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
 import fr.camera3d.camera.shared.RawEditedLabel
+import fr.camera3d.camera.shared.SideBySideCheck
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -311,7 +312,7 @@ fun ImageScreen(
         if (checkLikelySideBySide && bitmap != null && file.extension.lowercase() in JpegExtensions) {
             val notLikely3D = withContext(Dispatchers.Default) {
                 try {
-                    SideBySideCheck.isSurelyNotSideBySide(bitmap)
+                    SideBySideCheck.isSurelyNotSideBySide(bitmap.sbsPixels(), loadOpenCv = AutoAlign::ensureOpenCvLoaded)
                 } catch (_: Throwable) { // also an OutOfMemoryError, on a huge photo
                     false
                 }

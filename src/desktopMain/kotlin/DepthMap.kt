@@ -1,4 +1,5 @@
 import androidx.compose.ui.graphics.ImageBitmap
+import fr.camera3d.camera.shared.HomologousPoints
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -110,11 +111,12 @@ object DepthMap {
         val mats = mutableListOf<Mat>()
         fun Mat.tracked() = also { mats += it }
         try {
-            val leftGray = scaledGray(photo, rightEye = false, size).tracked()
-            val unshiftedRight = scaledGray(photo, rightEye = true, size).tracked()
+            val pixels = photo.sbsPixels()
+            val leftGray = pixels.scaledGray(rightEye = false, size).tracked()
+            val unshiftedRight = pixels.scaledGray(rightEye = true, size).tracked()
             checkActive()
             // SGBM only compares identical rows: level the two eyes first.
-            val verticalShift = PointDisparity.verticalShift(leftGray, unshiftedRight) ?: PointDisparity.VerticalShift(0.0, 0.0, 0.0)
+            val verticalShift = HomologousPoints.verticalShift(leftGray, unshiftedRight) ?: HomologousPoints.VerticalShift(0.0, 0.0, 0.0)
             val rightGray = leveled(unshiftedRight, verticalShift).tracked()
             checkActive()
             val rawLeft = disparities(leftGray, rightGray)
@@ -166,7 +168,7 @@ object DepthMap {
      * Both eyes are needed: what is in front of the screen at the left edge of the right eye is farther from the edge in the
      * left eye, whose own edge shows what the right eye doesn't see. The opposite at the right edge.
      */
-    internal fun edgeDisparities(left: Disparities, right: Disparities, shift: PointDisparity.VerticalShift): EdgeDisparities {
+    internal fun edgeDisparities(left: Disparities, right: Disparities, shift: HomologousPoints.VerticalShift): EdgeDisparities {
         val width = left.width
         val height = left.height
         val thickness = (width * EdgeThickness).roundToInt().coerceIn(1, minOf(width, height))
@@ -200,7 +202,7 @@ object DepthMap {
             val x = (places[places.size / 2] % width).toDouble()
             val y = (places[places.size / 2] / width).toDouble()
             val percent = -nearest * 100.0 / width
-            // The same point in the other eye, see PointDisparity.VerticalShift.
+            // The same point in the other eye, see HomologousPoints.VerticalShift.
             return if (rightEye) EdgeMinimum(percent, point(x + nearest, (y - shift.offset - shift.perX * x) / (1 + shift.perY)), point(x, y))
             else EdgeMinimum(percent, point(x, y), point(x - nearest, y + shift.at(x - nearest, y)))
         }
@@ -219,27 +221,8 @@ object DepthMap {
         )
     }
 
-    /** One eye in gray, resized. Read by bands: a whole photo as an IntArray could take 200 MB. */
-    internal fun scaledGray(photo: ImageBitmap, rightEye: Boolean, size: Size): Mat {
-        val eyeWidth = photo.width / 2
-        val full = Mat(photo.height, eyeWidth, CvType.CV_8UC1)
-        try {
-            for (top in 0 until photo.height step 256) {
-                val region = Rect(0, top, eyeWidth, minOf(256, photo.height - top))
-                val band = PointDisparity.grayRegion(photo, rightEye, region)
-                val target = full.submat(region)
-                band.copyTo(target)
-                target.release()
-                band.release()
-            }
-            return Mat().also { Imgproc.resize(full, it, size, 0.0, 0.0, Imgproc.INTER_AREA) }
-        } finally {
-            full.release()
-        }
-    }
-
     /** The right eye's [image] with its points on the rows of the left one. Only moved vertically: the disparities stay as seen. */
-    private fun leveled(image: Mat, shift: PointDisparity.VerticalShift): Mat {
+    private fun leveled(image: Mat, shift: HomologousPoints.VerticalShift): Mat {
         val matrix = Mat(2, 3, CvType.CV_64F)
         try {
             matrix.put(0, 0, 1.0, 0.0, 0.0, shift.perX, 1 + shift.perY, shift.offset)
@@ -252,7 +235,7 @@ object DepthMap {
     }
 
     /** Inverse of [leveled], for a map. */
-    private fun unleveled(map: Disparities, shift: PointDisparity.VerticalShift) = Disparities(
+    private fun unleveled(map: Disparities, shift: HomologousPoints.VerticalShift) = Disparities(
         FloatArray(map.values.size) { i ->
             val x = i % map.width
             val y = ((i / map.width - shift.offset - shift.perX * x) / (1 + shift.perY)).roundToInt()
@@ -262,7 +245,7 @@ object DepthMap {
     )
 
     /** Removes from the [leveled] right eye's [map] the rows that aren't in its photo: [leveled] repeated its top or bottom row there. */
-    private fun removeRowsOutside(map: Disparities, shift: PointDisparity.VerticalShift) {
+    private fun removeRowsOutside(map: Disparities, shift: HomologousPoints.VerticalShift) {
         for (i in map.values.indices) {
             val y = i / map.width
             if ((y + shift.at((i % map.width).toDouble(), y.toDouble())).roundToInt() !in 0 until map.height) map.values[i] = Float.NaN

@@ -1,5 +1,6 @@
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import fr.camera3d.camera.shared.SideBySideCheck
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.RenderingHints
@@ -12,6 +13,9 @@ import kotlin.test.assertTrue
 class SideBySideCheckTest {
     private val eyeWidth = 1000
     private val height = 750
+
+    private fun isSurelyNot(photo: ImageBitmap) =
+        SideBySideCheck.isSurelyNotSideBySide(photo.sbsPixels(), loadOpenCv = AutoAlign::ensureOpenCvLoaded)
 
     private fun photo(draw: (Graphics2D) -> Unit): ImageBitmap {
         val image = BufferedImage(eyeWidth * 2, height, BufferedImage.TYPE_INT_RGB)
@@ -41,27 +45,28 @@ class SideBySideCheckTest {
     @Test
     fun `a 3D photo with black borders is recognized by its points`() {
         val pair = framedPair(rightSeed = 1, dx = 20, dy = 0)
-        assertTrue(SideBySideCheck.looksContinuous(pair)) // the former false alarm
-        assertFalse(SideBySideCheck.isSurelyNotSideBySide(pair))
+        assertTrue(SideBySideCheck.looksContinuous(pair.sbsPixels())) // the former false alarm
+        assertFalse(isSurelyNot(pair))
     }
 
     @Test
     fun `a 3D photo that isn't aligned yet is recognized`() {
-        assertFalse(SideBySideCheck.isSurelyNotSideBySide(framedPair(rightSeed = 1, dx = -30, dy = 30)))
+        assertFalse(isSurelyNot(framedPair(rightSeed = 1, dx = -30, dy = 30)))
     }
 
     @Test
     fun `an ordinary photo is found`() {
         val single = photo { g -> g.drawImage(texture(1, eyeWidth * 2), 0, 0, eyeWidth * 2, height, null) }
-        assertTrue(SideBySideCheck.halvesDiffer(single))
-        assertTrue(SideBySideCheck.isSurelyNotSideBySide(framedPair(rightSeed = 2, dx = 0, dy = 0)))
+        AutoAlign.ensureOpenCvLoaded()
+        assertTrue(SideBySideCheck.halvesDiffer(single.sbsPixels()))
+        assertTrue(isSurelyNot(framedPair(rightSeed = 2, dx = 0, dy = 0)))
     }
 
     @Test
     fun `nothing is said of a photo without details, or too small`() {
-        assertFalse(SideBySideCheck.isSurelyNotSideBySide(photo { }))
+        assertFalse(isSurelyNot(photo { }))
         for ((w, h) in listOf(1 to 1, 2 to 500, 40 to 40, 20000 to 70, 130 to 9000)) {
-            assertFalse(SideBySideCheck.isSurelyNotSideBySide(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).toComposeImageBitmap()))
+            assertFalse(isSurelyNot(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).toComposeImageBitmap()))
         }
     }
 }
