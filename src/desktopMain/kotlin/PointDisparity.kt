@@ -142,31 +142,50 @@ object PointDisparity {
         fun at(x: Double, y: Double) = offset + perX * x + perY * y
     }
 
+    /**
+     * Result of looking for a grid of points of the left eye in the right one.
+     * @param found (xR, yL, yR - yL) in px of the points with a match, right or wrong
+     * @param agreeing those of [found] whose vertical shifts are the ones of a same [VerticalShift]
+     * @param absentCount how many points look like nothing in the right eye. Flat areas and repetitive patterns are in neither count.
+     */
+    internal class GridMatches(val found: List<DoubleArray>, val agreeing: List<DoubleArray>, val absentCount: Int)
+
     /** Measured on a grid of points: null if too few of them are found in both eyes, or if they disagree. */
     internal fun verticalShift(leftGray: Mat, rightGray: Mat): VerticalShift? {
+        val matches = gridMatches(leftGray, rightGray, MaxOverallVerticalShift, tolerance = 1.0)
+        val agreeing = matches.agreeing
+        return if (agreeing.size >= MinGridMatches && agreeing.size * 2 >= matches.found.size) fit(agreeing) else null
+    }
+
+    /**
+     * @param maxVerticalShift largest shift looked for, as a fraction of the height
+     * @param tolerance how far (px) from the common vertical shift a point still agrees with it
+     */
+    internal fun gridMatches(leftGray: Mat, rightGray: Mat, maxVerticalShift: Double, tolerance: Double): GridMatches {
         val width = leftGray.cols()
         val height = leftGray.rows()
         val reach = maxOf(MinPatchPx, (width * PatchSize).roundToInt()) / 2
-        val reachY = maxOf(2, (height * MaxOverallVerticalShift).roundToInt())
+        val reachY = maxOf(2, (height * maxVerticalShift).roundToInt())
         val region = { rightEye: Boolean, area: Rect -> (if (rightEye) rightGray else leftGray).submat(area) }
+        var absentCount = 0
         val points = (1..GridRows).flatMap { row ->
             (1..GridColumns).mapNotNull { column ->
                 val x = width * column / (GridColumns + 1)
                 val y = height * row / (GridRows + 1)
-                match(width, height, fromRight = false, regionAround(x, y, reach, reach, width, height), reachY, region)
+                match(width, height, fromRight = false, regionAround(x, y, reach, reach, width, height), reachY, region, onAbsent = { absentCount++ })
                     ?.let { doubleArrayOf(x + it.dx, y.toDouble(), it.dy) }
             }
         }
-        if (points.size < MinGridMatches) return null
+        if (points.size < 3) return GridMatches(points, emptyList(), absentCount)
         // Some matches are wrong: keep the shift most of them agree with, among those given by 3 points taken at random.
         val random = Random(1)
         var best = emptyList<DoubleArray>()
         repeat(300) {
             val shift = fit(List(3) { points[random.nextInt(points.size)] }) ?: return@repeat
-            val agreeing = points.filter { abs(shift.at(it[0], it[1]) - it[2]) <= 1.0 }
+            val agreeing = points.filter { abs(shift.at(it[0], it[1]) - it[2]) <= tolerance }
             if (agreeing.size > best.size) best = agreeing
         }
-        return if (best.size >= MinGridMatches && best.size * 2 >= points.size) fit(best) else null
+        return GridMatches(points, best, absentCount)
     }
 
     /** Least squares on (x, y, shift) points; null if they are on a line. */
@@ -195,8 +214,14 @@ object PointDisparity {
         return VerticalShift(meanShift - perX * meanX - perY * meanY, perX, perY)
     }
 
-    /** Moves the [patch] of one eye over the other eye, up to [reachY] up and down; null without a reliable match. */
-    private fun match(eyeWidth: Int, eyeHeight: Int, fromRight: Boolean, patch: Rect, reachY: Int, region: (rightEye: Boolean, Rect) -> Mat): Match? {
+    /**
+     * Moves the [patch] of one eye over the other eye, up to [reachY] up and down; null without a reliable match.
+     * [onAbsent] is called if that is because nothing there looks like the patch.
+     */
+    private fun match(
+        eyeWidth: Int, eyeHeight: Int, fromRight: Boolean, patch: Rect, reachY: Int,
+        region: (rightEye: Boolean, Rect) -> Mat, onAbsent: () -> Unit = {},
+    ): Match? {
         val reachX = (eyeWidth * MaxDisparity).roundToInt()
         val searchLeft = (patch.x - reachX).coerceAtLeast(0)
         val searchTop = (patch.y - reachY).coerceAtLeast(0)
@@ -218,7 +243,11 @@ object PointDisparity {
             val scores = Mat().also { mats += it }
             Imgproc.matchTemplate(searchMat, patchMat, scores, Imgproc.TM_CCOEFF_NORMED)
             val best = Core.minMaxLoc(scores)
-            if (!best.maxVal.isFinite() || best.maxVal < MinScore) return null
+            if (!best.maxVal.isFinite()) return null
+            if (best.maxVal < MinScore) {
+                onAbsent()
+                return null
+            }
             val column = best.maxLoc.x.toInt()
             val row = best.maxLoc.y.toInt()
             // Top of the parabola through the best score and its two neighbors.

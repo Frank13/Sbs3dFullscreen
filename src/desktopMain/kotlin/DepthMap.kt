@@ -220,7 +220,7 @@ object DepthMap {
     }
 
     /** One eye in gray, resized. Read by bands: a whole photo as an IntArray could take 200 MB. */
-    private fun scaledGray(photo: ImageBitmap, rightEye: Boolean, size: Size): Mat {
+    internal fun scaledGray(photo: ImageBitmap, rightEye: Boolean, size: Size): Mat {
         val eyeWidth = photo.width / 2
         val full = Mat(photo.height, eyeWidth, CvType.CV_8UC1)
         try {

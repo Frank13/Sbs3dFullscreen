@@ -61,9 +61,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.skiaCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.camera3d.camera.feature_edit.videoalign.VideoAlignOptions
 import fr.camera3d.camera.feature_playlists.domain.PlaylistItem
-import fr.camera3d.camera.shared.SideBySideLikeliness
 import fr.camera3d.camera.shared.RawEditedLabel
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -301,10 +298,8 @@ fun ImageScreen(
         if (fileBitmap != null || decodeFailed || cloudState != CloudPhotoState.NONE) onImageLoaded()
     }
 
-    // Bumped (never reset) whenever a freshly-loaded JPEG's color profile across its vertical
-    // midline reads as visually continuous rather than a stereo seam (see SideBySideLikeliness,
-    // synced from the Camera 3D Android app's ShareFragment import-check) - i.e. the file probably
-    // isn't a side-by-side 3D photo. A token rather than a Boolean so NotLikely3DToast re-flashes
+    // Bumped (never reset) whenever a freshly-loaded JPEG isn't a side-by-side 3D photo according to
+    // SideBySideCheck. A token rather than a Boolean so NotLikely3DToast re-flashes
     // even when navigating back to a photo already flagged once (see StereoToast's trigger-identity
     // doc). Limited to .jpg/.jpeg (not .mpo, whose composed-in-memory bitmap this check was never
     // measured against - see the LaunchedEffect(file) above). Skipped entirely when
@@ -315,18 +310,10 @@ fun ImageScreen(
         val bitmap = fileBitmap
         if (checkLikelySideBySide && bitmap != null && file.extension.lowercase() in JpegExtensions) {
             val notLikely3D = withContext(Dispatchers.Default) {
-                // SideBySideLikeliness only ever samples the two columns straddling the vertical
-                // midline (x = width/2-1 and width/2, every row) - reading just that 2px-wide
-                // strip via toPixelMap's startX/width instead of the whole bitmap avoids copying
-                // an entire full-resolution stereo photo (tens of MB) into an IntArray just to
-                // look at two columns of it. Matches isLikelySideBySide's own width<2 guard so a
-                // 1px-wide (or narrower) bitmap never reaches the negative startX below.
-                if (bitmap.width < 2) {
+                try {
+                    SideBySideCheck.isSurelyNotSideBySide(bitmap)
+                } catch (_: Throwable) { // also an OutOfMemoryError, on a huge photo
                     false
-                } else {
-                    val midX = bitmap.width / 2 - 1
-                    val pixelMap = bitmap.toPixelMap(startX = midX, startY = 0, width = 2, height = bitmap.height)
-                    !SideBySideLikeliness.isLikelySideBySide(bitmap.width, bitmap.height) { x, y -> pixelMap[x - midX, y].toArgb() }
                 }
             }
             if (notLikely3D) notLikely3DToken++
