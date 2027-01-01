@@ -29,8 +29,12 @@ class DepthMapTest {
         }
     }
 
-    /** A background 2 % behind the screen (xR - xL > 0), and in the middle a square [near] in front of it. The right eye can be [tilt]ed (px per px). */
-    private fun twoPlanes(eyeWidth: Int, height: Int, squeeze: Int = 1, enlarge: Int = 1, rightLower: Int = 0, near: Double = 0.03, tilt: Double = 0.0): ImageBitmap {
+    /**
+     * A background 2 % behind the screen (xR - xL > 0), and a square [near] in front of it, in the middle unless its left and top
+     * (fractions of the eye) are given. The right eye can be [tilt]ed (px per px).
+     */
+    private fun twoPlanes(eyeWidth: Int, height: Int, squeeze: Int = 1, enlarge: Int = 1, rightLower: Int = 0, near: Double = 0.03, tilt: Double = 0.0,
+                          squareLeft: Double = 1 / 3.0, squareTop: Double = 1 / 3.0): ImageBitmap {
         val cell = maxOf(3, eyeWidth / 300)
         val background = noise(eyeWidth * 2, height, 1, cell)
         val square = noise(eyeWidth / 3, height / 3, 2, cell)
@@ -41,7 +45,7 @@ class DepthMapTest {
             g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
             if (eye == 1 && tilt != 0.0) g.transform(java.awt.geom.AffineTransform(1.0, tilt, 0.0, 1.0, 0.0, -tilt * eyeWidth / 2))
             g.drawImage(background, -eyeWidth / 2 + eye * (eyeWidth * 0.02).roundToInt(), eye * rightLower, null)
-            g.drawImage(square, eyeWidth / 3 - eye * (eyeWidth * near).roundToInt(), height / 3 + eye * rightLower, null)
+            g.drawImage(square, (eyeWidth * squareLeft).toInt() - eye * (eyeWidth * near).roundToInt(), (height * squareTop).toInt() + eye * rightLower, null)
             g.dispose()
             pair.graphics.drawImage(image, eye * eyeWidth, 0, null)
         }
@@ -134,6 +138,87 @@ class DepthMapTest {
         assertNull(result.disparityPercentAt(PointFraction(1 / 3f - 0.025f, 0.5f)))
     }
 
+    private fun checkEdges(photo: ImageBitmap, bottom: Double, others: Double, halfWidth: Boolean = false): DepthMap.EdgeDisparities {
+        val edges = assertNotNull(DepthMap.compute(photo, halfWidth)).edges
+        for ((expected, minimum) in listOf(bottom to edges.bottom, others to edges.others)) {
+            assertNotNull(minimum)
+            assertEquals(expected, minimum.percent, 0.15)
+            assertEquals(minimum.percent, (minimum.right.x - minimum.left.x) * 100.0, 0.1)
+        }
+        assertTrue(edges.bottom!!.left.y > 0.95)
+        return edges
+    }
+
+    @Test
+    fun `place of the minimums of the edges`() {
+        val bottom = checkEdges(twoPlanes(1000, 700, squareTop = 0.8), bottom = -3.0, others = 2.0).bottom!!
+        assertTrue(bottom.left.x in 0.33f..0.67f, "${bottom.left}")
+        val top = checkEdges(twoPlanes(1000, 700, squareTop = -0.1), bottom = 2.0, others = -3.0).others!!
+        assertTrue(top.left.x in 0.33f..0.67f && top.left.y < 0.02f, "${top.left}")
+        val atLeft = checkEdges(twoPlanes(1000, 700, squareLeft = -0.1), bottom = 2.0, others = -3.0).others!!
+        assertTrue(atLeft.right.x < 0.011f && atLeft.right.y in 0.33f..0.67f, "${atLeft.right}")
+        val atRight = checkEdges(twoPlanes(1000, 700, squareLeft = 0.8), bottom = 2.0, others = -3.0).others!!
+        assertTrue(atRight.left.x > 0.989f && atRight.left.y in 0.33f..0.67f, "${atRight.left}")
+        // Lower in the right eye, by 15 px.
+        val lower = checkEdges(twoPlanes(1000, 700, squareLeft = 0.8, rightLower = 15), bottom = 2.0, others = -3.0).others!!
+        assertEquals(15 / 700f, lower.right.y - lower.left.y, 0.003f)
+    }
+
+    @Test
+    fun `minimum disparity along the edges`() {
+        checkEdges(twoPlanes(1000, 700), bottom = 2.0, others = 2.0)
+        checkEdges(twoPlanes(1000, 700, squareTop = 0.8), bottom = -3.0, others = 2.0)
+        checkEdges(twoPlanes(1000, 700, squareTop = 0.8, squeeze = 2), bottom = -3.0, others = 2.0, halfWidth = true)
+        checkEdges(twoPlanes(1000, 700, squareTop = -0.1), bottom = 2.0, others = -3.0)
+        // Each side is only seen by both eyes in the map of one of them.
+        checkEdges(twoPlanes(1000, 700, squareLeft = -0.1), bottom = 2.0, others = -3.0)
+        checkEdges(twoPlanes(1000, 700, squareLeft = 0.8), bottom = 2.0, others = -3.0)
+    }
+
+    /** A black map of 1000 x 700, except the given areas. */
+    private fun map(vararg areas: Pair<java.awt.Rectangle, Float>) = DepthMap.Disparities(
+        FloatArray(1000 * 700) { i -> areas.lastOrNull { it.first.contains(i % 1000, i / 1000) }?.second ?: Float.NaN }, 1000, 700,
+    )
+
+    private fun edges(map: DepthMap.Disparities) = DepthMap.edgeDisparities(map, map(), PointDisparity.VerticalShift(0.0, 0.0, 0.0))
+
+    @Test
+    fun `thin lines don't make the minimum of an edge`() {
+        val ground = java.awt.Rectangle(0, 600, 400, 100) to 10f
+        val alongBottom = java.awt.Rectangle(500, 695, 400, 5) to 80f
+        val acrossBottom = java.awt.Rectangle(950, 500, 5, 200) to 80f
+        assertNull(edges(map(alongBottom, acrossBottom)).bottom)
+        assertEquals(-1.0, assertNotNull(edges(map(ground, alongBottom, acrossBottom)).bottom).percent, 0.01)
+        // Inside the ground too, and a real object still counts.
+        val insideGround = java.awt.Rectangle(100, 600, 5, 100) to 80f
+        assertEquals(-1.0, assertNotNull(edges(map(ground, insideGround)).bottom).percent, 0.01)
+        val subject = java.awt.Rectangle(600, 660, 40, 40) to 80f
+        val minimum = assertNotNull(edges(map(ground, alongBottom, subject)).bottom)
+        assertEquals(-8.0, minimum.percent, 0.01)
+    }
+
+    @Test
+    fun `small spots are removed`() {
+        AutoAlign.ensureOpenCvLoaded()
+        val map = map(
+            java.awt.Rectangle(100, 100, 15, 15) to 80f, // in the black
+            java.awt.Rectangle(300, 300, 300, 300) to 10f,
+            java.awt.Rectangle(400, 400, 15, 15) to 80f, // in a measured area
+            java.awt.Rectangle(800, 100, 30, 30) to 50f,
+        )
+        DepthMap.removeSmallSpots(map)
+        fun at(x: Int, y: Int) = map.values[y * 1000 + x]
+        assertTrue(at(107, 107).isNaN())
+        assertTrue(at(407, 407).isNaN())
+        assertEquals(10f, at(350, 350))
+        assertEquals(50f, at(815, 115))
+    }
+
+    @Test
+    fun `rows missing in one eye don't disturb the edges`() {
+        for (rightLower in listOf(15, -15)) checkEdges(twoPlanes(1000, 700, rightLower = rightLower), bottom = 2.0, others = 2.0)
+    }
+
     @Test
     fun `what only one eye sees is black`() {
         // From the left to the right eye, the square moves by 5 % to the left over the background: it then hides what
@@ -150,6 +235,8 @@ class DepthMapTest {
         }
         val result = assertNotNull(DepthMap.compute(flat.toComposeImageBitmap(), halfWidth = false))
         assertFalse(result.reliable)
+        assertNull(result.edges.bottom)
+        assertNull(result.edges.others)
         assertEquals(0, grayAt(result.bitmap, false, 0.5, 0.5))
         assertNull(DepthMap.compute(BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB).toComposeImageBitmap(), halfWidth = false))
     }

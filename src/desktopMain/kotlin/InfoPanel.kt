@@ -163,9 +163,11 @@ import sbs3dViewer.resources.ic_image_comment
 import sbs3dViewer.resources.ic_text_comment
 import sbs3dViewer.resources.image_likely_not_3d_toast
 import sbs3dViewer.resources.depth_map_computing_toast
+import sbs3dViewer.resources.depth_map_bottom_edge_toast
 import sbs3dViewer.resources.depth_map_failed_toast
+import sbs3dViewer.resources.depth_map_other_edges_toast
 import sbs3dViewer.resources.disparity_toast
-import sbs3dViewer.resources.disparity_toast_16_9
+import sbs3dViewer.resources.disparity_value_16_9
 import sbs3dViewer.resources.disparity_none_label
 import sbs3dViewer.resources.disparity_not_found_toast
 import sbs3dViewer.resources.ok
@@ -2017,16 +2019,42 @@ fun DepthMapFailedToast(trigger: Any?, shiftPercent: Float = InfoPanelShiftPerce
     }
 }
 
-/** E.g. "Disparity: 1.2% (16:9: 0.9%)", without the 16:9 value if it's the same. */
+/**
+ * Flashed with a new depth map: the minimum disparities along the [edges] of the photo, a dash where there is none.
+ * [seenDisparity] turns one of their percentages into what is seen on the screen.
+ */
 @Composable
-private fun disparityText(seen: SeenDisparity): String {
+fun DepthMapEdgesToast(edges: DepthMap.EdgeDisparities?, seenDisparity: (Double) -> SeenDisparity?, shiftPercent: Float = InfoPanelShiftPercent) {
+    // Still drawn while the toast fades out.
+    val lastShown = remember { mutableStateOf<DepthMap.EdgeDisparities?>(null) }
+    if (edges != null) lastShown.value = edges
+    StereoToast(trigger = edges, shiftPercent = shiftPercent, duration = GuideToastDuration) {
+        (edges ?: lastShown.value)?.let { shown ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                for ((message, percent) in listOf(
+                    Res.string.depth_map_bottom_edge_toast to shown.bottom?.percent,
+                    Res.string.depth_map_other_edges_toast to shown.others?.percent,
+                )) {
+                    val value = percent?.let(seenDisparity)?.let { disparityValueText(it) } ?: "\u2013"
+                    Text(stringResource(message, value), color = Color.White, fontSize = Stereo3DMinFontSize, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+/** E.g. "1.2% (16:9: 0.9%)", without the 16:9 value if it's the same. */
+@Composable
+private fun disparityValueText(seen: SeenDisparity): String {
     // + 0.0: no "-0.0"
-    fun text(percent: Double) = "%.1f".format(Math.round(percent * 10) / 10.0 + 0.0)
+    fun text(percent: Double) = "%.1f".format(Math.round(percent * 10) / 10.0 + 0.0) + "%"
     val percent = text(seen.percent)
     val percent16x9 = text(seen.percent16x9)
-    return if (percent == percent16x9) stringResource(Res.string.disparity_toast, percent)
-    else stringResource(Res.string.disparity_toast_16_9, percent, percent16x9)
+    return if (percent == percent16x9) percent else stringResource(Res.string.disparity_value_16_9, percent, percent16x9)
 }
+
+@Composable
+private fun disparityText(seen: SeenDisparity) = stringResource(Res.string.disparity_toast, disparityValueText(seen))
 
 /**
  * At the bottom end of each half while the depth map is shown: the disparity of the hovered point, a dash where there is none.

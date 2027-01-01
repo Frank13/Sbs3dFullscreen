@@ -5,6 +5,7 @@ import org.opencv.core.Mat
 import org.opencv.core.Rect
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
+import org.opencv.stereo.Stereo
 import org.opencv.stereo.StereoSGBM
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -28,6 +29,12 @@ object DepthMap {
     private const val MinContrast = 1.0
     private const val ContrastWindow = 15.0
 
+    /** Spots up to this fraction of the map are removed: most of them are errors. */
+    private const val MaxRemovedSpot = 0.0005
+
+    /** Largest difference (px) between two neighbors of the same spot. */
+    private const val SpotMaxStep = 2
+
     /** Holes up to this fraction of the map are filled. */
     private const val MaxFilledHole = 0.0005
 
@@ -38,11 +45,42 @@ object DepthMap {
     /** Below this share of matched pixels, the photo is probably not aligned (or has little texture). */
     private const val MinMatchedFraction = 0.3
 
+    /** Thickness of the edges of the photo in [edgeDisparities], as a fraction of the eye's width. */
+    private const val EdgeThickness = 0.01
+
+    /** Share of an edge that must be at least as near as its minimum disparity, so that a few wrong matches don't make it. */
+    private const val MinEdgeFraction = 0.01
+
+    /**
+     * A point only counts in [edgeDisparities] if at least [MinSupport] of the square around it, [SupportSquare] of the height
+     * of the photo wide, has about its disparity: the thin lines are mostly errors.
+     */
+    private const val SupportSquare = 0.03
+    private const val MinSupport = 0.4
+
+    /** "About the same disparity", as a fraction of the eye's width. */
+    private const val SupportTolerance = 0.0025
+
+    /** A minimum disparity (xR - xL, in % of the eye's width), and a point of each eye's photo that has it. */
+    class EdgeMinimum(val percent: Double, val left: PointFraction, val right: PointFraction)
+
+    /**
+     * Minimum disparities along the edges of the photo, so of what is the nearest there. Null where too little is matched.
+     * @param others top, left and right edges
+     */
+    class EdgeDisparities(val bottom: EdgeMinimum?, val others: EdgeMinimum?)
+
     /**
      * @param bitmap gray map of each eye, side by side, with the proportions of the photo: light = near, black = no match
      * @param reliable false if too little of the photo could be matched
      */
-    class Result internal constructor(val bitmap: ImageBitmap, val reliable: Boolean, private val left: FloatArray, private val width: Int) {
+    class Result internal constructor(
+        val bitmap: ImageBitmap,
+        val reliable: Boolean,
+        val edges: EdgeDisparities,
+        private val left: FloatArray,
+        private val width: Int,
+    ) {
         /** xR - xL at a [point] of the left eye, in % of the eye's width; null where the map is black. */
         fun disparityPercentAt(point: PointFraction): Double? {
             val height = left.size / width
@@ -53,7 +91,7 @@ object DepthMap {
     }
 
     /** One eye: xL - xR of each pixel, NaN without a match. */
-    private class Disparities(val values: FloatArray, val width: Int, val height: Int)
+    internal class Disparities(val values: FloatArray, val width: Int, val height: Int)
 
     /**
      * Slow (a second or so). [checkActive] is called between the steps, and throws to stop there.
@@ -88,6 +126,7 @@ object DepthMap {
             Core.flip(leftGray, leftFlipped, 1)
             Core.flip(rightGray, rightFlipped, 1)
             val rawRight = mirrored(disparities(rightFlipped, leftFlipped))
+            removeRowsOutside(rawRight, verticalShift)
             checkActive()
 
             val left = agreeing(rawLeft, rawRight, towardsOther = -1)
@@ -96,6 +135,9 @@ object DepthMap {
             removeFlatAreas(levelRight, rightGray)
             // Back to where the right eye's photo is.
             val right = unleveled(levelRight, verticalShift)
+            // Here, and not only in SGBM: agreeing and removeFlatAreas cut larger wrong areas into small spots.
+            removeSmallSpots(left)
+            removeSmallSpots(right)
             val matched = (left.values.count { !it.isNaN() } + right.values.count { !it.isNaN() }).toDouble() / (left.values.size * 2)
             fillSmallHoles(left)
             fillSmallHoles(right)
@@ -114,10 +156,67 @@ object DepthMap {
             val sbs = Mat().tracked()
             Core.hconcat(eyes, sbs)
             if (halfWidth) Imgproc.resize(sbs, sbs, Size(size.width, size.height), 0.0, 0.0, Imgproc.INTER_NEAREST)
-            return Result(AutoAlign.matToImageBitmap(sbs), reliable = matched >= MinMatchedFraction, left.values, left.width)
+            return Result(AutoAlign.matToImageBitmap(sbs), reliable = matched >= MinMatchedFraction, edgeDisparities(left, right, verticalShift), left.values, left.width)
         } finally {
             mats.forEach { it.release() }
         }
+    }
+
+    /**
+     * Both eyes are needed: what is in front of the screen at the left edge of the right eye is farther from the edge in the
+     * left eye, whose own edge shows what the right eye doesn't see. The opposite at the right edge.
+     */
+    internal fun edgeDisparities(left: Disparities, right: Disparities, shift: PointDisparity.VerticalShift): EdgeDisparities {
+        val width = left.width
+        val height = left.height
+        val thickness = (width * EdgeThickness).roundToInt().coerceIn(1, minOf(width, height))
+
+        val square = (height * SupportSquare).roundToInt().coerceIn(1, minOf(width, height))
+        val tolerance = maxOf(2.0, width * SupportTolerance)
+
+        // At the edges of the photo, the square is moved inside rather than cut, or a thin line along the edge would fill it.
+        fun isSupported(map: Disparities, index: Int): Boolean {
+            val firstX = (index % width - square / 2).coerceIn(0, width - square)
+            val firstY = (index / width - square / 2).coerceIn(0, height - square)
+            var similar = 0
+            for (y in firstY until firstY + square) for (x in firstX until firstX + square) {
+                if (abs(map.values[y * width + x] - map.values[index]) <= tolerance) similar++ // never for a NaN
+            }
+            return similar >= square * square * MinSupport
+        }
+
+        fun point(x: Double, y: Double) =
+            PointFraction(((x + 0.5) / width).toFloat().coerceIn(0f, 1f), ((y + 0.5) / height).toFloat().coerceIn(0f, 1f))
+
+        fun minimum(rightEye: Boolean, columns: IntRange, rows: IntRange): EdgeMinimum? {
+            val map = if (rightEye) right else left
+            val needed = (columns.count() * rows.count() * MinEdgeFraction).roundToInt().coerceAtLeast(1)
+            val matched = rows.flatMap { y -> columns.map { x -> y * width + x } }.filter { !map.values[it].isNaN() }
+            // The values are xL - xR: the largest is the nearest.
+            val nearest = matched.sortedByDescending { map.values[it] }.asSequence()
+                .filter { isSupported(map, it) }.drop(needed - 1).firstOrNull()?.let { map.values[it] } ?: return null
+            // Several points usually have it: the middle one.
+            val places = matched.filter { map.values[it] == nearest && isSupported(map, it) }
+            val x = (places[places.size / 2] % width).toDouble()
+            val y = (places[places.size / 2] / width).toDouble()
+            val percent = -nearest * 100.0 / width
+            // The same point in the other eye, see PointDisparity.VerticalShift.
+            return if (rightEye) EdgeMinimum(percent, point(x + nearest, (y - shift.offset - shift.perX * x) / (1 + shift.perY)), point(x, y))
+            else EdgeMinimum(percent, point(x, y), point(x - nearest, y + shift.at(x - nearest, y)))
+        }
+        fun minimum(columns: IntRange, rows: IntRange) =
+            listOfNotNull(minimum(rightEye = false, columns, rows), minimum(rightEye = true, columns, rows)).minByOrNull { it.percent }
+
+        val allColumns = 0 until width
+        val allRows = 0 until height
+        return EdgeDisparities(
+            bottom = minimum(allColumns, height - thickness until height),
+            others = listOfNotNull(
+                minimum(allColumns, 0 until thickness),
+                minimum(0 until thickness, allRows),
+                minimum(width - thickness until width, allRows),
+            ).minByOrNull { it.percent },
+        )
     }
 
     /** One eye in gray, resized. Read by bands: a whole photo as an IntArray could take 200 MB. */
@@ -161,6 +260,14 @@ object DepthMap {
         },
         map.width, map.height,
     )
+
+    /** Removes from the [leveled] right eye's [map] the rows that aren't in its photo: [leveled] repeated its top or bottom row there. */
+    private fun removeRowsOutside(map: Disparities, shift: PointDisparity.VerticalShift) {
+        for (i in map.values.indices) {
+            val y = i / map.width
+            if ((y + shift.at((i % map.width).toDouble(), y.toDouble())).roundToInt() !in 0 until map.height) map.values[i] = Float.NaN
+        }
+    }
 
     private fun disparities(reference: Mat, other: Mat): Disparities {
         val width = reference.cols()
@@ -227,6 +334,20 @@ object DepthMap {
             }
         } finally {
             mats.forEach { it.release() }
+        }
+    }
+
+    internal fun removeSmallSpots(map: Disparities) {
+        val removed = Short.MIN_VALUE
+        val values = ShortArray(map.values.size) { i -> map.values[i].let { if (it.isNaN()) removed else (it * 16).roundToInt().toShort() } }
+        val mat = Mat(map.height, map.width, CvType.CV_16SC1)
+        try {
+            mat.put(0, 0, values)
+            Stereo.filterSpeckles(mat, removed.toDouble(), (map.values.size * MaxRemovedSpot).toInt(), SpotMaxStep * 16.0)
+            mat.get(0, 0, values)
+            for (i in values.indices) if (values[i] == removed) map.values[i] = Float.NaN
+        } finally {
+            mat.release()
         }
     }
 

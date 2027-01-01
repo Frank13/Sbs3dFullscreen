@@ -498,10 +498,13 @@ fun ImageScreen(
     val depthMapCursor = remember { mutableStateOf<Offset?>(null) }
     // New at each failure, for the toast to show again.
     var depthMapFailure by remember(file, imageBitmap) { mutableStateOf<Any?>(null) }
+    // For DepthMapEdgesToast.
+    var depthMapEdges by remember(file, imageBitmap, contentFullWidth) { mutableStateOf<DepthMap.EdgeDisparities?>(null) }
     LaunchedEffect(imageBitmap, contentFullWidth, depthMapShown) {
         val bitmap = imageBitmap
         if (!depthMapShown || bitmap == null) {
             depthMap = null
+            depthMapEdges = null
             depthMapFailure = null
             return@LaunchedEffect
         }
@@ -516,7 +519,7 @@ fun ImageScreen(
         }
         Analytics.logEvent("depth_map", mapOf("success" to (result?.reliable == true)))
         depthMap = result
-        if (result?.reliable != true) depthMapFailure = Any()
+        if (result?.reliable == true) depthMapEdges = result.edges else depthMapFailure = Any()
     }
 
     // Alt+click: disparity of the point under the cursor (see PointDisparity). Only on the plain photo, and not during a
@@ -529,6 +532,7 @@ fun ImageScreen(
     LaunchedEffect(disparityRequest) {
         val point = disparityRequest?.first() ?: return@LaunchedEffect
         val bitmap = imageBitmap ?: return@LaunchedEffect
+        depthMapEdges = null // its toast is at the same place
         val result = withContext(Dispatchers.Default) {
             runCatching { PointDisparity.measure(bitmap, point, halfWidth = !contentFullWidth, stereoWindowZPercent.toDouble()) }
                 .getOrElse { DisparityResult.NotFound() }
@@ -551,6 +555,11 @@ fun ImageScreen(
 
         fun eyePhotoLayout(bitmap: ImageBitmap) =
             EyePhotoLayout(halfWidthPx, boxHeightPx, bitmap.width / 2, bitmap.height, imageScaleX, stereoWindowZPercent / 100, zoom, zoomPan)
+
+        /** [imagePercent]: see SeenDisparity.of. */
+        fun seenDisparity(imagePercent: Double) = imageBitmap?.let {
+            SeenDisparity.of(imagePercent, it.width / 2, it.height, halfWidth = !contentFullWidth, stereoWindowZPercent.toDouble())
+        }
 
         // Where one eye's whole photo is drawn while cropping (never zoomed then), in left-half-local px.
         fun cropPhotoBounds(bitmap: ImageBitmap): Rect {
@@ -751,6 +760,18 @@ fun ImageScreen(
                     if (copyPickingPoints) {
                         ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, copyAlignLeftPoint, copyAlignRightPoint, zoom, zoomPan)
                     }
+                    depthMap?.takeIf { it.reliable }?.let { map ->
+                        val layout = eyePhotoLayout(bitmap)
+                        val minimums = listOfNotNull(map.edges.bottom, map.edges.others)
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) {
+                                for (minimum in minimums) RedDot(layout.toPixel(minimum.left, rightEye = false), mode3D)
+                            }
+                            Box(Modifier.fillMaxSize().weight(1f).clipToBounds()) {
+                                for (minimum in minimums) RedDot(layout.toPixel(minimum.right, rightEye = true), mode3D)
+                            }
+                        }
+                    }
                     (disparityResult as? DisparityResult.Found)?.let { found ->
                         val layout = eyePhotoLayout(bitmap)
                         Row(Modifier.fillMaxSize()) {
@@ -777,7 +798,7 @@ fun ImageScreen(
                             depthMapCursor.value
                                 ?.let { layout.toFraction(leftCursorDot(it, halfWidthPx, if (mode3D) stereoWindowZPercent / 100 else 0f), rightEye = false) }
                                 ?.let { map.disparityPercentAt(it) }
-                                ?.let { SeenDisparity.of(it, bitmap.width / 2, bitmap.height, halfWidth = !contentFullWidth, stereoWindowZPercent.toDouble()) }
+                                ?.let(::seenDisparity)
                         }
                     }
                 }
@@ -916,6 +937,7 @@ fun ImageScreen(
                 DisparityToast(disparityResult)
                 DepthMapComputingToast(visible = depthMapShown && imageBitmap != null && depthMap == null && depthMapFailure == null)
                 DepthMapFailedToast(depthMapFailure)
+                DepthMapEdgesToast(depthMapEdges, ::seenDisparity)
                 ClickAlignPreviewHintToast(visible = clickAlignMode && clickAlignPreviewActive && clickAlignPreview == null)
                 CopyFromImageGuideToast(
                     when {
@@ -1790,6 +1812,20 @@ private fun ClickAlignCrosshairInBox(
         val pos = boxToZoom(imageFractionToPixel(point, boxWidthPx, boxHeightPx, halfWidthSrc, bitmap.height, scaleX), zoom, zoomPan)
         PinkCrosshair(pos, mode3D)
     }
+}
+
+private val RedDotRadius = 8.dp
+
+/** Marks the minimum disparities of the edges on the depth map. Centered on [pos], in px of the parent box. */
+@Composable
+private fun RedDot(pos: Offset, mode3D: Boolean) {
+    val (xDp, yDp) = with(LocalDensity.current) { pos.x.toDp() to pos.y.toDp() }
+    Canvas(
+        Modifier
+            .offset(x = xDp - RedDotRadius, y = yDp - RedDotRadius)
+            .size(RedDotRadius * 2)
+            .shrinkHorizontally(mode3D, TransformOrigin.Center),
+    ) { drawCircle(Color.Red) }
 }
 
 /** Centered on [pos], in px of the parent box. */
