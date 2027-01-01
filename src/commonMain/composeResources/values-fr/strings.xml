@@ -121,8 +121,12 @@
     <string name="image_likely_not_3d_toast">Cette image ne semble pas être une photo 3D côte à côte</string>
     <string name="disparity_toast">Disparité : %1$s%</string>
     <string name="disparity_toast_16_9">Disparité : %1$s% (16:9 : %2$s%)</string>
+    <string name="disparity_none_label">Disparité : –</string>
     <string name="disparity_not_found_toast">Impossible de mesurer la disparité ici</string>
     <string name="image_settings_disparity_shortcut_label">Disparité sous le curseur (Alt + clic)</string>
+    <string name="depth_map_computing_toast">Calcul de la carte de profondeur…</string>
+    <string name="depth_map_failed_toast">Peu de relief trouvé dans cette photo : essayez de l'aligner d'abord</string>
+    <string name="image_settings_depth_map_label">Carte de profondeur (D)</string>
     <string name="image_decode_failed_message">Impossible d'ouvrir cette photo — elle est peut-être vide, corrompue, n'est pas une image valide ou n'est pas téléchargée (OneDrive)</string>
     <string name="photo_downloading_from_onedrive">Téléchargement de cette photo depuis OneDrive…</string>
     <string name="photo_waiting_for_onedrive">Cette photo n'est pas encore téléchargée et OneDrive est inaccessible. Lancez OneDrive ou vérifiez votre connexion : la photo s'ouvrira automatiquement.</string>

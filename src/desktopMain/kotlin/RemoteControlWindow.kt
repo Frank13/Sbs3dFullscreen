@@ -77,6 +77,7 @@ fun RemoteControlContent(
     onCtrlZoomed: () -> Unit,
     onRequestKeyboardFocus: () -> Unit,
     onExitFullscreen: () -> Unit,
+    onToggleDepthMap: (() -> Unit)?,
     onDialogOpenChanged: (Boolean) -> Unit,
     videoAudioDevices: List<AudioDevice>,
     onShareChosen: (Share.ShareType, Share.Destination) -> Unit,
@@ -159,6 +160,7 @@ fun RemoteControlContent(
                         isVideo = isVideo,
                         videoAudioDevices = videoAudioDevices,
                         onShareChosen = onShareChosen,
+                        onToggleDepthMap = onToggleDepthMap,
                         onDialogOpenChanged = { menuDialogOpen = it },
                     )
                     Box(modifier = Modifier.weight(1f)) {
@@ -290,6 +292,7 @@ private fun RemoteMenuPanel(
     isVideo: Boolean,
     videoAudioDevices: List<AudioDevice>,
     onShareChosen: (Share.ShareType, Share.Destination) -> Unit,
+    onToggleDepthMap: (() -> Unit)?,
     onDialogOpenChanged: (Boolean) -> Unit,
 ) {
     var showShareDialog by remember { mutableStateOf(false) }
@@ -313,6 +316,7 @@ private fun RemoteMenuPanel(
             onMode3DChosen = null,
             onOpenSettings = if (isPhotoSlide) ({ showSettingsDialog = true }) else null,
             onOpenShare = if (isPhotoSlide) ({ showShareDialog = true }) else null,
+            onToggleDepthMap = onToggleDepthMap.takeIf { isPhotoSlide },
             showDisparityShortcut = isPhotoSlide && viewModel.playingPlaylist == null,
             audioOutput = if (isVideo) AudioOutputMenu(
                 videoAudioDevices, viewModel.audioOutputDeviceId, audioOutputExpanded,

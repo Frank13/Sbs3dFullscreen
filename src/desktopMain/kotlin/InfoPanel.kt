@@ -162,8 +162,11 @@ import sbs3dViewer.resources.ic_add_comment
 import sbs3dViewer.resources.ic_image_comment
 import sbs3dViewer.resources.ic_text_comment
 import sbs3dViewer.resources.image_likely_not_3d_toast
+import sbs3dViewer.resources.depth_map_computing_toast
+import sbs3dViewer.resources.depth_map_failed_toast
 import sbs3dViewer.resources.disparity_toast
 import sbs3dViewer.resources.disparity_toast_16_9
+import sbs3dViewer.resources.disparity_none_label
 import sbs3dViewer.resources.disparity_not_found_toast
 import sbs3dViewer.resources.ok
 import sbs3dViewer.resources.outline_3d_24
@@ -1993,6 +1996,74 @@ fun NotLikely3DToast(trigger: Int, shiftPercent: Float = InfoPanelShiftPercent) 
     }
 }
 
+@Composable
+fun DepthMapComputingToast(visible: Boolean, shiftPercent: Float = InfoPanelShiftPercent) {
+    StereoToastBox(visible, shiftPercent) {
+        Text(stringResource(Res.string.depth_map_computing_toast), color = Color.White, fontSize = Stereo3DMinFontSize)
+    }
+}
+
+/** Too little of the photo could be matched for a good [DepthMap]. */
+@Composable
+fun DepthMapFailedToast(trigger: Any?, shiftPercent: Float = InfoPanelShiftPercent) {
+    StereoToast(trigger = trigger, shiftPercent = shiftPercent, duration = GuideToastDuration) {
+        Text(
+            stringResource(Res.string.depth_map_failed_toast),
+            color = WarningColor,
+            fontSize = Stereo3DMinFontSize,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 480.dp),
+        )
+    }
+}
+
+/** E.g. "Disparity: 1.2% (16:9: 0.9%)", without the 16:9 value if it's the same. */
+@Composable
+private fun disparityText(seen: SeenDisparity): String {
+    // + 0.0: no "-0.0"
+    fun text(percent: Double) = "%.1f".format(Math.round(percent * 10) / 10.0 + 0.0)
+    val percent = text(seen.percent)
+    val percent16x9 = text(seen.percent16x9)
+    return if (percent == percent16x9) stringResource(Res.string.disparity_toast, percent)
+    else stringResource(Res.string.disparity_toast_16_9, percent, percent16x9)
+}
+
+/**
+ * At the bottom end of each half while the depth map is shown: the disparity of the hovered point, a dash where there is none.
+ * [hovered] is called here, so that only this label recomposes when the mouse moves.
+ */
+@Composable
+fun HoveredDisparityLabel(mode3D: Boolean, hovered: () -> SeenDisparity?) {
+    val text = hovered()?.let { disparityText(it) } ?: stringResource(Res.string.disparity_none_label)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val halfWidth = maxWidth / 2
+        val windowShift = LocalStereoWindowShift.current
+        val shift = halfWidth * (InfoPanelShiftPercent + windowShift)
+        val inset = -halfWidth * windowShift / 2 // from the right edge
+        Row(Modifier.fillMaxSize()) {
+            for (offsetX in listOf(-inset - shift / 2, -inset + shift / 2)) {
+                Box(
+                    Modifier.fillMaxSize().weight(1f).padding(end = 24.dp, bottom = 24.dp).offset(x = offsetX),
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Text(
+                        text,
+                        color = Color.White,
+                        fontSize = Stereo3DMinFontSize,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .shrinkHorizontally(mode3D, TransformOrigin(1f, 1f))
+                            .cursor3DDepthTarget(InfoPanelShiftPercent)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Disparity measured by an Alt+click on the photo (see [PointDisparity]), shown as long as [result] isn't null. */
 @Composable
 fun DisparityToast(result: DisparityResult?, shiftPercent: Float = InfoPanelShiftPercent) {
@@ -2001,18 +2072,7 @@ fun DisparityToast(result: DisparityResult?, shiftPercent: Float = InfoPanelShif
     if (result != null) lastShown.value = result
     StereoToastBox(visible = result != null, shiftPercent) {
         when (val shown = result ?: lastShown.value) {
-            is DisparityResult.Found -> {
-                // + 0.0: no "-0.0"
-                fun text(percent: Double) = "%.1f".format(Math.round(percent * 10) / 10.0 + 0.0)
-                val percent = text(shown.percent)
-                val percent16x9 = text(shown.percent16x9)
-                Text(
-                    if (percent == percent16x9) stringResource(Res.string.disparity_toast, percent)
-                    else stringResource(Res.string.disparity_toast_16_9, percent, percent16x9),
-                    color = Color.White,
-                    fontSize = Stereo3DMinFontSize,
-                )
-            }
+            is DisparityResult.Found -> Text(disparityText(shown.seen), color = Color.White, fontSize = Stereo3DMinFontSize)
             is DisparityResult.NotFound ->
                 Text(stringResource(Res.string.disparity_not_found_toast), color = WarningColor, fontSize = Stereo3DMinFontSize, textAlign = TextAlign.Center)
             null -> {}

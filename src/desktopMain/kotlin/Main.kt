@@ -379,6 +379,14 @@ private fun runApp(args: Array<String>) = application {
         remoteWindow.requestFocus()
     }
 
+    // The photo's depth map in place of the photo (D key, see DepthMap), on a plainly viewed photo only.
+    val depthMapAvailable = viewModel.screen == Screen.ImageView && viewModel.playingPlaylist == null && !viewModel.isAligning &&
+        viewModel.photoTools.run { !manualAlignMode && !cropMode && !spotIssuesMode && !clickAlignMode && !copyFromImageMode }
+    var depthMapShown by remember(viewModel.currentImage, depthMapAvailable) { mutableStateOf(false) }
+    val toggleDepthMap: (() -> Unit)? = if (depthMapAvailable) ({ depthMapShown = !depthMapShown }) else null
+    // True while D is held: its auto-repeated key-downs must not toggle again.
+    val depthMapKeyHeld = remember { BooleanArray(1) }
+
     // Shared by the viewer window's root Box and the remote control window (see
     // RemoteControlWindow.kt), so the viewer shortcuts work whichever of the two has focus.
     // True while Enter is held in the crop tool: its auto-repeated key-downs must not toggle the preview again.
@@ -490,6 +498,7 @@ private fun runApp(args: Array<String>) = application {
                 if (!ctrlUsedForZoom[0]) showImageInfoPanel = !showImageInfoPanel
                 ctrlUsedForZoom[0] = false
             }
+            if (event.key == Key.D && event.type == KeyEventType.KeyUp) depthMapKeyHeld[0] = false
             if (viewModel.screen == Screen.ImageView && (event.key == Key.AltLeft || event.key == Key.AltRight)) {
                 // Alt+click measures the disparity: keep Windows from opening the window's system menu on release.
                 true
@@ -520,6 +529,11 @@ private fun runApp(args: Array<String>) = application {
                             }
                         }
                     }
+                    true
+                }
+                Key.D -> {
+                    if (!depthMapKeyHeld[0]) toggleDepthMap?.invoke()
+                    depthMapKeyHeld[0] = true
                     true
                 }
                 Key.Delete -> {
@@ -1214,6 +1228,8 @@ private fun runApp(args: Array<String>) = application {
                                                     // In remote-control mode the info panel lives in the 2D remote window instead.
                                                     showInfoPanel = showImageInfoPanel && remoteControlBounds == null,
                                                     showInfoPanelItem = remoteControlBounds == null,
+                                                    depthMapShown = depthMapShown,
+                                                    onToggleDepthMap = toggleDepthMap,
                                                     showSettingsMenu = remoteControlBounds == null,
                                                     onPhotoUnreadableChanged = { photoUnreadable = it },
                                                     hasAlignedPreview = viewModel.photoTools.alignedPreview != null,
@@ -1572,6 +1588,7 @@ private fun runApp(args: Array<String>) = application {
                                     onCtrlZoomed = { ctrlUsedForZoom[0] = true },
                                     onRequestKeyboardFocus = { remoteFocusRequester.requestFocus() },
                                     onExitFullscreen = exitFullscreen,
+                                    onToggleDepthMap = toggleDepthMap,
                                     onDialogOpenChanged = { imageDialogShown = it },
                                     videoAudioDevices = videoAudioDevices,
                                     onShareChosen = { type, destination ->

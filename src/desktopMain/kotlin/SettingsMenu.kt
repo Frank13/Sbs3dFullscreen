@@ -78,6 +78,7 @@ import sbs3dViewer.resources.image_settings_info_panel_label
 import sbs3dViewer.resources.image_settings_keep_best_of_each_toggle_label
 import sbs3dViewer.resources.image_settings_next_label
 import sbs3dViewer.resources.image_settings_previous_label
+import sbs3dViewer.resources.image_settings_depth_map_label
 import sbs3dViewer.resources.image_settings_disparity_shortcut_label
 import sbs3dViewer.resources.image_settings_settings_label
 import sbs3dViewer.resources.image_settings_share_label
@@ -393,6 +394,7 @@ fun ViewerMenuRows(
     onOpenShare: (() -> Unit)? = null,
     audioOutput: AudioOutputMenu? = null,
     onExitFullscreen: (() -> Unit)? = null,
+    onToggleDepthMap: (() -> Unit)? = null,
     showDisparityShortcut: Boolean = false,
     videoAnalytics: Boolean = false,
 ) {
@@ -441,7 +443,7 @@ fun ViewerMenuRows(
         }
         // Grouped in a "Useful shortcuts" tile: actions that also have a keyboard shortcut. Audio
         // output (a setting, not a shortcut) stays above it.
-        if (onNextImage != null || onPreviousImage != null || onToggleInfoPanel != null || onExitFullscreen != null || showDisparityShortcut) {
+        if (onNextImage != null || onPreviousImage != null || onToggleInfoPanel != null || onExitFullscreen != null || onToggleDepthMap != null || showDisparityShortcut) {
             SettingsMenuTile(stringResource(Res.string.image_settings_useful_shortcuts_title), mode3D, Modifier.padding(top = 8.dp)) {
                 onNextImage?.let { cb ->
                     SettingsMenuItemRow(stringResource(Res.string.image_settings_next_label), mode3D) { trackMenuItem("${prefix}next"); cb() }
@@ -451,6 +453,9 @@ fun ViewerMenuRows(
                 }
                 onToggleInfoPanel?.let { cb ->
                     SettingsMenuItemRow(stringResource(Res.string.image_settings_info_panel_label), mode3D) { trackMenuItem("info_panel"); cb() }
+                }
+                onToggleDepthMap?.let { cb ->
+                    SettingsMenuItemRow(stringResource(Res.string.image_settings_depth_map_label), mode3D) { trackMenuItem("depth_map"); cb() }
                 }
                 // Only a reminder: it needs a point of the photo, so there is nothing to click here.
                 if (showDisparityShortcut) {

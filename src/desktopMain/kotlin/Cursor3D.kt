@@ -47,6 +47,10 @@ import kotlin.math.hypot
 // depth while hovering it" override under "3D mode".
 private const val CursorShiftPercent = -0.01f
 
+/** Where the left half's cursor dot is drawn over the photo, for the cursor position [pos] given by [Stereo3DCursorHost]'s callbacks. */
+fun leftCursorDot(pos: Offset, halfWidthPx: Float, stereoWindowShift: Float) =
+    Offset(pos.x - halfWidthPx * (CursorShiftPercent + stereoWindowShift) / 2, pos.y)
+
 private const val CURSOR_IDLE_HIDE_MS = 2000L
 private val CursorRadius = 8.dp
 private val CursorClickSlop = 6.dp
@@ -757,8 +761,7 @@ fun Stereo3DCursorHost(
                                             altPressStart = null
                                             if (altStart != null) {
                                                 if ((logical - altStart).getDistance() <= clickSlopPx) {
-                                                    val dotShift = halfWidthPx * (CursorShiftPercent + latestStereoWindowShift.value) / 2
-                                                    latestOnAltClick.value?.invoke(Offset(altStart.x - dotShift, altStart.y))
+                                                    latestOnAltClick.value?.invoke(leftCursorDot(altStart, halfWidthPx, latestStereoWindowShift.value))
                                                 }
                                             } else if (drag != null) {
                                                 activeDrag = null

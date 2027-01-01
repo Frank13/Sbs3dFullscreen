@@ -80,8 +80,10 @@ import fr.camera3d.camera.shared.SideBySideLikeliness
 import fr.camera3d.camera.shared.RawEditedLabel
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
@@ -230,6 +232,9 @@ fun ImageScreen(
     onNextImage: () -> Unit = {},
     onPreviousImage: () -> Unit = {},
     onToggleInfoPanel: () -> Unit = {},
+    // Shows the depth map (see DepthMap) in place of the photo. Main.kt turns it off where it isn't available.
+    depthMapShown: Boolean = false,
+    onToggleDepthMap: (() -> Unit)? = null,
     onCtrlZoomed: () -> Unit = {},
     lastShareType: Share.ShareType = Share.ShareType.SBS,
     lastShareDestination: Share.Destination = Share.Destination.EMAIL,
@@ -488,6 +493,32 @@ fun ImageScreen(
         }
     }
 
+    var depthMap by remember(file, imageBitmap, contentFullWidth) { mutableStateOf<DepthMap.Result?>(null) }
+    // Cursor position for HoveredDisparityLabel, only read there. Null over a control or out of the window.
+    val depthMapCursor = remember { mutableStateOf<Offset?>(null) }
+    // New at each failure, for the toast to show again.
+    var depthMapFailure by remember(file, imageBitmap) { mutableStateOf<Any?>(null) }
+    LaunchedEffect(imageBitmap, contentFullWidth, depthMapShown) {
+        val bitmap = imageBitmap
+        if (!depthMapShown || bitmap == null) {
+            depthMap = null
+            depthMapFailure = null
+            return@LaunchedEffect
+        }
+        val result = withContext(DepthMapDispatcher) {
+            try {
+                DepthMap.compute(bitmap, halfWidth = !contentFullWidth) { ensureActive() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) { // also an OutOfMemoryError, on a huge photo
+                null
+            }
+        }
+        Analytics.logEvent("depth_map", mapOf("success" to (result?.reliable == true)))
+        depthMap = result
+        if (result?.reliable != true) depthMapFailure = Any()
+    }
+
     // Alt+click: disparity of the point under the cursor (see PointDisparity). Only on the plain photo, and not during a
     // task, which may be using OpenCV.
     val disparityAllowed = showEditTools && fullscreenScrollPhoto == null && !manualAlignMode && !cropMode && !spotIssuesMode &&
@@ -623,6 +654,7 @@ fun ImageScreen(
             // Hidden over a control, where the cursor dot shows instead (see hideDotOffTargets).
             onCursorMove = { pos, overTarget, overPanel ->
                 copyCursorOverPicker = overPanel
+                depthMapCursor.value = pos.takeUnless { overTarget || overPanel }
                 copyBrushPos.value = if (overTarget || pos == null) null else Offset(pos.x - (copyStrokeHalfX.value ?: eyeBoxX(pos)), pos.y)
             },
             onRectDragChange = { start, current ->
@@ -710,7 +742,8 @@ fun ImageScreen(
                         FullscreenScrollStereoImage(bitmap, fullscreenScrollPhoto, fullscreenScrollDurationMs, if (mode3D) 0.5f else 1f,
                             scrollSpeedLimitPercent, onFullscreenScrollDurationMs, stereoWindowZPercent.toDouble())
                     } else {
-                        StereoImage(bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect.takeIf { cropPreview }, zoom, zoomPan, stereoWindowZPercent)
+                        // The depth map has the photo's proportions, and so takes its place exactly.
+                        StereoImage(depthMap?.bitmap ?: bitmap, imageScaleX, manualAlignOffsetX, manualAlignOffsetY, cropRect.takeIf { cropPreview }, zoom, zoomPan, stereoWindowZPercent)
                     }
                     if (clickAlignMode && !(clickAlignPreviewActive && preview != null)) {
                         ClickAlignPointsOverlay(bitmap, imageScaleX, mode3D, clickAlignLeftPoint, clickAlignRightPoint, zoom, zoomPan)
@@ -737,6 +770,17 @@ fun ImageScreen(
                     )
                 }
                 RawEditedLabelOverlay(file, mode3D)
+                depthMap?.let { map ->
+                    imageBitmap?.let { bitmap ->
+                        val layout = eyePhotoLayout(bitmap)
+                        HoveredDisparityLabel(mode3D) {
+                            depthMapCursor.value
+                                ?.let { layout.toFraction(leftCursorDot(it, halfWidthPx, if (mode3D) stereoWindowZPercent / 100 else 0f), rightEye = false) }
+                                ?.let { map.disparityPercentAt(it) }
+                                ?.let { SeenDisparity.of(it, bitmap.width / 2, bitmap.height, halfWidth = !contentFullWidth, stereoWindowZPercent.toDouble()) }
+                        }
+                    }
+                }
                 if (showSettingsMenu) SettingsMenuOverlay(
                     keepBestOfEachOnly,
                     favoritesOnly,
@@ -757,6 +801,7 @@ fun ImageScreen(
                     initialExpanded = initialMenuExpanded,
                     showPhotoFilters = showPhotoFilters,
                     showInfoPanelItem = showInfoPanelItem,
+                    onToggleDepthMap = onToggleDepthMap,
                 )
                 if (showInfoPanel) {
                     InfoPanel(
@@ -869,6 +914,8 @@ fun ImageScreen(
                 VideoAlignResultToast(videoAlignToast)
                 NotLikely3DToast(notLikely3DToken)
                 DisparityToast(disparityResult)
+                DepthMapComputingToast(visible = depthMapShown && imageBitmap != null && depthMap == null && depthMapFailure == null)
+                DepthMapFailedToast(depthMapFailure)
                 ClickAlignPreviewHintToast(visible = clickAlignMode && clickAlignPreviewActive && clickAlignPreview == null)
                 CopyFromImageGuideToast(
                     when {
@@ -1522,6 +1569,9 @@ private fun StereoImage(
     }
 }
 
+/** One depth map at a time: each takes a lot of memory, and already uses every core. */
+private val DepthMapDispatcher = Dispatchers.Default.limitedParallelism(1)
+
 private const val ZoomStep = 1.15f
 private const val MaxZoom = 8f
 
@@ -2090,6 +2140,7 @@ private fun SettingsMenuOverlay(
     initialExpanded: Boolean = false,
     showPhotoFilters: Boolean = true,
     showInfoPanelItem: Boolean = true,
+    onToggleDepthMap: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(initialExpanded) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -2100,10 +2151,10 @@ private fun SettingsMenuOverlay(
         val inset = if (mode3D) -halfWidth * windowShift / 2 else 0.dp // see InfoPanel's
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().weight(1f)) {
-                SettingsMenuHalf(offsetX = inset - shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                SettingsMenuHalf(offsetX = inset - shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem, onToggleDepthMap = onToggleDepthMap)
             }
             Box(Modifier.fillMaxSize().weight(1f)) {
-                if (mode3D) SettingsMenuHalf(offsetX = inset + shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem)
+                if (mode3D) SettingsMenuHalf(offsetX = inset + shift / 2, expanded, { expanded = !expanded }, { expanded = false }, keepBestOfEachOnly, favoritesOnly, excludeStereoIssues, halveLeftRightImages, mode3D, onKeepBestOfEachOnlyChosen, onFavoritesOnlyChosen, onExcludeStereoIssuesChosen, onHalveLeftRightImagesChosen, onMode3DChosen, onExitFullscreen, onNextImage, onPreviousImage, onToggleInfoPanel, onOpenShare, onOpenSettings, showPhotoFilters = showPhotoFilters, showInfoPanelItem = showInfoPanelItem, onToggleDepthMap = onToggleDepthMap)
             }
         }
     }
@@ -2133,6 +2184,7 @@ private fun SettingsMenuHalf(
     onOpenSettings: () -> Unit,
     showPhotoFilters: Boolean = true,
     showInfoPanelItem: Boolean = true,
+    onToggleDepthMap: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier.fillMaxSize().padding(start = 24.dp, top = 24.dp).offset(x = offsetX),
@@ -2159,6 +2211,7 @@ private fun SettingsMenuHalf(
                         onNextImage = onNextImage,
                         onPreviousImage = onPreviousImage,
                         onToggleInfoPanel = onToggleInfoPanel.takeIf { showInfoPanelItem },
+                        onToggleDepthMap = onToggleDepthMap,
                         showDisparityShortcut = showPhotoFilters, // not while a playlist plays either
                         onOpenShare = onOpenShare,
                         onExitFullscreen = onExitFullscreen,

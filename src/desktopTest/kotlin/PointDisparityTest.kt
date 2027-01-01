@@ -14,7 +14,7 @@ import kotlin.test.assertNull
 class PointDisparityTest {
     /** Two [eyeWidth] x [height] eyes of cloudy texture, with xR - xL = [dx] and yR - yL = [dy]. */
     private fun stereoPair(eyeWidth: Int, height: Int, dx: Int, dy: Int = 0): ImageBitmap {
-        val margin = 200
+        val margin = 300
         val random = Random(1)
         val noise = BufferedImage((eyeWidth + 2 * margin) / 6, (height + 2 * margin) / 6, BufferedImage.TYPE_INT_RGB)
         for (y in 0 until noise.height) for (x in 0 until noise.width) {
@@ -40,34 +40,40 @@ class PointDisparityTest {
     @Test
     fun `a point shifted to the right in the right eye is behind the screen`() {
         val result = assertIs<DisparityResult.Found>(PointDisparity.measure(stereoPair(1600, 900, dx = 32), center, halfWidth = false))
-        assertEquals(2.0, result.percent, 0.05)
-        assertEquals(2.0, result.percent16x9, 0.05)
+        assertEquals(2.0, result.seen.percent, 0.05)
+        assertEquals(2.0, result.seen.percent16x9, 0.05)
         assertEquals(0.52f, result.right.x, 0.001f)
     }
 
     @Test
     fun `a point shifted to the left is in front, even with a vertical shift`() {
         val result = assertIs<DisparityResult.Found>(PointDisparity.measure(stereoPair(1600, 900, dx = -48, dy = 16), center, halfWidth = false))
-        assertEquals(-3.0, result.percent, 0.05)
+        assertEquals(-3.0, result.seen.percent, 0.05)
         assertEquals(0.5f + 16f / 900, result.right.y, 0.0012f)
+    }
+
+    @Test
+    fun `a large disparity is measured`() {
+        val result = assertIs<DisparityResult.Found>(PointDisparity.measure(stereoPair(1600, 900, dx = -256), center, halfWidth = false))
+        assertEquals(-16.0, result.seen.percent, 0.05)
     }
 
     @Test
     fun `the 16 9 value is smaller for a narrower photo, and the stereo window is added`() {
         val pair = stereoPair(1200, 900, dx = 24)
         val result = assertIs<DisparityResult.Found>(PointDisparity.measure(pair, center, halfWidth = false))
-        assertEquals(2.0, result.percent, 0.05)
-        assertEquals(1.5, result.percent16x9, 0.05)
+        assertEquals(2.0, result.seen.percent, 0.05)
+        assertEquals(1.5, result.seen.percent16x9, 0.05)
         val inWindow = assertIs<DisparityResult.Found>(PointDisparity.measure(pair, center, halfWidth = false, stereoWindowZPercent = -1.5))
-        assertEquals(0.0, inWindow.percent, 0.05)
-        assertEquals(0.0, inWindow.percent16x9, 0.05)
+        assertEquals(0.0, inWindow.seen.percent, 0.05)
+        assertEquals(0.0, inWindow.seen.percent16x9, 0.05)
     }
 
     @Test
     fun `a half-width photo gives percentages of its real width`() {
         val result = assertIs<DisparityResult.Found>(PointDisparity.measure(stereoPair(800, 900, dx = 16), center, halfWidth = true))
-        assertEquals(2.0, result.percent, 0.1)
-        assertEquals(2.0, result.percent16x9, 0.1)
+        assertEquals(2.0, result.seen.percent, 0.1)
+        assertEquals(2.0, result.seen.percent16x9, 0.1)
     }
 
     @Test
@@ -75,7 +81,7 @@ class PointDisparityTest {
         val result = assertIs<DisparityResult.Found>(
             PointDisparity.measure(stereoPair(1600, 900, dx = 32), PointFraction(0.005f, 0.005f), halfWidth = false),
         )
-        assertEquals(2.0, result.percent, 0.05)
+        assertEquals(2.0, result.seen.percent, 0.05)
     }
 
     @Test
